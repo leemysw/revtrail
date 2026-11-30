@@ -5916,14 +5916,14 @@ func (msgs Messages) MsgSvgInvalid() string {
 	return Catalog.Format(msgs.locale, "msgSvgInvalid", nil)
 }
 
-// CommandOpenMarkdownPreview says "Open Markdown Preview"
+// CommandTogglePreview says "Toggle Preview"
 // in the language the app shows.
-func CommandOpenMarkdownPreview() string { return In(i18n.Locale()).CommandOpenMarkdownPreview() }
+func CommandTogglePreview() string { return In(i18n.Locale()).CommandTogglePreview() }
 
-// CommandOpenMarkdownPreview says "Open Markdown Preview"
+// CommandTogglePreview says "Toggle Preview"
 // in the language of msgs.
-func (msgs Messages) CommandOpenMarkdownPreview() string {
-	return Catalog.Format(msgs.locale, "commandOpenMarkdownPreview", nil)
+func (msgs Messages) CommandTogglePreview() string {
+	return Catalog.Format(msgs.locale, "commandTogglePreview", nil)
 }
 
 // CommandFindInWorkspace says "Find in Files"
@@ -11106,4 +11106,244 @@ func HtmlPreviewUnavailable() string { return In(i18n.Locale()).HtmlPreviewUnava
 // in the language of msgs.
 func (msgs Messages) HtmlPreviewUnavailable() string {
 	return Catalog.Format(msgs.locale, "htmlPreviewUnavailable", nil)
+}
+
+// CommandGoToImplementations says "Go to Implementation(s)"
+// in the language the app shows.
+func CommandGoToImplementations() string { return In(i18n.Locale()).CommandGoToImplementations() }
+
+// CommandGoToImplementations says "Go to Implementation(s)"
+// in the language of msgs.
+func (msgs Messages) CommandGoToImplementations() string {
+	return Catalog.Format(msgs.locale, "commandGoToImplementations", nil)
+}
+
+// CommandGoToTypeDeclaration says "Go to Type Declaration"
+// in the language the app shows.
+func CommandGoToTypeDeclaration() string { return In(i18n.Locale()).CommandGoToTypeDeclaration() }
+
+// CommandGoToTypeDeclaration says "Go to Type Declaration"
+// in the language of msgs.
+func (msgs Messages) CommandGoToTypeDeclaration() string {
+	return Catalog.Format(msgs.locale, "commandGoToTypeDeclaration", nil)
+}
+
+// CommandQuickDefinition says "Quick Definition"
+// in the language the app shows.
+func CommandQuickDefinition() string { return In(i18n.Locale()).CommandQuickDefinition() }
+
+// CommandQuickDefinition says "Quick Definition"
+// in the language of msgs.
+func (msgs Messages) CommandQuickDefinition() string {
+	return Catalog.Format(msgs.locale, "commandQuickDefinition", nil)
+}
+
+// CommandParameterInfo says "Parameter Info"
+// in the language the app shows.
+func CommandParameterInfo() string { return In(i18n.Locale()).CommandParameterInfo() }
+
+// CommandParameterInfo says "Parameter Info"
+// in the language of msgs.
+func (msgs Messages) CommandParameterInfo() string {
+	return Catalog.Format(msgs.locale, "commandParameterInfo", nil)
+}
+
+// CommandLastEditLocation says "Last Edit Location"
+// in the language the app shows.
+func CommandLastEditLocation() string { return In(i18n.Locale()).CommandLastEditLocation() }
+
+// CommandLastEditLocation says "Last Edit Location"
+// in the language of msgs.
+func (msgs Messages) CommandLastEditLocation() string {
+	return Catalog.Format(msgs.locale, "commandLastEditLocation", nil)
+}
+
+// CommandRecentLocations says "Recent Locations"
+// in the language the app shows.
+func CommandRecentLocations() string { return In(i18n.Locale()).CommandRecentLocations() }
+
+// CommandRecentLocations says "Recent Locations"
+// in the language of msgs.
+func (msgs Messages) CommandRecentLocations() string {
+	return Catalog.Format(msgs.locale, "commandRecentLocations", nil)
+}
+
+// CommandToggleBookmark says "Toggle Bookmark"
+// in the language the app shows.
+func CommandToggleBookmark() string { return In(i18n.Locale()).CommandToggleBookmark() }
+
+// CommandToggleBookmark says "Toggle Bookmark"
+// in the language of msgs.
+func (msgs Messages) CommandToggleBookmark() string {
+	return Catalog.Format(msgs.locale, "commandToggleBookmark", nil)
+}
+
+// CommandShowBookmarks says "Show Bookmarks"
+// in the language the app shows.
+func CommandShowBookmarks() string { return In(i18n.Locale()).CommandShowBookmarks() }
+
+// CommandShowBookmarks says "Show Bookmarks"
+// in the language of msgs.
+func (msgs Messages) CommandShowBookmarks() string {
+	return Catalog.Format(msgs.locale, "commandShowBookmarks", nil)
+}
+
+// EditorImplementations says "Implementation(s)"
+// in the language the app shows.
+func EditorImplementations() string { return In(i18n.Locale()).EditorImplementations() }
+
+// EditorImplementations says "Implementation(s)"
+// in the language of msgs.
+func (msgs Messages) EditorImplementations() string {
+	return Catalog.Format(msgs.locale, "editorImplementations", nil)
+}
+
+// EditorTypeDeclaration says "Type Declaration"
+// in the language the app shows.
+func EditorTypeDeclaration() string { return In(i18n.Locale()).EditorTypeDeclaration() }
+
+// EditorTypeDeclaration says "Type Declaration"
+// in the language of msgs.
+func (msgs Messages) EditorTypeDeclaration() string {
+	return Catalog.Format(msgs.locale, "editorTypeDeclaration", nil)
+}
+
+// MsgFindingImplementations says "Finding implementations…"
+// in the language the app shows.
+func MsgFindingImplementations() string { return In(i18n.Locale()).MsgFindingImplementations() }
+
+// MsgFindingImplementations says "Finding implementations…"
+// in the language of msgs.
+func (msgs Messages) MsgFindingImplementations() string {
+	return Catalog.Format(msgs.locale, "msgFindingImplementations", nil)
+}
+
+// MsgFindingTypeDeclaration says "Finding type declaration…"
+// in the language the app shows.
+func MsgFindingTypeDeclaration() string { return In(i18n.Locale()).MsgFindingTypeDeclaration() }
+
+// MsgFindingTypeDeclaration says "Finding type declaration…"
+// in the language of msgs.
+func (msgs Messages) MsgFindingTypeDeclaration() string {
+	return Catalog.Format(msgs.locale, "msgFindingTypeDeclaration", nil)
+}
+
+// MsgNoImplementationsFound says "No implementations found."
+// in the language the app shows.
+func MsgNoImplementationsFound() string { return In(i18n.Locale()).MsgNoImplementationsFound() }
+
+// MsgNoImplementationsFound says "No implementations found."
+// in the language of msgs.
+func (msgs Messages) MsgNoImplementationsFound() string {
+	return Catalog.Format(msgs.locale, "msgNoImplementationsFound", nil)
+}
+
+// MsgNoTypeDeclarationFound says "No type declaration found."
+// in the language the app shows.
+func MsgNoTypeDeclarationFound() string { return In(i18n.Locale()).MsgNoTypeDeclarationFound() }
+
+// MsgNoTypeDeclarationFound says "No type declaration found."
+// in the language of msgs.
+func (msgs Messages) MsgNoTypeDeclarationFound() string {
+	return Catalog.Format(msgs.locale, "msgNoTypeDeclarationFound", nil)
+}
+
+// MsgLanguageServerCannotDoThis says "The language server of this file cannot do this."
+// in the language the app shows.
+func MsgLanguageServerCannotDoThis() string { return In(i18n.Locale()).MsgLanguageServerCannotDoThis() }
+
+// MsgLanguageServerCannotDoThis says "The language server of this file cannot do this."
+// in the language of msgs.
+func (msgs Messages) MsgLanguageServerCannotDoThis() string {
+	return Catalog.Format(msgs.locale, "msgLanguageServerCannotDoThis", nil)
+}
+
+// MsgNoParameterInfo says "No parameter info here."
+// in the language the app shows.
+func MsgNoParameterInfo() string { return In(i18n.Locale()).MsgNoParameterInfo() }
+
+// MsgNoParameterInfo says "No parameter info here."
+// in the language of msgs.
+func (msgs Messages) MsgNoParameterInfo() string {
+	return Catalog.Format(msgs.locale, "msgNoParameterInfo", nil)
+}
+
+// MsgParameterInfo says "Parameter info"
+// in the language the app shows.
+func MsgParameterInfo() string { return In(i18n.Locale()).MsgParameterInfo() }
+
+// MsgParameterInfo says "Parameter info"
+// in the language of msgs.
+func (msgs Messages) MsgParameterInfo() string {
+	return Catalog.Format(msgs.locale, "msgParameterInfo", nil)
+}
+
+// MsgNoBookmarks says "No bookmarks. F3 bookmarks the caret's line."
+// in the language the app shows.
+func MsgNoBookmarks() string { return In(i18n.Locale()).MsgNoBookmarks() }
+
+// MsgNoBookmarks says "No bookmarks. F3 bookmarks the caret's line."
+// in the language of msgs.
+func (msgs Messages) MsgNoBookmarks() string {
+	return Catalog.Format(msgs.locale, "msgNoBookmarks", nil)
+}
+
+// MsgNoRecentLocations says "No recent locations yet."
+// in the language the app shows.
+func MsgNoRecentLocations() string { return In(i18n.Locale()).MsgNoRecentLocations() }
+
+// MsgNoRecentLocations says "No recent locations yet."
+// in the language of msgs.
+func (msgs Messages) MsgNoRecentLocations() string {
+	return Catalog.Format(msgs.locale, "msgNoRecentLocations", nil)
+}
+
+// NavImplementations says "implementations"
+// in the language the app shows.
+func NavImplementations() string { return In(i18n.Locale()).NavImplementations() }
+
+// NavImplementations says "implementations"
+// in the language of msgs.
+func (msgs Messages) NavImplementations() string {
+	return Catalog.Format(msgs.locale, "navImplementations", nil)
+}
+
+// NavTypeDeclarations says "type declarations"
+// in the language the app shows.
+func NavTypeDeclarations() string { return In(i18n.Locale()).NavTypeDeclarations() }
+
+// NavTypeDeclarations says "type declarations"
+// in the language of msgs.
+func (msgs Messages) NavTypeDeclarations() string {
+	return Catalog.Format(msgs.locale, "navTypeDeclarations", nil)
+}
+
+// PlacesBookmarks says "bookmarks"
+// in the language the app shows.
+func PlacesBookmarks() string { return In(i18n.Locale()).PlacesBookmarks() }
+
+// PlacesBookmarks says "bookmarks"
+// in the language of msgs.
+func (msgs Messages) PlacesBookmarks() string {
+	return Catalog.Format(msgs.locale, "placesBookmarks", nil)
+}
+
+// PlacesRecent says "recent locations"
+// in the language the app shows.
+func PlacesRecent() string { return In(i18n.Locale()).PlacesRecent() }
+
+// PlacesRecent says "recent locations"
+// in the language of msgs.
+func (msgs Messages) PlacesRecent() string {
+	return Catalog.Format(msgs.locale, "placesRecent", nil)
+}
+
+// PlacesChanged says "changed locations"
+// in the language the app shows.
+func PlacesChanged() string { return In(i18n.Locale()).PlacesChanged() }
+
+// PlacesChanged says "changed locations"
+// in the language of msgs.
+func (msgs Messages) PlacesChanged() string {
+	return Catalog.Format(msgs.locale, "placesChanged", nil)
 }

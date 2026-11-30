@@ -36,6 +36,11 @@ type commandKeys struct {
 
 var isMac = runtime.GOOS == "darwin"
 
+// togglePreviewKeys switch a Markdown, SVG or HTML file between its text
+// and its preview, as Typora's source mode: Cmd+I (Ctrl+I off macOS),
+// which IntelliJ leaves free; Cmd+Shift+V, the key it had, stays.
+var togglePreviewKeys = commandKeys{primary: combo("Cmd+", "I", ui.Cmd, ui.KeyI), aliases: []keyCombo{combo("Cmd+Shift+", "V", ui.Cmd|ui.Shift, ui.KeyV)}}
+
 // ideaCommandKeys maps commands to IntelliJ's keys for them. A primary
 // key with no ui.Key is shown but handled elsewhere.
 func ideaCommandKeys() map[string]commandKeys {
@@ -43,6 +48,14 @@ func ideaCommandKeys() map[string]commandKeys {
 		return map[string]commandKeys{
 			"Go to Line":                 {primary: combo("Cmd+", "L", ui.Cmd, ui.KeyL)},
 			"Go to Definition":           {primary: combo("Cmd+", "B", ui.Cmd, ui.KeyB)},
+			"Go to Implementation(s)":    {primary: combo("Alt+Cmd+", "B", ui.Alt|ui.Cmd, ui.KeyB)},
+			"Go to Type Declaration":     {primary: combo("Ctrl+Shift+", "B", ui.Ctrl|ui.Shift, ui.KeyB)},
+			"Quick Definition":           {primary: combo("Cmd+", "Y", ui.Cmd, ui.KeyY)},
+			"Parameter Info":             {primary: combo("Cmd+", "P", ui.Cmd, ui.KeyP)},
+			"Last Edit Location":         {primary: combo("Cmd+Shift+", "⌫", ui.Cmd|ui.Shift, ui.KeyBackspace)},
+			"Recent Locations":           {primary: combo("Cmd+Shift+", "E", ui.Cmd|ui.Shift, ui.KeyE)},
+			"Toggle Bookmark":            {primary: combo("", "F3", 0, ui.KeyF3)},
+			"Show Bookmarks":             {primary: combo("Cmd+", "F3", ui.Cmd, ui.KeyF3)},
 			"Find Usages":                {primary: combo("Alt+", "F7", ui.Alt, ui.KeyF7), aliases: []keyCombo{combo("Shift+", "F12", ui.Shift, ui.KeyF12)}},
 			"Go Back":                    {primary: combo("Cmd+", "[", ui.Cmd, ui.KeyBracketLeft), aliases: []keyCombo{combo("Alt+Cmd+", "←", ui.Alt|ui.Cmd, ui.KeyLeft), combo("Ctrl+", "-", ui.Ctrl, ui.KeyMinus)}},
 			"Go Forward":                 {primary: combo("Cmd+", "]", ui.Cmd, ui.KeyBracketRight), aliases: []keyCombo{combo("Alt+Cmd+", "→", ui.Alt|ui.Cmd, ui.KeyRight), combo("Ctrl+Shift+", "-", ui.Ctrl|ui.Shift, ui.KeyMinus)}},
@@ -58,6 +71,7 @@ func ideaCommandKeys() map[string]commandKeys {
 			"Copy Path":                  {primary: combo("Cmd+Shift+", "C", ui.Cmd|ui.Shift, ui.KeyC)},
 			"Select in Project View":     {primary: combo("Alt+", "F1", ui.Alt, ui.KeyF1)},
 			"Update Project":             {primary: combo("Cmd+", "T", 0, 0)},
+			"Toggle Preview":             togglePreviewKeys,
 			"Show Context Actions":       {primary: combo("Alt+", "Enter", ui.Alt, ui.KeyEnter)},
 			"Reformat Code":              {primary: combo("Alt+Cmd+", "L", ui.Alt|ui.Cmd, ui.KeyL)},
 			"Optimize Imports":           {primary: combo("Ctrl+Alt+", "O", ui.Ctrl|ui.Alt, ui.KeyO)},
@@ -71,6 +85,14 @@ func ideaCommandKeys() map[string]commandKeys {
 	}
 	return map[string]commandKeys{
 		"Go to Definition":           {primary: combo("Cmd+", "B", ui.Cmd, ui.KeyB)},
+		"Go to Implementation(s)":    {primary: combo("Ctrl+Alt+", "B", ui.Ctrl|ui.Alt, ui.KeyB)},
+		"Go to Type Declaration":     {primary: combo("Ctrl+Shift+", "B", ui.Ctrl|ui.Shift, ui.KeyB)},
+		"Quick Definition":           {primary: combo("Ctrl+Shift+", "I", ui.Ctrl|ui.Shift, ui.KeyI)},
+		"Parameter Info":             {primary: combo("Ctrl+", "P", ui.Ctrl, ui.KeyP)},
+		"Last Edit Location":         {primary: combo("Ctrl+Shift+", "Backspace", ui.Ctrl|ui.Shift, ui.KeyBackspace)},
+		"Recent Locations":           {primary: combo("Ctrl+Shift+", "E", ui.Ctrl|ui.Shift, ui.KeyE)},
+		"Toggle Bookmark":            {primary: combo("", "F11", 0, ui.KeyF11)},
+		"Show Bookmarks":             {primary: combo("Shift+", "F11", ui.Shift, ui.KeyF11)},
 		"Find Usages":                {primary: combo("Alt+", "F7", ui.Alt, ui.KeyF7), aliases: []keyCombo{combo("Shift+", "F12", ui.Shift, ui.KeyF12)}},
 		"Go Back":                    {primary: combo("Ctrl+Alt+", "←", ui.Ctrl|ui.Alt, ui.KeyLeft), aliases: []keyCombo{combo("Ctrl+", "-", ui.Ctrl, ui.KeyMinus)}},
 		"Go Forward":                 {primary: combo("Ctrl+Alt+", "→", ui.Ctrl|ui.Alt, ui.KeyRight), aliases: []keyCombo{combo("Ctrl+Shift+", "-", ui.Ctrl|ui.Shift, ui.KeyMinus)}},
@@ -87,6 +109,7 @@ func ideaCommandKeys() map[string]commandKeys {
 		"Copy Path":                  {primary: combo("Cmd+Shift+", "C", ui.Cmd|ui.Shift, ui.KeyC)},
 		"Select in Project View":     {primary: combo("Alt+", "F1", ui.Alt, ui.KeyF1)},
 		"Update Project":             {primary: combo("Cmd+", "T", 0, 0)},
+		"Toggle Preview":             togglePreviewKeys,
 		"Show Context Actions":       {primary: combo("Alt+", "Enter", ui.Alt, ui.KeyEnter)},
 		"Reformat Code":              {primary: combo("Ctrl+Alt+", "L", ui.Ctrl|ui.Alt, ui.KeyL)},
 		"Optimize Imports":           {primary: combo("Ctrl+Alt+", "O", ui.Ctrl|ui.Alt, ui.KeyO)},
@@ -215,6 +238,7 @@ func ideaEditorBindings() []editor.Binding {
 		b(ctrl|alt, ui.KeyV, editor.NoCommand),
 		b(ctrl|alt, ui.KeyM, editor.NoCommand),
 		b(ctrl|alt, ui.KeyN, editor.NoCommand),
+		b(ctrl|sh, ui.KeyBackspace, editor.NoCommand), // Last Edit Location
 	}
 }
 

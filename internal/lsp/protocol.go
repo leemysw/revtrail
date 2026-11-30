@@ -1,5 +1,5 @@
 // INPUT: LSP 回复的 JSON。
-// OUTPUT: Position、Range、Diagnostic、Location、ParseHover 等。
+// OUTPUT: Position、Range、Diagnostic、Location、ParseHover、Signature / ParseSignatureHelp 等。
 // POS: 协议类型与解析。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -220,4 +220,59 @@ func markedToMarkdown(raw json.RawMessage) (string, error) {
 		return m.Value, nil
 	}
 	return "", fmt.Errorf("lsp: bad hover contents %.20q", raw)
+}
+
+// Signature is the signature of a call, and the byte range of its label
+// that is the parameter the caret is at: Start == End when none is.
+type Signature struct {
+	Label      string
+	Start, End int
+}
+
+// ParseSignatureHelp reads a textDocument/signatureHelp result: its
+// active signature, with its active parameter as a byte range of the
+// label, the parameter's label offsets read in enc.
+func ParseSignatureHelp(raw json.RawMessage, enc string) (*Signature, error) {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return nil, nil
+	}
+	var h struct {
+		Signatures []struct {
+			Label      string `json:"label"`
+			Parameters []struct {
+				Label json.RawMessage `json:"label"`
+			} `json:"parameters"`
+			ActiveParameter *int `json:"activeParameter"`
+		} `json:"signatures"`
+		ActiveSignature int `json:"activeSignature"`
+		ActiveParameter int `json:"activeParameter"`
+	}
+	if err := json.Unmarshal(raw, &h); err != nil {
+		return nil, fmt.Errorf("lsp: bad signature help: %w", err)
+	}
+	if len(h.Signatures) == 0 {
+		return nil, nil
+	}
+	s := h.Signatures[min(max(h.ActiveSignature, 0), len(h.Signatures)-1)]
+	out := &Signature{Label: s.Label}
+	active := h.ActiveParameter
+	if s.ActiveParameter != nil {
+		active = *s.ActiveParameter
+	}
+	if active < 0 || active >= len(s.Parameters) {
+		return out, nil
+	}
+	label := s.Parameters[active].Label
+	var name string
+	var offsets [2]int
+	switch {
+	case json.Unmarshal(label, &name) == nil:
+		if i := strings.Index(s.Label, name); i >= 0 && name != "" {
+			out.Start, out.End = i, i+len(name)
+		}
+	case json.Unmarshal(label, &offsets) == nil:
+		out.Start, out.End = ColumnFromLSP(s.Label, offsets[0], enc), ColumnFromLSP(s.Label, offsets[1], enc)
+	}
+	return out, nil
 }

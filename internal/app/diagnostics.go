@@ -100,7 +100,7 @@ func (a *App) goToProblem(dir int) {
 		return
 	}
 	if here, ok := a.here(); ok {
-		a.hist.Push(here)
+		a.leave(here)
 	}
 	a.cancelNav()
 	st.GoTo(d.buf.Pos(next))

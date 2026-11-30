@@ -64,6 +64,14 @@ func (a *App) editorMenu(menu *ui.Menu, g *group, d *doc, st *editor.State) {
 			a.focus = g
 			st.OnDefinition(st.Buffer.Offset(st.CursorPos()))
 		})
+		a.commandItem(sub, "Go to Implementation(s)", locales.EditorImplementations(), st.OnDefinition == nil, func() {
+			a.focus = g
+			a.navigateAtCaret(navImplementation)
+		})
+		a.commandItem(sub, "Go to Type Declaration", locales.EditorTypeDeclaration(), st.OnDefinition == nil, func() {
+			a.focus = g
+			a.navigateAtCaret(navTypeDefinition)
+		})
 		a.commandItem(sub, "Go to Line", locales.EditorLine(), false, func() {
 			a.focus = g
 			a.openQuickPanel(":")
@@ -74,6 +82,7 @@ func (a *App) editorMenu(menu *ui.Menu, g *group, d *doc, st *editor.State) {
 		sub.Separator()
 		a.commandItem(sub, "Go Back", commandLabel("Go Back"), len(a.hist.Back) == 0, a.goBack)
 		a.commandItem(sub, "Go Forward", commandLabel("Go Forward"), len(a.hist.Forward) == 0, a.goForward)
+		a.commandItem(sub, "Last Edit Location", commandLabel("Last Edit Location"), len(a.edits.List) == 0, a.goToLastEdit)
 	})
 	menu.Separator()
 	if !d.untitled {

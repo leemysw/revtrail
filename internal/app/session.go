@@ -1,5 +1,5 @@
 // INPUT: config.Workspace 会话结构。
-// OUTPUT: 保存 / 恢复标签、分屏、diff 标签与固定状态。
+// OUTPUT: 保存 / 恢复标签、分屏、diff 标签、固定状态与书签。
 // POS: 工作区会话的持久化。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -16,6 +16,7 @@ import (
 
 	"revtrail/internal/config"
 	"revtrail/internal/git"
+	"revtrail/internal/nav"
 )
 
 func (a *App) resizedWorkspace(width, height int) {
@@ -63,12 +64,37 @@ func (a *App) captureSession() {
 	if a.cfg.Workspaces == nil {
 		a.cfg.Workspaces = make(map[string]config.Workspace)
 	}
-	a.cfg.Workspaces[a.root] = config.Workspace{GitRoot: a.git.requestedRoot, GitExcludedRoots: a.git.excluded, GitInclusion: maps.Clone(a.git.included), GitBlocks: maps.Clone(a.git.blocks), FindDirectories: a.find.recentDirs, FindScopes: a.find.savedScopes, Layout: snapshot(a.layout), SidebarHidden: a.sidebarOff, Navigator: a.navigator, GitCommitSplit: a.git.commitSplit, GitSignOff: a.git.signOff, GitCheckWhitespace: a.git.checkWhitespace, GitCheckGoFormat: a.git.checkGoFormat, GitGroupDirectory: a.git.groupByDirectory, GitShowIgnored: a.git.showIgnored, GitFavorites: maps.Clone(a.git.favorites), WindowWidth: a.windowWidth, WindowHeight: a.windowHeight}
+	a.cfg.Workspaces[a.root] = config.Workspace{GitRoot: a.git.requestedRoot, GitExcludedRoots: a.git.excluded, GitInclusion: maps.Clone(a.git.included), GitBlocks: maps.Clone(a.git.blocks), FindDirectories: a.find.recentDirs, FindScopes: a.find.savedScopes, Layout: snapshot(a.layout), SidebarHidden: a.sidebarOff, Navigator: a.navigator, GitCommitSplit: a.git.commitSplit, GitSignOff: a.git.signOff, GitCheckWhitespace: a.git.checkWhitespace, GitCheckGoFormat: a.git.checkGoFormat, GitGroupDirectory: a.git.groupByDirectory, GitShowIgnored: a.git.showIgnored, GitFavorites: maps.Clone(a.git.favorites), WindowWidth: a.windowWidth, WindowHeight: a.windowHeight, Bookmarks: a.savedBookmarks()}
+}
+
+// savedBookmarks are the bookmarks with their paths relative to the
+// workspace, which may move.
+func (a *App) savedBookmarks() []config.Bookmark {
+	var out []config.Bookmark
+	for _, b := range a.bookmarks {
+		p := b.Path
+		if rel, err := filepath.Rel(a.root, p); err == nil && filepath.IsLocal(rel) {
+			p = rel
+		}
+		out = append(out, config.Bookmark{Path: p, Line: b.Line})
+	}
+	return out
 }
 
 func (a *App) restoreSession() {
 	s, ok := a.cfg.Workspaces[a.root]
-	if !ok || s.Layout == nil {
+	if !ok {
+		return
+	}
+	a.bookmarks = nil
+	for _, b := range s.Bookmarks {
+		p := b.Path
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(a.root, p)
+		}
+		a.bookmarks = append(a.bookmarks, nav.Entry{Path: p, Line: b.Line})
+	}
+	if s.Layout == nil {
 		return
 	}
 	a.restoringSession = true

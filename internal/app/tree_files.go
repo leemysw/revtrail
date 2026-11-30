@@ -1,5 +1,5 @@
 // INPUT: 项目树选择、平台剪贴板与 git。
-// OUTPUT: 多选、剪贴、粘贴移动、Copy / Move 对话框、比较文件、Git 子菜单与项目树右键菜单。
+// OUTPUT: 多选、剪贴、粘贴移动、Copy / Move 对话框、比较文件、Git 子菜单、项目树右键菜单与按键（含 Finder 的 Cmd+C / Alt+Cmd+C）。
 // POS: IntelliJ 项目树文件管理。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -682,9 +682,13 @@ func (a *App) treeShortcuts(c *ui.Context) {
 	h.OnShortcut(c, ui.Cmd, ui.KeyV, func() {
 		a.pasteInto(a.entryTarget(), clipboardFiles(services))
 	})
-	h.OnShortcut(c, ui.Shift|ui.Cmd, ui.KeyC, with(func(paths []string) {
+	// Copy Path: IntelliJ's Shift+Cmd+C and Finder's Copy as Pathname,
+	// Alt+Cmd+C. Cmd+C above is Finder's Copy too: the files themselves.
+	copyPaths := with(func(paths []string) {
 		services.WriteClipboard(strings.Join(paths, "\n"))
-	}))
+	})
+	h.OnShortcut(c, ui.Shift|ui.Cmd, ui.KeyC, copyPaths)
+	h.OnShortcut(c, ui.Alt|ui.Cmd, ui.KeyC, copyPaths)
 	h.OnShortcut(c, 0, ui.KeyF5, with(func(paths []string) {
 		if len(paths) == 1 {
 			a.promptCopyTo(paths[0])

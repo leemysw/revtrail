@@ -141,3 +141,73 @@ func TestRealGoplsRefactoring(t *testing.T) {
 		idle(func() bool { return has("= \"hi\" + \"!\"\n") })
 	}
 }
+
+// TestRealGoplsReading goes to an implementation and a type declaration,
+// and shows Quick Definition and Parameter Info cards with a real gopls.
+func TestRealGoplsReading(t *testing.T) {
+	if os.Getenv("REVTRAIL_GOPLS") == "" {
+		t.Skip("set REVTRAIL_GOPLS to the path of gopls")
+	}
+	src := "package main\n\ntype Shape interface{ Area() float64 }\n\ntype Square struct{ Side float64 }\n\nfunc (s Square) Area() float64 { return s.Side * s.Side }\n\nfunc Total(shapes []Shape, scale float64) float64 {\n\tt := 0.0\n\tfor _, s := range shapes {\n\t\tt += s.Area() * scale\n\t}\n\treturn t\n}\n\nfunc main() { _ = Total([]Shape{Square{2}}, 1.5) }\n"
+	root := writeTree(t, map[string]string{"go.mod": "module example.com/w\n\ngo 1.21\n", "a.go": src})
+	h := newHarness(t, root)
+	h.a.startLSP = languages.StartGopls
+	h.a.langs[langGo].server = langserver.New(langserver.Options{
+		Name: "gopls", Root: h.a.root, Start: h.a.startLSP(testLogf(t)),
+		OnState: func(s langserver.State, err error) {
+			h.a.post.Post(func() { h.a.langs[langGo].state, h.a.langs[langGo].err = s, err })
+		},
+	})
+	defer h.a.langs[langGo].server.StopWait(5e9)
+	h.a.cfg.Trust(h.a.root)
+	d := h.open("a.go")
+	st := h.a.activeEditor()
+	wait := func(what string, cond func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		stop := make(chan struct{})
+		defer close(stop)
+		go func() {
+			for {
+				select {
+				case <-stop:
+					return
+				case <-time.After(200 * time.Millisecond):
+					h.q <- func() {}
+				}
+			}
+		}()
+		h.settle(func() bool {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: gave up, notice %q", what, h.a.notice)
+			}
+			h.tt.Frame()
+			return cond()
+		})
+	}
+	at := func(s string, plus int) {
+		off := strings.Index(src, s) + plus
+		st.Select(off, off)
+		h.tt.Frame()
+	}
+
+	at("Shape interface", 1)
+	h.press("Go to Implementation(s)")
+	wait("implementation", func() bool { return st.CursorPos().Line == 4 })
+
+	at("s.Area()", 0)
+	h.press("Go to Type Declaration")
+	wait("type declaration", func() bool { return st.CursorPos().Line == 2 })
+
+	at("Total([]", 1)
+	h.press("Quick Definition")
+	wait("quick definition", func() bool { return h.tt.HasText(":9") })
+	if st.CursorPos().Line != 16 {
+		t.Fatalf("Quick Definition moved the caret to %v", st.CursorPos())
+	}
+
+	at("1.5)", 0)
+	h.press("Parameter Info")
+	wait("parameter info", func() bool { return h.tt.HasText("Total(shapes []Shape, scale float64)") })
+	_ = d
+}

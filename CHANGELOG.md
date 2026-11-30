@@ -4,6 +4,20 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- Cmd+I switches a Markdown, SVG or HTML file between its text and its preview, as Typora does.
+- In the project view, Alt+Cmd+C copies the chosen items' paths, as Finder's Copy as Pathname, and Cmd+C copies the files themselves for Finder to paste.
+- Go to Implementation(s) (Alt+Cmd+B) and Go to Type Declaration (Ctrl+Shift+B) join Go to Definition, and Quick Definition (Cmd+Y) and Parameter Info (Cmd+P) show a definition or a call's signature right at the caret.
+- Bookmarks (F3, Cmd+F3), Recent Locations (Cmd+Shift+E) and Last Edit Location (Cmd+Shift+Backspace) take you back to where you read or edited, as in IntelliJ.
+
+### 简体中文
+
+- Cmd+I 在 Markdown、SVG、HTML 文件的源码与预览之间切换，与 Typora 一样。
+- 项目树中 Alt+Cmd+C 复制选中项的路径（同 Finder 的“拷贝路径名称”），Cmd+C 复制文件本身，可在 Finder 中粘贴。
+- 新增跳转到实现（Alt+Cmd+B）与跳转到类型声明（Ctrl+Shift+B）；快速定义（Cmd+Y）与参数信息（Cmd+P）直接在光标处显示定义或调用的签名。
+- 书签（F3、Cmd+F3）、最近的位置（Cmd+Shift+E）与上一个编辑位置（Cmd+Shift+Backspace）带你回到读过或改过的地方，与 IntelliJ 一致。
+
 ## [0.1.5] - 2026-11-25
 
 ### English

@@ -46,7 +46,7 @@ func commands() []command {
 		}},
 		{"File Structure", "Cmd+", "F12", ui.Cmd, ui.KeyF12, func(a *App) { a.openQuickPanel("@") }},
 		{"Go to Symbol", "Alt+Cmd+", "O", ui.Alt | ui.Cmd, ui.KeyO, func(a *App) { a.openQuickPanel("#") }},
-		{"Open Markdown Preview", "Cmd+Shift+", "V", ui.Cmd | ui.Shift, ui.KeyV, func(a *App) { a.toggleMarkdownPreview(a.focus) }},
+		{"Toggle Preview", "Cmd+", "I", ui.Cmd, ui.KeyI, func(a *App) { a.togglePreview(a.focus) }},
 		{"Find in Files", "Cmd+Shift+", "F", ui.Cmd | ui.Shift, ui.KeyF, func(a *App) {
 			a.openFindPopup()
 		}},
@@ -176,6 +176,14 @@ func commands() []command {
 				st.OnDefinition(st.Buffer.Offset(st.CursorPos()))
 			}
 		}},
+		command{"Go to Implementation(s)", "", "", 0, 0, func(a *App) { a.navigateAtCaret(navImplementation) }},
+		command{"Go to Type Declaration", "", "", 0, 0, func(a *App) { a.navigateAtCaret(navTypeDefinition) }},
+		command{"Quick Definition", "", "", 0, 0, func(a *App) { a.quickDefinition() }},
+		command{"Parameter Info", "", "", 0, 0, func(a *App) { a.parameterInfo() }},
+		command{"Last Edit Location", "", "", 0, 0, func(a *App) { a.goToLastEdit() }},
+		command{"Recent Locations", "", "", 0, 0, func(a *App) { a.showRecentLocations() }},
+		command{"Toggle Bookmark", "", "", 0, 0, func(a *App) { a.toggleBookmark() }},
+		command{"Show Bookmarks", "", "", 0, 0, func(a *App) { a.showBookmarks() }},
 	)
 	for n := 1; n <= 9; n++ {
 		label := fmt.Sprintf("Select Tab %d", n)

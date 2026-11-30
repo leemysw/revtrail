@@ -440,6 +440,8 @@ func (a *App) sourceView(c *ui.Context, g *group, d *doc, st *editor.State) {
 	if a.focusGroupTarget == nil && ed.FocusWithin() && a.focus != g {
 		a.focus = g
 	}
+	a.noteEdit(d, st, ed.FocusWithin())
+	st.GutterMarks = a.bookmarkMarks(c, d.path)
 	a.inspectionWidget(c, g, d, bounds)
 }
 

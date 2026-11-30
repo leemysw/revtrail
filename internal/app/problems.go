@@ -77,7 +77,7 @@ func (a *App) openProblem(p problemLocation) {
 		return
 	}
 	if here, ok := a.here(); ok {
-		a.hist.Push(here)
+		a.leave(here)
 	}
 	a.cancelNav()
 	pos := d.buf.Pos(p.diagnostic.Start)

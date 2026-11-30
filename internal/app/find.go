@@ -515,7 +515,7 @@ func (a *App) chooseQuick(i int) {
 			return
 		}
 		if here, ok := a.here(); ok {
-			a.hist.Push(here)
+			a.leave(here)
 		}
 		a.cancelNav()
 		offset := st.Buffer.Offset(editor.Pos{Line: q.line - 1, Col: max(q.col-1, 0)})
@@ -531,7 +531,7 @@ func (a *App) chooseQuick(i int) {
 		if a.focus != nil {
 			if st := a.activeEditor(); st != nil {
 				pos := st.CursorPos()
-				a.hist.Push(nav.Entry{Path: a.activePath(), Line: pos.Line, ByteColumn: pos.Col})
+				a.leave(nav.Entry{Path: a.activePath(), Line: pos.Line, ByteColumn: pos.Col})
 			}
 			a.cancelNav()
 			pos := s.target.pos

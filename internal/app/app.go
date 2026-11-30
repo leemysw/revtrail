@@ -102,6 +102,10 @@ type App struct {
 	finding       bool // a navigation request is on its way
 	findingLabel  string
 	choices       *defChoices    // several definitions to choose from
+	visited       nav.Places     // places left by jumps, and edited: Recent Locations
+	edits         nav.Places     // places edited: Last Edit Location
+	editBack      int            // how far back in edits Last Edit Location has gone
+	bookmarks     []nav.Entry    // lines bookmarked, in the order they were
 	refactorPopup *refactorPopup // Refactor This or the context actions
 
 	langs          [langCount]langSlot
@@ -192,6 +196,9 @@ type doc struct {
 	hex        *hexState
 	preview    *markdownPreview
 	html       *htmlView // the HTML preview's web view
+	// editSeen is the version of the text noteEdit last saw.
+	editSeen    uint64
+	editSeenSet bool
 
 	loading     bool
 	err         error
@@ -429,6 +436,7 @@ func (a *App) closeWorkspace() {
 	a.docs = map[string]*doc{}
 	a.resetLayout()
 	a.hist.Clear()
+	a.visited, a.edits, a.editBack, a.bookmarks = nav.Places{}, nav.Places{}, 0, nil
 	a.choices = nil
 	a.trustAsk, a.afterTrust = false, nil
 	a.trustDismissed = false
@@ -1081,10 +1089,42 @@ func (a *App) cycleTab(dir int) {
 	a.userActivate(g.order[(i+dir+len(g.order))%len(g.order)])
 }
 
+// navKind is what a Go To asks the language server for: the
+// definition, the implementations or the type's declaration.
+type navKind uint8
+
+const (
+	navDefinition navKind = iota
+	navImplementation
+	navTypeDefinition
+)
+
+// errUnsupported is a request the language server has no method for.
+var errUnsupported = errors.New("not supported by the language server")
+
 // goToDefinition asks the language server where the symbol at offset of d is defined
 // and goes there, in g. Only the latest navigation the user asked for
 // wins: a response to an older one is dropped.
 func (a *App) goToDefinition(g *group, d *doc, offset int) {
+	a.navigate(g, d, offset, navDefinition)
+}
+
+// navigateAtCaret is a Go To from the caret of the focused editor, as
+// IntelliJ's Implementation(s) (Alt+Cmd+B) and Type Declaration
+// (Ctrl+Shift+B).
+func (a *App) navigateAtCaret(kind navKind) {
+	g := a.focus
+	if g == nil {
+		return
+	}
+	if d, st := a.docs[g.active], g.eds[g.active]; d != nil && st != nil {
+		a.navigate(g, d, st.Buffer.Offset(st.CursorPos()), kind)
+	}
+}
+
+// navigate asks the language server for kind at offset of d and goes
+// there, in g, or lists the places to choose from.
+func (a *App) navigate(g *group, d *doc, offset int, kind navKind) {
 	if d.buf == nil {
 		return
 	}
@@ -1096,7 +1136,7 @@ func (a *App) goToDefinition(g *group, d *doc, offset int) {
 	}
 	if !a.cfg.IsTrusted(a.root) {
 		a.trustAsk = true
-		a.afterTrust = func() { a.goToDefinition(g, d, offset) }
+		a.afterTrust = func() { a.navigate(g, d, offset, kind) }
 		return
 	}
 	a.cancelNav()
@@ -1110,10 +1150,16 @@ func (a *App) goToDefinition(g *group, d *doc, offset int) {
 	a.navCancel = cancel
 	a.finding = true
 	a.findingLabel = "Finding definition…"
+	switch kind {
+	case navImplementation:
+		a.findingLabel = locales.MsgFindingImplementations()
+	case navTypeDefinition:
+		a.findingLabel = locales.MsgFindingTypeDeclaration()
+	}
 	a.notice = ""
 	go func() {
 		defer cancel()
-		locs, enc, err := definition(ctx, m, d.uri, snap, pos, line)
+		locs, enc, err := locate(ctx, m, kind, d.uri, snap, pos, line)
 		targets, skipped := targetsOf(locs)
 		a.post.Post(func() {
 			if a.gen != gen || a.navSeq != seq {
@@ -1121,7 +1167,7 @@ func (a *App) goToDefinition(g *group, d *doc, offset int) {
 			}
 			a.finding = false
 			a.navCancel = nil
-			a.definitionFound(g, from, targets, enc, skipped, err)
+			a.definitionFound(g, from, targets, enc, skipped, err, kind)
 		})
 	}()
 }
@@ -1138,7 +1184,8 @@ func targetsOf(locs []lsp.Location) (targets []target, skipped int) {
 	return targets, skipped
 }
 
-func definition(ctx context.Context, m *langserver.Server, docURI string, snap editor.Snapshot, pos editor.Pos, line string) ([]lsp.Location, string, error) {
+// locate asks the server of a document for kind at pos.
+func locate(ctx context.Context, m *langserver.Server, kind navKind, docURI string, snap editor.Snapshot, pos editor.Pos, line string) ([]lsp.Location, string, error) {
 	c, err := m.Get(ctx)
 	if err != nil {
 		return nil, "", err
@@ -1147,22 +1194,50 @@ func definition(ctx context.Context, m *langserver.Server, docURI string, snap e
 		return nil, "", err
 	}
 	enc := c.Encoding()
-	locs, err := c.Definition(ctx, docURI, lsp.Position{Line: pos.Line, Character: lsp.ColumnToLSP(line, pos.Col, enc)})
+	at := lsp.Position{Line: pos.Line, Character: lsp.ColumnToLSP(line, pos.Col, enc)}
+	type locator = func(context.Context, string, lsp.Position) ([]lsp.Location, error)
+	find := locator(c.Definition)
+	switch kind {
+	case navImplementation:
+		cl, ok := c.(interface {
+			Implementation(context.Context, string, lsp.Position) ([]lsp.Location, error)
+		})
+		if !ok {
+			return nil, enc, errUnsupported
+		}
+		find = cl.Implementation
+	case navTypeDefinition:
+		cl, ok := c.(interface {
+			TypeDefinition(context.Context, string, lsp.Position) ([]lsp.Location, error)
+		})
+		if !ok {
+			return nil, enc, errUnsupported
+		}
+		find = cl.TypeDefinition
+	}
+	locs, err := find(ctx, docURI, at)
 	return locs, enc, err
 }
 
-func (a *App) definitionFound(g *group, from nav.Entry, targets []target, enc string, skipped int, err error) {
+func (a *App) definitionFound(g *group, from nav.Entry, targets []target, enc string, skipped int, err error, kind navKind) {
+	none, title := locales.MsgNoDefinitionFound(), "definitions"
+	switch kind {
+	case navImplementation:
+		none, title = locales.MsgNoImplementationsFound(), locales.NavImplementations()
+	case navTypeDefinition:
+		none, title = locales.MsgNoTypeDeclarationFound(), locales.NavTypeDeclarations()
+	}
 	switch {
 	case err != nil:
 		a.lspFailure(err)
 	case len(targets) == 0 && skipped > 0:
 		a.note(locales.MsgTheDefinitionIsInAPlaceThatIs(), false)
 	case len(targets) == 0:
-		a.note(locales.MsgNoDefinitionFound(), false)
+		a.note(none, false)
 	case len(targets) == 1:
 		a.jump(g, from, targets[0], enc)
 	default:
-		a.choices = &defChoices{g: g, from: from, enc: enc, locs: targets, title: "definitions"}
+		a.choices = &defChoices{g: g, from: from, enc: enc, locs: targets, title: title}
 		a.git.peek = nil
 		a.loadRelatedPreviews(a.choices)
 	}
@@ -1182,6 +1257,8 @@ func (a *App) lspFailure(err error) {
 	case errors.Is(err, context.DeadlineExceeded):
 		a.note(locales.MsgTheLanguageServerTookTooLongToAnswer(), true)
 	case errors.Is(err, context.Canceled):
+	case errors.Is(err, errUnsupported):
+		a.note(locales.MsgLanguageServerCannotDoThis(), false)
 	default:
 		a.note(locales.MsgLanguageServerFailed()+err.Error(), true)
 	}
@@ -1190,7 +1267,7 @@ func (a *App) lspFailure(err error) {
 // jump goes to a definition in g, recording where it came from.
 func (a *App) jump(g *group, from nav.Entry, t target, enc string) {
 	a.choices = nil
-	a.hist.Push(from)
+	a.leave(from)
 	pos := t.pos
 	a.openIn(g, t.path, goTo{lsp: &pos, enc: enc})
 }
