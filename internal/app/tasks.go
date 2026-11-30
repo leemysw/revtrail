@@ -148,7 +148,7 @@ func (a *App) openTaskLocation(path string, pos editor.Pos) {
 		path = matched
 	}
 	if from, ok := a.here(); ok {
-		a.hist.Push(from)
+		a.leave(from)
 	}
 	a.cancelNav()
 	a.openFile(path, &pos)

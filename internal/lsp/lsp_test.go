@@ -382,6 +382,26 @@ func TestDefaultEncodingAndNoSync(t *testing.T) {
 	}
 }
 
+func TestParseSignatureHelp(t *testing.T) {
+	const label = "Join(elems []string, sep string) string"
+	for _, tc := range []struct {
+		raw        string
+		start, end int
+	}{
+		{`{"signatures":[{"label":"` + label + `","parameters":[{"label":"elems []string"},{"label":"sep string"}]}],"activeParameter":1}`, 21, 31},
+		{`{"signatures":[{"label":"` + label + `","parameters":[{"label":[5,19]},{"label":[21,31]}],"activeParameter":0}]}`, 5, 19},
+		{`{"signatures":[{"label":"` + label + `","parameters":[]}]}`, 0, 0},
+	} {
+		s, err := ParseSignatureHelp(json.RawMessage(tc.raw), UTF16)
+		if err != nil || s == nil || s.Label != label || s.Start != tc.start || s.End != tc.end {
+			t.Errorf("%s: %+v, %v; want %d–%d", tc.raw, s, err, tc.start, tc.end)
+		}
+	}
+	if s, err := ParseSignatureHelp(json.RawMessage(`null`), UTF16); s != nil || err != nil {
+		t.Errorf("null: %+v, %v", s, err)
+	}
+}
+
 func TestParseHover(t *testing.T) {
 	for raw, want := range map[string]string{
 		`null`: "",

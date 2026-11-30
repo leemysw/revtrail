@@ -35,10 +35,11 @@
 //   - editing.go：新建 / 打开文件、草稿缓存、未保存确认、保存与另存为。
 //   - autosave.go：失焦保存、空闲定时保存、关闭前先保存再放行（guardClose）。
 //   - recovery.go：崩溃恢复记录的读写。
-//   - session.go：保存 / 恢复标签、分屏、diff 标签与固定状态。
-//   - hover.go：悬浮文档、定义预览与 Cmd 悬停链接。
+//   - session.go：保存 / 恢复标签、分屏、diff 标签、固定状态与书签。
+//   - hover.go：悬浮文档、定义预览、Cmd 悬停链接，以及光标处的 Quick Definition 与 Parameter Info。
+//   - places.go：书签（F3 / Cmd+F3）、Recent Locations、Last Edit Location 与编辑位置的记录。
 //   - refactor.go：语言服务器完成的重构与代码操作（Rename、Refactor This、Extract Variable / Method、Inline、Show Context Actions、Optimize Imports、Reformat Code），WorkspaceEdit 落到缓冲与磁盘，代码操作弹窗。
-//   - markdown.go：Markdown、SVG 与 HTML 的预览模式切换、Markdown 渲染视图。
+//   - markdown.go：Markdown、SVG 与 HTML 的预览模式切换（含 Cmd+I 的源码 ↔ 预览）、Markdown 渲染视图。
 //   - html_preview.go：HTML 文件在网页视图里的预览，保存后重新载入。
 //   - markdown_github.go：预览按 GitHub 显示 HTML 块、带链接的图片行与 details，链接跳转到网页、标题或项目文件。
 //   - markdown_sync.go：「编辑器和预览」两侧的滚动同步。
@@ -49,7 +50,7 @@
 //
 // 项目树与文件管理：
 //   - navigator.go：左侧导航栏、Project 标题与悬停操作、以项目文件夹为根节点的项目树、单击 / 双击 / 键盘打开、根节点菜单。
-//   - tree_files.go：多选、剪贴、粘贴移动、Copy / Move 对话框、比较文件、Git 子菜单与项目树右键菜单。
+//   - tree_files.go：多选、剪贴、粘贴移动、Copy / Move 对话框、比较文件、Git 子菜单、项目树右键菜单与按键（含 Finder 的 Cmd+C / Alt+Cmd+C）。
 //   - file_actions.go：新建文件 / 文件夹输入框、移到废纸篓、拖入文件的复制。
 //   - rename.go：重命名输入框、提交重命名并迁移标签、历史与固定状态。
 //   - tree_search.go：项目树中直接键入的快速定位。
@@ -108,7 +109,7 @@
 //   - font_settings.go：字体选择弹窗与预览。
 //   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
 //   - toolbar.go：顶部工具栏（项目徽标、设置）、状态栏（路径、光标、行分隔符、编码、缩进）、项目选择器与活动指示。
-//   - *_test.go：行为测试（33 个文件）；harness_test.go 是界面测试夹具。
+//   - *_test.go：行为测试（38 个文件）；harness_test.go 是界面测试夹具。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package app

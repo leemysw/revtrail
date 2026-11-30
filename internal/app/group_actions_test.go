@@ -83,7 +83,7 @@ func TestEditorGroupFocusNonTextViews(t *testing.T) {
 			switch kind {
 			case "markdown":
 				h.open("readme.md")
-				h.a.toggleMarkdownPreview(destination)
+				h.a.togglePreview(destination)
 			case "image":
 				h.open("pixel.png")
 			case "diff":

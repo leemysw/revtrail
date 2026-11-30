@@ -78,7 +78,7 @@ func TestBulkClosePreservesSharedDirtyBuffers(t *testing.T) {
 		t.Fatal("shared buffer was discarded")
 	}
 	h.a.focus = other
-	h.a.toggleMarkdownPreview(other)
+	h.a.togglePreview(other)
 	h.tt.Frame()
 	if len(other.order) != 1 || other.active != a.path || other.markdownModes[a.path] != markdownRendered {
 		t.Fatalf("preview changed open tabs: %v", other.order)

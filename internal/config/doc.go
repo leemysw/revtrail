@@ -4,7 +4,7 @@
 //
 // 成员清单：
 //   - config.go：Config 全部设置项、Load / Save、信任与最近文件夹。
-//   - session.go：Workspace、Layout、Tab、DiffTab 等会话结构。
+//   - session.go：Workspace、Bookmark、Layout、Tab、DiffTab 等会话结构。
 //   - *_test.go：行为测试（1 个文件）。
 //
 // 新增设置项时在 config.go 加字段与默认值，并在 internal/app/settings.go 加界面。

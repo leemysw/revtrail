@@ -1,5 +1,5 @@
 // INPUT: git 改动类型。
-// OUTPUT: Workspace、Layout、Tab、DiffTab 等会话结构。
+// OUTPUT: Workspace、Bookmark、Layout、Tab、DiffTab 等会话结构。
 // POS: 工作区会话的存储格式。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -28,6 +28,14 @@ type Workspace struct {
 	GitFavorites       map[string]bool               `json:"gitFavorites,omitempty"` // full ref → marked (true) or unmarked (false) as favorite; main and master are by default
 	WindowWidth        int                           `json:"windowWidth,omitempty"`
 	WindowHeight       int                           `json:"windowHeight,omitempty"`
+	Bookmarks          []Bookmark                    `json:"bookmarks,omitempty"`
+}
+
+// Bookmark is a bookmarked line, from 0, of a file named relative to the
+// workspace.
+type Bookmark struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
 }
 
 type FindScope struct {

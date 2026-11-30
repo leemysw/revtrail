@@ -257,8 +257,6 @@ func (a *App) shortcuts(c *ui.Context) {
 			a.openBranchPicker(a.git.picker.anchor)
 			a.branchPage("new")
 		}
-	case c.Shortcut(ui.Cmd, ui.KeyP):
-		a.openQuickly()
 	case c.Shortcut(ui.Ctrl, ui.KeyBackquote):
 		a.toggleTerminal()
 	case c.Shortcut(ui.Cmd, ui.KeyBackslash):

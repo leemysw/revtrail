@@ -1,5 +1,5 @@
 // INPUT: 服务器进程的 stdin / stdout 与 Options。
-// OUTPUT: Client：初始化、文档同步、定义、悬浮、符号、诊断回调；重构请求在 refactor.go。
+// OUTPUT: Client：初始化、文档同步、定义 / 实现 / 类型定义、悬浮、签名帮助、符号、诊断回调；重构请求在 refactor.go。
 // POS: LSP 客户端。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -254,8 +254,22 @@ func (c *Client) DidClose(uri string) error {
 
 // Definition asks where the symbol at pos of the document is defined.
 func (c *Client) Definition(ctx context.Context, uri string, pos Position) ([]Location, error) {
+	return c.locations(ctx, "textDocument/definition", uri, pos)
+}
+
+// Implementation asks what implements the interface or method at pos.
+func (c *Client) Implementation(ctx context.Context, uri string, pos Position) ([]Location, error) {
+	return c.locations(ctx, "textDocument/implementation", uri, pos)
+}
+
+// TypeDefinition asks where the type of the symbol at pos is defined.
+func (c *Client) TypeDefinition(ctx context.Context, uri string, pos Position) ([]Location, error) {
+	return c.locations(ctx, "textDocument/typeDefinition", uri, pos)
+}
+
+func (c *Client) locations(ctx context.Context, method, uri string, pos Position) ([]Location, error) {
 	var raw json.RawMessage
-	err := c.conn.Call(ctx, "textDocument/definition", map[string]any{
+	err := c.conn.Call(ctx, method, map[string]any{
 		"textDocument": map[string]any{"uri": uri},
 		"position":     pos,
 	}, &raw)
@@ -263,6 +277,20 @@ func (c *Client) Definition(ctx context.Context, uri string, pos Position) ([]Lo
 		return nil, err
 	}
 	return ParseLocations(raw)
+}
+
+// SignatureHelp asks for the signature of the call around pos, with the
+// parameter there; nil when pos is in no call.
+func (c *Client) SignatureHelp(ctx context.Context, uri string, pos Position) (*Signature, error) {
+	var raw json.RawMessage
+	err := c.conn.Call(ctx, "textDocument/signatureHelp", map[string]any{
+		"textDocument": map[string]any{"uri": uri},
+		"position":     pos,
+	}, &raw)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSignatureHelp(raw, c.Encoding())
 }
 
 // Hover asks what the symbol at pos is: Markdown, and the range it

@@ -1,5 +1,5 @@
 // INPUT: Markdown / SVG / HTML 文件与 mygo markdown 渲染。
-// OUTPUT: 预览模式（仅编辑器 / 编辑器和预览 / 仅预览）切换、hasPreview、预览的选项（图片、链接、GitHub HTML）与 Markdown 渲染视图。
+// OUTPUT: 预览模式（仅编辑器 / 编辑器和预览 / 仅预览）切换与 togglePreview（源码 ↔ 预览，Cmd+I）、hasPreview、预览的选项（图片、链接、GitHub HTML）与 Markdown 渲染视图。
 // POS: Markdown、SVG 与 HTML 标签页的预览（HTML 的视图在 html_preview.go）。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -90,8 +90,11 @@ const (
 	markdownSideBySide
 )
 
-func (a *App) toggleMarkdownPreview(g *group) {
-	if !isMarkdown(g.active) {
+// togglePreview switches a file between its text and its preview alone,
+// as Typora's source mode; from Editor and Preview it shows the preview.
+// The keyboard follows to what is shown.
+func (a *App) togglePreview(g *group) {
+	if g == nil || !hasPreview(g.active) {
 		return
 	}
 	mode := markdownRendered
@@ -99,6 +102,11 @@ func (a *App) toggleMarkdownPreview(g *group) {
 		mode = markdownSource
 	}
 	a.setMarkdownMode(g, mode)
+	// A web view keeps the keys it has, Cmd+I too: an HTML page is shown
+	// without the keyboard, so the same key comes back to the text.
+	if !isHTML(g.active) || mode == markdownSource {
+		a.focusGroupTarget = g
+	}
 }
 
 func (a *App) setMarkdownMode(g *group, mode markdownMode) {
