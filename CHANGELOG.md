@@ -4,6 +4,8 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [0.1.6] - 2026-11-30
+
 ### English
 
 - Cmd+I switches a Markdown, SVG or HTML file between its text and its preview, as Typora does.
