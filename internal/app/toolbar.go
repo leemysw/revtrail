@@ -86,6 +86,13 @@ func (a *App) statusBar(c *ui.Context) {
 		if st == nil || d == nil || d.buf == nil {
 			return
 		}
+		if isMarkdown(d.path) {
+			stats := markdownWordStats(d)
+			statusWidget(c, "md-words",
+				fmt.Sprintf(locales.MdWords(), stats.Words),
+				fmt.Sprintf(locales.MdWordStatsTip(), stats.Words, stats.Chars, stats.CJK),
+			)
+		}
 		pos := st.CursorPos()
 		line := st.Buffer.Line(pos.Line)
 		column := utf8.RuneCountInString(line[:min(pos.Col, len(line))]) + 1

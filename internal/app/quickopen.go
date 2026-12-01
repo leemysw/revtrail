@@ -151,9 +151,9 @@ func (a *App) quickOpenPanel(c *ui.Context) {
 		ui.Text(c, locales.Catalog.Format(i18n.Locale(), "fileSymbolsOpenText", nil)).TextColor(theme.Of(c).Muted).Padding(8)
 	case lineMode && len(q.results) == 0:
 		ui.Text(c, locales.Catalog.Format(i18n.Locale(), "goToLineHint", nil)).TextColor(theme.Of(c).Muted).Padding(8)
-	case !commandMode && !lineMode && a.root == "":
+	case !commandMode && !lineMode && !(fileSymbolMode && isMarkdown(q.filePath)) && a.root == "":
 		ui.Text(c, locales.MsgOpenAFolderToSearchFilesOrType()).TextColor(theme.Of(c).Muted).Padding(8)
-	case symbolMode && !a.cfg.IsTrusted(a.root):
+	case symbolMode && !(fileSymbolMode && isMarkdown(q.filePath)) && !a.cfg.IsTrusted(a.root):
 		if ui.Button(c, locales.MsgTrustFolderToSearchSymbols()).Clicked() {
 			query := q.query
 			q.open = false

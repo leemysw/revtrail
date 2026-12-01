@@ -1122,5 +1122,9 @@
   "navTypeDeclarations": "type declarations",
   "placesBookmarks": "bookmarks",
   "placesRecent": "recent locations",
-  "placesChanged": "changed locations"
+  "placesChanged": "changed locations",
+  "mdOpenLink": "Open Link",
+  "mdCopyLink": "Copy Link",
+  "mdWords": "%d words",
+  "mdWordStatsTip": "%d words · %d characters (%d CJK)"
 }

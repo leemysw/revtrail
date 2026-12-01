@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/caelyreth/untie"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -63,12 +64,46 @@ func markdownImages(dir string) func(string) (ui.ImageSource, error) {
 }
 
 // markdownOptions are the preview's: images from the file's folder and the
-// web, links as GitHub follows them, and GitHub's HTML (markdownBlock).
+// web, links as GitHub follows them, interactive task checkboxes, clickable
+// workspace code references, math typesetting, and GitHub's HTML (markdownBlock).
 func (a *App) markdownOptions(d *doc) *markdown.Options {
-	o := &markdown.Options{LoadImage: markdownImages(filepath.Dir(d.path))}
-	o.OnLink = func(dest string) { a.markdownLink(d, dest) }
-	o.Block = func(c *ui.Context, md *parser.Document, i int) bool { return a.markdownBlock(c, d, md, i) }
+	o := &markdown.Options{
+		Extensions: parser.Default | parser.ExtDollarMath,
+		LoadImage:  markdownImages(filepath.Dir(d.path)),
+		OnLink:     func(dest string) { a.markdownLink(d, dest) },
+		LinkMenu:   func(m *ui.Menu, dest string) { a.markdownLinkMenu(m, d, dest) },
+		OnTask:     func(line int, checked bool) { a.toggleMarkdownTask(d, line, checked) },
+		CodeLink:   func(code string) (string, bool) { return a.markdownCodeLink(d, code) },
+		Math:       func(c *ui.Context, tex string) { markdownDisplayMath(c, tex, untie.TeX) },
+		InlineMath: func(tex string, size float32) (markdown.InlineObject, bool) {
+			return markdownInlineMath(tex, size, a.markdownMathColor)
+		},
+		Code: map[string]func(c *ui.Context, b *markdown.CodeBlockView){
+			"math": func(c *ui.Context, b *markdown.CodeBlockView) {
+				if loadMathRenderer() == nil {
+					markdown.DefaultCodeBlock(c, b)
+					return
+				}
+				markdownDisplayMath(c, b.Code(), untie.TeX)
+			},
+			"typst": func(c *ui.Context, b *markdown.CodeBlockView) {
+				if loadMathRenderer() == nil {
+					markdown.DefaultCodeBlock(c, b)
+					return
+				}
+				markdownDisplayMath(c, b.Code(), untie.Typst)
+			},
+		},
+		Block: func(c *ui.Context, md *parser.Document, i int) bool { return a.markdownBlock(c, d, md, i) },
+	}
 	return o
+}
+
+func (a *App) markdownMathColor() ui.Color {
+	if a.themeDark {
+		return theme.Dark.Text
+	}
+	return theme.Light.Text
 }
 
 func isMarkdown(path string) bool {

@@ -14,7 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"golang.org/x/net/html"
@@ -23,16 +25,19 @@ import (
 	"revtrail/internal/glyph"
 	"revtrail/internal/theme"
 	"revtrail/internal/widget"
+	"revtrail/locales"
 )
 
 // markdownPreview is what a Markdown file's preview keeps between frames:
 // GitHub's HTML parsed, images loaded, details opened, and the places of
 // its blocks for scrolling beside the source (markdown_sync.go).
 type markdownPreview struct {
-	inner   *markdown.Options // for Markdown inside HTML, without markdownBlock
-	html    map[string][]*html.Node
-	images  map[string]*markdownImage
-	details map[string]bool
+	inner     *markdown.Options // for Markdown inside HTML, without markdownBlock
+	html      map[string][]*html.Node
+	images    map[string]*markdownImage
+	details   map[string]bool
+	codeLinks map[string]codeLinkCache
+	codeVer   uint64
 
 	scroll        ui.ScrollState
 	page          ui.Rect
@@ -49,8 +54,14 @@ type markdownPreview struct {
 const (
 	mdHTMLCacheLimit     = 256
 	mdImageCacheLimit    = 64
+	mdCodeLinkCacheLimit = 256
 	mdImageRetryCooldown = 30 * time.Second
 )
+
+type codeLinkCache struct {
+	dest string
+	ok   bool
+}
 
 var mdImageSlots = make(chan struct{}, 6)
 
@@ -621,8 +632,8 @@ func (a *App) markdownImageView(c *ui.Context, d *doc, im htmlImage) ui.Element 
 }
 
 // markdownLink follows a link of the preview as GitHub does: the web and
-// mail outside, #a-heading to its heading, and a path, from the file's
-// folder or from the project's with a leading /, to that file.
+// mail outside, #a-heading to its heading, and a path (with optional :line,
+// :line:col, #Lline or #heading), from the file's folder or from the project's.
 func (a *App) markdownLink(d *doc, dest string) {
 	u, err := url.Parse(dest)
 	if err != nil {
@@ -633,23 +644,278 @@ func (a *App) markdownLink(d *doc, dest string) {
 		a.services.OpenURL(dest)
 	case u.Scheme != "":
 	case u.Path == "":
-		if o := d.markdownOptions; o != nil && u.Fragment != "" {
-			o.Anchor, o.AnchorVersion = u.Fragment, o.AnchorVersion+1
+		if u.Fragment != "" {
+			a.jumpMarkdownAnchor(d, u.Fragment)
 		}
 	default:
-		p := filepath.FromSlash(u.Path)
-		if strings.HasPrefix(u.Path, "/") && a.root != "" {
-			p = filepath.Join(a.root, p)
-		} else if !filepath.IsAbs(p) {
-			p = filepath.Join(filepath.Dir(d.path), p)
+		p, line, col, frag, ok := a.resolveMarkdownTarget(d, dest)
+		if !ok {
+			return
 		}
 		info, err := os.Stat(p)
-		switch {
-		case err != nil:
-		case info.IsDir():
+		if err != nil {
+			return
+		}
+		if info.IsDir() {
 			a.selectInProject(p)
-		default:
-			a.userOpen(p)
+			return
+		}
+		if from, hasFrom := a.here(); hasFrom {
+			a.leave(from)
+		}
+		a.cancelNav()
+		var pos *editor.Pos
+		if line > 0 {
+			p0 := editor.Pos{Line: line - 1, Col: max(0, col-1)}
+			pos = &p0
+		}
+		targetDoc := a.openFile(p, pos)
+		if line == 0 && frag != "" && targetDoc != nil && isMarkdown(p) {
+			a.jumpMarkdownAnchor(targetDoc, frag)
 		}
 	}
+}
+
+func (a *App) jumpMarkdownAnchor(d *doc, fragment string) {
+	if d == nil || fragment == "" {
+		return
+	}
+	if d.markdownOptions == nil {
+		d.markdownOptions = a.markdownOptions(d)
+	}
+	d.markdownOptions.Anchor = fragment
+	d.markdownOptions.AnchorVersion++
+	if d.buf == nil {
+		d.mdPendingAnchor = fragment
+		return
+	}
+	if line, ok := markdownHeadingLineBySlug(d, fragment); ok && a.focus != nil {
+		if st := a.focus.eds[d.path]; st != nil {
+			pos := clampPos(st.Buffer, editor.Pos{Line: line})
+			st.GoTo(pos)
+			st.ScrollTo(pos.Line)
+		}
+	}
+}
+
+func (a *App) markdownLinkMenu(m *ui.Menu, d *doc, dest string) {
+	u, err := url.Parse(dest)
+	if err != nil {
+		m.EditItems()
+		return
+	}
+	if u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "mailto" {
+		if m.Item(locales.MdOpenLink()).Chosen() {
+			a.markdownLink(d, dest)
+		}
+		if m.Item(locales.MdCopyLink()).Chosen() {
+			a.services.WriteClipboard(dest)
+		}
+		m.Separator()
+		m.EditItems()
+		return
+	}
+	p, _, _, _, ok := a.resolveMarkdownTarget(d, dest)
+	if ok {
+		if m.Item(locales.MsgOpen()).Chosen() {
+			a.markdownLink(d, dest)
+		}
+		if m.Item(locales.CommandCopyPath()).Chosen() {
+			a.services.WriteClipboard(p)
+		}
+		if m.Item(locales.TabRevealInFinder()).Chosen() {
+			mygo.Shell.ShowItemInFolder(p)
+		}
+		m.Separator()
+	}
+	m.EditItems()
+}
+
+// toggleMarkdownTask flips the GFM task checkbox ([ ] <-> [x]) on 1-based line
+// of d's buffer, matching only the checkbox in the list item prefix.
+func (a *App) toggleMarkdownTask(d *doc, line int, checked bool) {
+	if d == nil || d.buf == nil || d.lossy || line < 1 || line > d.buf.LineCount() {
+		return
+	}
+	raw := d.buf.Line(line - 1)
+	col, ok := findTaskCheckboxColumn(raw)
+	if !ok {
+		return
+	}
+	replacement := "[ ]"
+	if checked {
+		replacement = "[x]"
+	}
+	if raw[col:col+3] == replacement {
+		return
+	}
+	start := d.buf.Offset(editor.Pos{Line: line - 1, Col: col})
+	d.buf.Edit(editor.Edit{Start: start, End: start + 3, Text: replacement})
+}
+
+// findTaskCheckboxColumn locates the byte offset of "[ ]", "[x]", or "[X]"
+// immediately after an optional blockquote/list prefix on a Markdown line.
+func findTaskCheckboxColumn(line string) (int, bool) {
+	i := 0
+	for i < len(line) {
+		switch line[i] {
+		case ' ', '\t':
+			i++
+		case '>':
+			i++
+			if i < len(line) && line[i] == ' ' {
+				i++
+			}
+		default:
+			goto marker
+		}
+	}
+marker:
+	if i >= len(line) {
+		return 0, false
+	}
+	switch line[i] {
+	case '-', '*', '+':
+		i++
+	default:
+		if line[i] < '0' || line[i] > '9' {
+			return 0, false
+		}
+		for i < len(line) && line[i] >= '0' && line[i] <= '9' {
+			i++
+		}
+		if i >= len(line) || (line[i] != '.' && line[i] != ')') {
+			return 0, false
+		}
+		i++
+	}
+	if i >= len(line) || (line[i] != ' ' && line[i] != '\t') {
+		return 0, false
+	}
+	for i < len(line) && (line[i] == ' ' || line[i] == '\t') {
+		i++
+	}
+	if i+3 <= len(line) && line[i] == '[' && line[i+2] == ']' && (line[i+1] == ' ' || line[i+1] == 'x' || line[i+1] == 'X') {
+		if i+3 == len(line) || line[i+3] == ' ' || line[i+3] == '\t' {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// markdownCodeLink makes inline code that names an existing workspace file
+// (optionally with :line, :line:col, #Lline, or #heading) clickable.
+func (a *App) markdownCodeLink(d *doc, code string) (string, bool) {
+	if d == nil || d.buf == nil {
+		return "", false
+	}
+	s := strings.TrimSpace(code)
+	if len(s) < 2 || len(s) > 260 || strings.ContainsAny(s, " \t\r\n") || s[0] == '-' || s[0] == '$' || s[0] == '#' {
+		return "", false
+	}
+	ps := d.mdPreview()
+	ver := d.buf.Version()
+	if ps.codeLinks == nil || ps.codeVer != ver {
+		ps.codeLinks = map[string]codeLinkCache{}
+		ps.codeVer = ver
+	}
+	if cached, ok := ps.codeLinks[s]; ok {
+		return cached.dest, cached.ok
+	}
+	res := codeLinkCache{}
+	if strings.ContainsAny(s, "/\\.") && !strings.Contains(s, "://") {
+		if _, _, _, _, ok := a.resolveMarkdownTarget(d, s); ok {
+			res = codeLinkCache{dest: s, ok: true}
+		}
+	}
+	if len(ps.codeLinks) >= mdCodeLinkCacheLimit {
+		clear(ps.codeLinks)
+	}
+	ps.codeLinks[s] = res
+	return res.dest, res.ok
+}
+
+// resolveMarkdownTarget parses a local link or code reference with optional
+// :line, :line:col, #Lline, or #heading and resolves it to an existing path.
+func (a *App) resolveMarkdownTarget(d *doc, raw string) (resolved string, line, col int, fragment string, ok bool) {
+	pathPart := raw
+	if before, after, hasFrag := strings.Cut(pathPart, "#"); hasFrag {
+		pathPart, fragment = before, after
+		if l, parsed := parseLineFragment(fragment); parsed {
+			line = l
+			fragment = ""
+		}
+	}
+	if unescaped, err := url.PathUnescape(pathPart); err == nil {
+		pathPart = unescaped
+	}
+	if line == 0 {
+		pathPart, line, col = splitPathLineCol(pathPart)
+	}
+	if pathPart == "" {
+		return "", 0, 0, "", false
+	}
+	candidates := a.markdownPathCandidates(d, pathPart)
+	for _, cand := range candidates {
+		if _, err := os.Stat(cand); err == nil {
+			return cand, line, col, fragment, true
+		}
+	}
+	return "", 0, 0, "", false
+}
+
+func (a *App) markdownPathCandidates(d *doc, pathPart string) []string {
+	var out []string
+	clean := filepath.FromSlash(pathPart)
+	if strings.HasPrefix(pathPart, "/") && a.root != "" {
+		out = append(out, filepath.Join(a.root, clean))
+		out = append(out, clean)
+		return out
+	}
+	if filepath.IsAbs(clean) {
+		return []string{clean}
+	}
+	if d != nil && d.path != "" && !d.untitled {
+		out = append(out, filepath.Join(filepath.Dir(d.path), clean))
+	}
+	if a.root != "" {
+		p := filepath.Join(a.root, clean)
+		if len(out) == 0 || out[0] != p {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func parseLineFragment(frag string) (int, bool) {
+	if len(frag) < 2 || (frag[0] != 'L' && frag[0] != 'l') {
+		return 0, false
+	}
+	rest := frag[1:]
+	if before, _, hasRange := strings.Cut(rest, "-"); hasRange {
+		rest = before
+	}
+	n, err := strconv.Atoi(rest)
+	if err != nil || n <= 0 {
+		return 0, false
+	}
+	return n, true
+}
+
+func splitPathLineCol(s string) (path string, line, col int) {
+	i := strings.LastIndexByte(s, ':')
+	if i <= 0 || i == len(s)-1 {
+		return s, 0, 0
+	}
+	n1, err := strconv.Atoi(s[i+1:])
+	if err != nil || n1 <= 0 {
+		return s, 0, 0
+	}
+	rest := s[:i]
+	if j := strings.LastIndexByte(rest, ':'); j > 0 && j < len(rest)-1 {
+		if n2, err := strconv.Atoi(rest[j+1:]); err == nil && n2 > 0 {
+			return rest[:j], n2, n1
+		}
+	}
+	return rest, n1, 0
 }

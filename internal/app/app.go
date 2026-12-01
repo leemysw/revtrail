@@ -197,6 +197,9 @@ type doc struct {
 	markdownText    string
 	markdownVersion uint64
 	markdownCached  bool
+	mdOutline       *markdownOutlineCache
+	mdStats         *markdownStatsCache
+	mdPendingAnchor string
 	// svg is the SVG preview of the text at svgVersion, svgErr why it is not.
 	svg        *ui.SVG
 	svgErr     error
@@ -945,6 +948,11 @@ func (a *App) loaded(d *doc, f workspace.File, buf *editor.Buffer, same bool, er
 	}
 	for _, g := range a.groups() {
 		a.showLoaded(g, d)
+	}
+	if d.mdPendingAnchor != "" {
+		anchor := d.mdPendingAnchor
+		d.mdPendingAnchor = ""
+		a.jumpMarkdownAnchor(d, anchor)
 	}
 }
 

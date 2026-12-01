@@ -414,7 +414,12 @@ func (a *App) sourceView(c *ui.Context, g *group, d *doc, st *editor.State) {
 		}
 	}
 	origin := ui.Point{X: bounds.X, Y: bounds.Y}
-	st.OnInput = func(ev ui.InputEvent) bool { return a.changeBarInput(g, d, st, origin, ev) }
+	st.OnInput = func(ev ui.InputEvent) bool {
+		if a.changeBarInput(g, d, st, origin, ev) {
+			return true
+		}
+		return a.markdownInput(d, st, ev)
+	}
 	if peek := a.git.peek; peek != nil && peek.doc == d && peek.group == g {
 		if peek.version != d.buf.Version() {
 			a.git.peek = nil
