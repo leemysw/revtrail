@@ -19,6 +19,7 @@ import (
 
 	"revtrail/internal/git"
 	"revtrail/internal/glyph"
+	"revtrail/internal/mergeui"
 	"revtrail/internal/theme"
 	"revtrail/internal/widget"
 	"revtrail/internal/workspace"
@@ -33,7 +34,7 @@ type gitState struct {
 	touched                               bool // files changed since scanned
 	requestedRoot                         string
 	push                                  *pushWindow
-	merge                                 *mergeWindow
+	merge                                 *mergeui.Window
 	messageHistory                        []string
 	messageHistoryOpen, generatingMessage bool
 	logWindow                             gitLogWindow

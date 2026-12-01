@@ -4,6 +4,7 @@
 //
 // 成员清单：
 //   - button.go：GlyphButton / IconButton / IconButtonWithState：无边框图标按钮。
+//   - modal.go：Modal / ModalHeader / ModalHint：通用遮罩模态框壳。
 //   - text.go：FontSize、KeyLabel / ShortcutLabel、HighlightText(Style)、ShortErr、ByteSize。
 //   - split.go：SplitPanes：分隔条用面板边界色（深色下同 GoLand 的 #1E1F22）的分栏。
 //

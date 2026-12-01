@@ -1,9 +1,9 @@
 // INPUT: TeX / Typst 数学公式源码、字号、文字颜色与系统 OpenType MATH 字体。
-// OUTPUT: 纯 Go 数学公式排版与绘制（行内 InlineObject 与块级 display 视图），支持 $...$、$$...$$ 与 ```math 代码块。
+// OUTPUT: 纯 Go 数学公式排版与绘制（行内 InlineObject 与块级 display 视图），支持 $...$、$$...$$ 与 ```math / ```typst 代码块。
 // POS: Markdown 预览的数学公式渲染层（依赖 Apache-2.0 的 untie，缺字体时回退到源码显示）。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
-package app
+package mdview
 
 import (
 	"context"
@@ -115,7 +115,11 @@ func loadMathRenderer() *untie.Renderer {
 	return mathRendererInst
 }
 
-func layoutMathBox(source string, dialect untie.Dialect, mode untie.Mode, size float32) (*display.Box, bool) {
+// HasMathRenderer reports whether an OpenType MATH font was loaded on this host.
+func HasMathRenderer() bool { return loadMathRenderer() != nil }
+
+// LayoutMathBox lays out a TeX or Typst math expression with bounded caching.
+func LayoutMathBox(source string, dialect untie.Dialect, mode untie.Mode, size float32) (*display.Box, bool) {
 	source = strings.TrimSpace(source)
 	if source == "" || size <= 0 {
 		return nil, false
@@ -200,8 +204,9 @@ func paintMathBox(p *ui.Painter, box *display.Box, ox, oy float32, color ui.Colo
 	})
 }
 
-func markdownInlineMath(tex string, size float32, color func() ui.Color) (markdown.InlineObject, bool) {
-	box, ok := layoutMathBox(tex, untie.TeX, untie.Inline, size)
+// InlineMath lays out inline TeX math as a baseline-aligned mygo InlineObject.
+func InlineMath(tex string, size float32, color func() ui.Color) (markdown.InlineObject, bool) {
+	box, ok := LayoutMathBox(tex, untie.TeX, untie.Inline, size)
 	if !ok {
 		return markdown.InlineObject{}, false
 	}
@@ -220,9 +225,10 @@ func markdownInlineMath(tex string, size float32, color func() ui.Color) (markdo
 	}, true
 }
 
-func markdownDisplayMath(c *ui.Context, source string, dialect untie.Dialect) {
+// DisplayMath renders a centered, horizontally scrollable display math block.
+func DisplayMath(c *ui.Context, source string, dialect untie.Dialect) {
 	pal := theme.Of(c)
-	box, ok := layoutMathBox(source, dialect, untie.Display, mathDisplaySize)
+	box, ok := LayoutMathBox(source, dialect, untie.Display, mathDisplaySize)
 	if !ok {
 		ui.Box(c).FillWidth().Padding(8, 12).Radius(6).Background(pal.CodeBlock).Children(func() {
 			ui.Text(c, strings.TrimSpace(source)).FontSize(13).TextColor(pal.Muted).Wrap()

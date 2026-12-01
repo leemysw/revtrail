@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 
 	"revtrail/internal/config"
+	"revtrail/internal/hexui"
 	"revtrail/internal/lsp"
 	"revtrail/internal/nav"
 )
@@ -48,10 +49,10 @@ func TestFolderlessWindowContextSafe(t *testing.T) {
 	h.a.openIn(h.a.focus, bin, goTo{})
 	h.settle(func() bool { d := h.a.docs[bin]; return d != nil && !d.loading })
 	d := h.a.docs[bin]
-	s := &hexControl{query: "HI"}
+	s := &hexui.Control{Query: "HI"}
 	list := &ui.ListState{}
-	h.a.findHex(d, s, list)
-	h.settle(func() bool { return !s.searching && s.selected && s.anchor == 2 && s.cursor == 3 })
+	hexui.Find(d.path, d.size, s, list, h.a.hexHost(d, nil))
+	h.settle(func() bool { return !s.Searching && s.Selected && s.Anchor == 2 && s.Cursor == 3 })
 
 	h.a.closeWorkspace()
 	if h.a.wsCtx == nil || h.a.wsCtx.Err() != nil {

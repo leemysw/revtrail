@@ -16,46 +16,18 @@ import (
 	"revtrail/locales"
 )
 
-// modal draws a dialog over the dimmed window: width and height are the
-// most it takes, 0 height to fit its content. Escape calls dismiss, and
-// Return calls enter when it is not nil.
+// modal draws a dialog over the dimmed window via widget.Modal.
 func modal(c *ui.Context, label string, width, height float32, dismiss, enter func(), body func()) {
-	pal := theme.Of(c)
-	w, h := c.Size()
-	ui.Overlay(c, func() {
-		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().Modal().Background(theme.Shade(.14))
-		if back.OverlayShortcut(0, ui.KeyEscape) {
-			dismiss()
-		}
-		if enter != nil && back.OverlayShortcut(0, ui.KeyEnter) {
-			enter()
-		}
-		back.Children(func() {
-			panel := ui.Column(c).Width(min(width, w-32)).Padding(18).Gap(12).
-				Radius(9).Border(1, pal.PopoverEdge).Background(pal.Popover).Shadow(0, 8, 26, 0, theme.Shade(.30)).
-				Role(ui.RoleAlertDialog).Label(label)
-			if height > 0 {
-				panel.Height(min(height, h-48))
-			}
-			panel.Children(body)
-		})
-	})
+	widget.Modal(c, label, width, height, dismiss, enter, body)
 }
 
 // modalHeader is a dialog's title line, with a Close button.
 func modalHeader(c *ui.Context, title, detail string, dismiss func()) {
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, title).FontSize(widget.FontSize(c, 15)).Bold().SingleLine().Shrink(0)
-		ui.Text(c, detail).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted).SingleLine().Grow(1).Shrink(1)
-		ui.Button(c, locales.Close()).OnClick(dismiss)
-	})
+	widget.ModalHeader(c, title, detail, locales.Close(), dismiss)
 }
 
-// modalHint fills a dialog's body with one muted line: loading, an
-// error, or nothing to show.
-func modalHint(c *ui.Context, msg string) {
-	ui.Box(c).Grow(1).Center().Children(func() { ui.Text(c, msg).TextColor(theme.Of(c).Muted) })
-}
+// modalHint fills a dialog's body with one muted line.
+func modalHint(c *ui.Context, msg string) { widget.ModalHint(c, msg) }
 
 // confirmAction opens a standard two-button confirmation dialog (okLabel + Cancel).
 func (a *App) confirmAction(title, message, detail, okLabel string, run func()) {

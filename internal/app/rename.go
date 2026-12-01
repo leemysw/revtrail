@@ -142,7 +142,7 @@ func (a *App) renamed(old, dst string) {
 		d.loading = false
 		d.path, d.uri, d.name = next, uriOf(next), filepath.Base(next)
 		d.gone = false
-		d.markdownOptions, d.preview = nil, nil
+		d.md = nil
 		d.closeHTMLPreview()
 		d.hex = nil
 		if d.buf != nil {
@@ -184,12 +184,7 @@ func (a *App) renamed(old, dst string) {
 				g.hexPreview[next] = v
 			}
 			if v, ok := g.hexControls[path]; ok {
-				if v.cancel != nil {
-					v.cancel()
-					v.cancel = nil
-					v.searching = false
-					v.seq++
-				}
+				v.Cancel()
 				delete(g.hexControls, path)
 				g.hexControls[next] = v
 			}
