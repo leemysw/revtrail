@@ -40,9 +40,20 @@ func Network(ctx context.Context, dir string, args ...string) ([]byte, error) {
 func run(ctx context.Context, dir string, timeout time.Duration, args []string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	out, err := command(ctx, dir, args...).CombinedOutput()
+	cmd := command(ctx, dir, args...)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return out, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+		msg := strings.TrimSpace(stderr.String())
+		if stdout := strings.TrimSpace(string(out)); stdout != "" {
+			if msg == "" {
+				msg = stdout
+			} else {
+				msg += "\n" + stdout
+			}
+		}
+		return out, fmt.Errorf("%w: %s", err, msg)
 	}
 	return out, nil
 }
@@ -67,7 +78,11 @@ func input(ctx context.Context, dir, input string, args ...string) ([]byte, erro
 // English so the errors this package recognizes read the same under any
 // locale, and an editor git would open accepts its default text.
 func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	args = append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)
+	base := []string{"-c", "core.fsmonitor=false"}
+	if dir != "" {
+		base = append(base, "-C", dir)
+	}
+	args = append(base, args...)
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Env = append(cmd.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "GIT_PAGER=cat", "GIT_LITERAL_PATHSPECS=1",
 		"GIT_EDITOR=true", "LANGUAGE=en", "LC_ALL=en_US.UTF-8", "LANG=en_US.UTF-8")

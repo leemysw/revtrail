@@ -483,6 +483,9 @@ func Main() {
 		}
 		for _, p := range projects {
 			p.app.saveConfig()
+			for _, d := range p.app.docs {
+				d.closeHTMLPreview()
+			}
 			if p.app.wsCancel != nil {
 				p.app.wsCancel()
 			}

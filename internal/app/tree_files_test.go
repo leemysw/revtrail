@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,15 +44,25 @@ func TestTreeChoosesSeveralItems(t *testing.T) {
 	if got := rel(h.a.treeTargets(filepath.Join(h.a.root, "a.txt"))); !slices.Equal(got, []string{"a.txt"}) {
 		t.Fatalf("a menu on a row not chosen: %v", got)
 	}
+	var trashMu sync.Mutex
 	var trashed []string
-	h.host.trash = func(p string) error { trashed = append(trashed, filepath.Base(p)); return nil }
+	h.host.trash = func(p string) error {
+		trashMu.Lock()
+		trashed = append(trashed, filepath.Base(p))
+		trashMu.Unlock()
+		return nil
+	}
 	h.tt.Key(0, ui.KeyDelete)
 	h.tt.Frame()
 	if h.a.actionConfirm == nil || !strings.Contains(h.a.actionConfirm.message, "3 items") {
 		t.Fatalf("Delete asked %+v", h.a.actionConfirm)
 	}
 	h.a.actionConfirm.actions[0].fn()
-	h.settle(func() bool { return len(trashed) == 3 })
+	h.settle(func() bool {
+		trashMu.Lock()
+		defer trashMu.Unlock()
+		return len(trashed) == 3
+	})
 }
 
 // Paste after Cut moves the files, and their open tabs follow them;

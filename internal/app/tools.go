@@ -89,12 +89,25 @@ func (a *App) installManagedGopls(services ui.Services) {
 }
 
 func (a *App) removeManagedGopls(services ui.Services) {
-	a.removeManagedTool("gopls", services, tools.GoplsDir(), func() {
-		sl := &a.langs[langGo]
-		if sl.server != nil {
-			sl.server.StopWait(2 * time.Second)
+	if a.serverJob {
+		return
+	}
+	sl := &a.langs[langGo]
+	old := sl.server
+	sl.epoch++
+	sl.server = nil
+	sl.state, sl.err = langserver.Off, nil
+	gen := a.gen
+	dest := tools.GoplsDir()
+	a.runInstallJob("gopls", services, func(context.Context) error {
+		if old != nil {
+			old.StopWait(2 * time.Second)
 		}
-		sl.state, sl.err = langserver.Off, nil
+		return tools.Remove(dest)
+	}, func() {
+		if a.gen == gen {
+			a.resetGoServer()
+		}
 	})
 }
 

@@ -127,6 +127,8 @@ type Conn struct {
 	wmu     sync.Mutex
 	handler Handler
 	logf    func(format string, args ...any)
+	ctx     context.Context
+	cancel  context.CancelFunc
 
 	mu      sync.Mutex
 	nextID  int64
@@ -143,8 +145,12 @@ func NewConn(w io.Writer, h Handler, logf func(string, ...any)) *Conn {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	return &Conn{w: w, handler: h, logf: logf, pending: map[int64]chan response{}, done: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Conn{w: w, handler: h, logf: logf, ctx: ctx, cancel: cancel, pending: map[int64]chan response{}, done: make(chan struct{})}
 }
+
+// Cancel cancels the context passed to in-flight peer request handlers.
+func (c *Conn) Cancel() { c.cancel() }
 
 // Done is closed once Run returns, after the replies on their way.
 func (c *Conn) Done() <-chan struct{} { return c.done }
@@ -180,6 +186,7 @@ func (c *Conn) Run(r io.Reader) error {
 	for _, ch := range pending {
 		ch <- response{err: &Error{Code: CodeInternalError, Message: "connection closed: " + err.Error()}}
 	}
+	c.cancel()
 	c.serving.Wait()
 	close(c.done)
 	return err
@@ -227,7 +234,7 @@ func (c *Conn) serve(id json.RawMessage, method string, params json.RawMessage) 
 	if c.handler == nil {
 		err = &Error{Code: CodeMethodNotFound, Message: "method not found: " + method}
 	} else {
-		result, err = c.handler.Handle(context.Background(), method, params)
+		result, err = c.handler.Handle(c.ctx, method, params)
 	}
 	reply := map[string]any{"jsonrpc": "2.0", "id": id}
 	if err != nil {

@@ -4,6 +4,18 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- Fixed folderless windows crashing during Hex search, file comparison, and Bookmarks/Recent Locations previews, and prevented Quick Definition from crashing on unsaved lines.
+- Fixed Find in Folder, Add to .gitignore, Toggle Inline Diff, Advanced Settings' Open Config button and Data Folder path, and restoring workspace settings when no tabs are open.
+- File saves and `.gitignore` updates now write atomically while preserving symlinks and permissions, and closing a workspace or removing managed gopls cleans up previews and language servers reliably.
+
+### 简体中文
+
+- 修复未打开文件夹时十六进制查找、文件对比以及书签/最近位置预览触发崩溃的问题，并防止快速定义在未保存行上越界崩溃。
+- 修复项目树右键「在文件夹中查找」「添加到 .gitignore」、切换内联差异（Toggle Inline Diff）、高级设置中的打开配置文件按钮与数据目录路径，以及无打开标签时工作区设置丢失的问题。
+- 文件保存与 `.gitignore` 写入改为保留符号链接和权限的原子替换，并修复关闭工作区泄漏 HTML 预览以及移除托管 gopls 后 Go 语言服务无法恢复的问题。
+
 ## [0.1.6] - 2026-11-30
 
 ### English

@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
+	"revtrail/internal/appdir"
 	"revtrail/internal/config"
 	"revtrail/internal/glyph"
 	"revtrail/internal/langserver"
@@ -167,7 +168,20 @@ func (a *App) applyDiffPrefs(diff *editor.DiffState) {
 // toggleDiffLayout shows every diff inline, or side by side again, and
 // keeps the choice for the next ones.
 func (a *App) toggleDiffLayout() {
-	a.cfg.DiffUnified = !a.cfg.DiffUnified
+	unified := a.cfg.DiffUnified
+	switch a.cfg.DiffLayout {
+	case "unified":
+		unified = true
+	case "split":
+		unified = false
+	}
+	unified = !unified
+	a.cfg.DiffUnified = unified
+	if unified {
+		a.cfg.DiffLayout = "unified"
+	} else {
+		a.cfg.DiffLayout = "split"
+	}
 	for _, g := range a.groups() {
 		for _, v := range g.diffs {
 			for _, d := range v.diffStates() {
@@ -1055,17 +1069,20 @@ func (a *App) shortcutsPane(c *ui.Context) {
 }
 
 func (a *App) advancedPane(c *ui.Context) {
+	dataDir, _ := appdir.ConfigPath()
 	card(c,
 		func() {
 			labeled(c, locales.MsgConfigFile(), locales.MsgOpenRevtrailSConfigurationFile())
 			if ui.Button(c, locales.MsgOpen()).Clicked() {
-				// reveal config dir
+				if p := a.cfg.Path(); p != "" {
+					mygo.Shell.ShowItemInFolder(p)
+				}
 			}
 			ui.Text(c, a.cfg.Path()).TextColor(theme.Of(c).Muted).FontSize(widget.FontSize(c, 12))
 		},
 		func() {
 			labeled(c, locales.MsgDataFolder(), locales.MsgOpenRevtrailSApplicationDataFolder())
-			ui.Text(c, "~/.config/Revtrail").TextColor(theme.Of(c).Muted).FontSize(widget.FontSize(c, 12))
+			ui.Text(c, dataDir).TextColor(theme.Of(c).Muted).FontSize(widget.FontSize(c, 12))
 		},
 		func() {
 			labeled(c, locales.MsgResetSettings(), locales.MsgResetAllSettingsToTheirDefaults())

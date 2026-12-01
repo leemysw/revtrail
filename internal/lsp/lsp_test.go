@@ -425,3 +425,35 @@ func TestParseHover(t *testing.T) {
 		t.Error("bad contents accepted")
 	}
 }
+
+type blockingHandler struct {
+	started  chan struct{}
+	canceled chan struct{}
+}
+
+func (h *blockingHandler) Handle(ctx context.Context, method string, params json.RawMessage) (any, error) {
+	close(h.started)
+	<-ctx.Done()
+	close(h.canceled)
+	return nil, ctx.Err()
+}
+
+func (h *blockingHandler) Notify(string, json.RawMessage) {}
+
+func TestConnCancelUnblocksHandler(t *testing.T) {
+	r, w := io.Pipe()
+	h := &blockingHandler{started: make(chan struct{}), canceled: make(chan struct{})}
+	conn := NewConn(io.Discard, h, nil)
+	done := make(chan error, 1)
+	go func() { done <- conn.Run(r) }()
+
+	req := []byte(`{"jsonrpc":"2.0","id":1,"method":"workspace/applyEdit","params":{}}`)
+	if err := WriteMessage(w, req); err != nil {
+		t.Fatal(err)
+	}
+	<-h.started
+	conn.Cancel()
+	<-h.canceled
+	_ = w.Close()
+	<-done
+}

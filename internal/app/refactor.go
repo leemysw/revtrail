@@ -340,6 +340,7 @@ func (a *App) optimizeImports() {
 	if s == nil {
 		return
 	}
+	gen := a.gen
 	a.refactorJob(s, locales.RefactorPreparing(), func(ctx context.Context, c refactorClient, enc string) (func(), error) {
 		end := s.position(len(s.snap.String()), enc)
 		acts, err := c.CodeActions(ctx, s.d.uri, lsp.Range{End: end}, kindsOrganizeImports, nil)
@@ -350,19 +351,20 @@ func (a *App) optimizeImports() {
 		if len(acts) == 0 {
 			return func() { a.note(locales.RefactorImportsOptimized(), false) }, nil
 		}
-		return nil, a.performCodeAction(ctx, c, s, acts[0], enc)
+		return nil, a.performCodeAction(ctx, c, s, acts[0], enc, gen)
 	})
 }
 
 // runCodeAction resolves an action's edit if need be, applies it, then
 // runs its command, whose edits the server sends back to apply.
 func (a *App) runCodeAction(s *refactorSite, act lsp.CodeAction) {
+	gen := a.gen
 	a.refactorJob(s, act.Title+"…", func(ctx context.Context, c refactorClient, enc string) (func(), error) {
-		return nil, a.performCodeAction(ctx, c, s, act, enc)
+		return nil, a.performCodeAction(ctx, c, s, act, enc, gen)
 	})
 }
 
-func (a *App) performCodeAction(ctx context.Context, c refactorClient, s *refactorSite, act lsp.CodeAction, enc string) error {
+func (a *App) performCodeAction(ctx context.Context, c refactorClient, s *refactorSite, act lsp.CodeAction, enc string, gen int) error {
 	var err error
 	if act.NeedsResolve() {
 		if act, err = c.ResolveCodeAction(ctx, act); err != nil {
@@ -371,7 +373,7 @@ func (a *App) performCodeAction(ctx context.Context, c refactorClient, s *refact
 	}
 	if act.Edit != nil {
 		edit := *act.Edit
-		err = a.onUI(ctx, a.gen, func() error {
+		err = a.onUI(ctx, gen, func() error {
 			if s.stale() {
 				return errRefactorStale
 			}

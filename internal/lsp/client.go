@@ -396,6 +396,9 @@ func (c *Client) Kill() {
 	c.mu.Lock()
 	c.stopping = true
 	c.mu.Unlock()
+	if c.conn != nil {
+		c.conn.Cancel()
+	}
 	if c.stdin != nil {
 		c.stdin.Close()
 	}

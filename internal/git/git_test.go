@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -79,5 +80,34 @@ func TestStatus(t *testing.T) {
 		if got := ch.Status(); got != want {
 			t.Errorf("%c%c: %c, want %c", ch.Index, ch.Work, got, want)
 		}
+	}
+}
+
+func TestDiffFilesWithoutDirAndSeparateStderr(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.txt")
+	b := filepath.Join(dir, "b.txt")
+	if err := os.WriteFile(a, []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("two\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	patch, err := DiffFiles(ctx, "", a, b)
+	if err != nil {
+		t.Fatalf("DiffFiles with empty dir: %v", err)
+	}
+	if !strings.Contains(string(patch), "-one") || !strings.Contains(string(patch), "+two") {
+		t.Fatalf("unexpected patch: %q", patch)
+	}
+	// Command must keep stderr out of stdout on success.
+	root := t.TempDir()
+	if _, err := Command(ctx, root, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Command(ctx, root, "-c", "advice.detachedHead=true", "rev-parse", "--show-toplevel")
+	if err != nil || strings.Contains(string(out), "hint:") {
+		t.Fatalf("unexpected stdout=%q err=%v", out, err)
 	}
 }

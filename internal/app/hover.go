@@ -24,6 +24,7 @@ import (
 	"revtrail/internal/lsp"
 	"revtrail/internal/theme"
 	"revtrail/internal/widget"
+	"revtrail/internal/workspace"
 	"revtrail/locales"
 )
 
@@ -130,6 +131,11 @@ func (a *App) hoverAt(d *doc, st *editor.State, r editor.HoverRequest) {
 		a.showHover(st, cmd, cached)
 		return
 	}
+	var snapshots map[string]editor.Snapshot
+	if cmd {
+		snapshots = a.docSnapshots()
+	}
+	root, realRoot := a.root, a.realRoot
 	ctx, cancel := context.WithTimeout(a.wsCtx, 10*time.Second)
 	a.hover.cancel = cancel
 	go func() {
@@ -153,7 +159,7 @@ func (a *App) hoverAt(d *doc, st *editor.State, r editor.HoverRequest) {
 				return
 			}
 			location = &hoverLocation{path: targets[0].path, line: targets[0].pos.Line + 1}
-			md = definitionPreview(targets[0])
+			md = definitionPreview(targets[0], root, realRoot, snapshots)
 		} else {
 			text, rng, err := c.Hover(ctx, d.uri, at)
 			if err != nil || strings.TrimSpace(text) == "" {
@@ -264,6 +270,8 @@ func (a *App) caretCard(none string, ask func(ctx context.Context, c langserver.
 // quickDefinition is IntelliJ's Quick Definition: the code of the
 // definition of the symbol at the caret, in a card, without going there.
 func (a *App) quickDefinition() {
+	snapshots := a.docSnapshots()
+	root, realRoot := a.root, a.realRoot
 	a.caretCard(locales.MsgNoDefinitionFound(), func(ctx context.Context, c langserver.Client, uri string, at lsp.Position, _ string) (func(*ui.Context), error) {
 		locs, err := c.Definition(ctx, uri, at)
 		targets, _ := targetsOf(locs)
@@ -271,7 +279,7 @@ func (a *App) quickDefinition() {
 			return nil, err
 		}
 		t := targets[0]
-		md, location := definitionPreview(t), &hoverLocation{path: t.path, line: t.pos.Line + 1}
+		md, location := definitionPreview(t, root, realRoot, snapshots), &hoverLocation{path: t.path, line: t.pos.Line + 1}
 		return func(c *ui.Context) { hoverContent(c, md, location) }, nil
 	})
 }
@@ -361,13 +369,34 @@ func hoverContent(c *ui.Context, md string, location *hoverLocation) {
 	})
 }
 
+func (a *App) docSnapshots() map[string]editor.Snapshot {
+	if len(a.docs) == 0 {
+		return nil
+	}
+	out := make(map[string]editor.Snapshot, len(a.docs))
+	for p, d := range a.docs {
+		if d != nil && d.buf != nil {
+			out[p] = d.buf.Snapshot()
+		}
+	}
+	return out
+}
+
 // definitionPreview reads the declaration and its surrounding lines as Markdown.
-func definitionPreview(t target) string {
-	data, err := os.ReadFile(t.path)
-	if err != nil || len(data) > 4<<20 {
+func definitionPreview(t target, root, realRoot string, snapshots map[string]editor.Snapshot) string {
+	var lines []string
+	if snap, ok := snapshots[workspace.DocPath(root, realRoot, t.path)]; ok {
+		lines = strings.Split(snap.String(), "\n")
+	} else {
+		data, err := os.ReadFile(t.path)
+		if err != nil || len(data) > 4<<20 {
+			return ""
+		}
+		lines = strings.Split(string(data), "\n")
+	}
+	if t.pos.Line < 0 || t.pos.Line >= len(lines) {
 		return ""
 	}
-	lines := strings.Split(string(data), "\n")
 	from := max(0, t.pos.Line-docLinesAbove(lines, t.pos.Line))
 	to := min(len(lines), t.pos.Line+12)
 	snippet := strings.TrimRight(strings.ReplaceAll(strings.Join(lines[from:to], "\n"), "\r", ""), "\n")
