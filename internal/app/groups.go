@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
+	"revtrail/internal/hexui"
 	"revtrail/internal/lsp"
 	"revtrail/internal/workspace"
 )
@@ -36,7 +37,7 @@ type group struct {
 	markdownSplitPercent float32
 	hexPreview           map[string]bool
 	hexLists             map[string]*ui.ListState
-	hexControls          map[string]*hexControl
+	hexControls          map[string]*hexui.Control
 	diffs                map[string]*gitDiffTab
 	tabSel               int
 	focusHandle          ui.Handle
@@ -284,8 +285,8 @@ func (a *App) closeTab(g *group, path string) {
 	delete(g.markdownModes, path)
 	delete(g.hexPreview, path)
 	delete(g.hexLists, path)
-	if v := g.hexControls[path]; v != nil && v.cancel != nil {
-		v.cancel()
+	if v := g.hexControls[path]; v != nil {
+		v.Cancel()
 	}
 	delete(g.hexControls, path)
 	if g.active == path {
@@ -419,12 +420,11 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 	}
 	if !alreadyOpen && hexCtl != nil {
 		if to.hexControls == nil {
-			to.hexControls = map[string]*hexControl{}
+			to.hexControls = map[string]*hexui.Control{}
 		}
 		to.hexControls[path] = hexCtl
-	} else if alreadyOpen && hexCtl != nil && hexCtl.cancel != nil {
-		hexCtl.cancel()
-		hexCtl.cancel = nil
+	} else if alreadyOpen && hexCtl != nil {
+		hexCtl.Cancel()
 	}
 	if ed != nil {
 		to.eds[path] = ed

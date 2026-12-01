@@ -23,14 +23,15 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/egoist/mygo/ui/markdown"
 
 	"revtrail/internal/config"
 	"revtrail/internal/git"
+	"revtrail/internal/hexui"
 	"revtrail/internal/langserver"
 	"revtrail/internal/languages"
 	"revtrail/internal/logs"
 	"revtrail/internal/lsp"
+	"revtrail/internal/mdview"
 	"revtrail/internal/nav"
 	"revtrail/internal/platform"
 	"revtrail/internal/syntax"
@@ -193,20 +194,13 @@ type doc struct {
 	saving          bool
 	buf             *editor.Buffer
 	image           *ui.Bitmap
-	markdownOptions *markdown.Options
-	markdownText    string
-	markdownVersion uint64
-	markdownCached  bool
-	mdOutline       *markdownOutlineCache
-	mdStats         *markdownStatsCache
-	mdPendingAnchor string
+	md              *mdview.State
 	// svg is the SVG preview of the text at svgVersion, svgErr why it is not.
 	svg        *ui.SVG
 	svgErr     error
 	svgVersion uint64
 	svgCached  bool
-	hex        *hexState
-	preview    *markdownPreview
+	hex        *hexui.State
 	html       *htmlView // the HTML preview's web view
 	// editSeen is the version of the text noteEdit last saw.
 	editSeen    uint64
@@ -949,9 +943,9 @@ func (a *App) loaded(d *doc, f workspace.File, buf *editor.Buffer, same bool, er
 	for _, g := range a.groups() {
 		a.showLoaded(g, d)
 	}
-	if d.mdPendingAnchor != "" {
-		anchor := d.mdPendingAnchor
-		d.mdPendingAnchor = ""
+	if d.md != nil && d.md.PendingAnchor != "" {
+		anchor := d.md.PendingAnchor
+		d.md.PendingAnchor = ""
 		a.jumpMarkdownAnchor(d, anchor)
 	}
 }

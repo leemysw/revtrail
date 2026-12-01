@@ -7,6 +7,8 @@ import (
 	"github.com/caelyreth/untie"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+
+	"revtrail/internal/mdview"
 )
 
 func TestMarkdownTaskCheckboxToggle(t *testing.T) {
@@ -30,14 +32,14 @@ func TestMarkdownTaskCheckboxToggle(t *testing.T) {
 		t.Fatalf("line 3 after check = %q, want %q", got, "- [x] Write docs")
 	}
 
-	// Uncheck the second task box directly via toggleMarkdownTask (1-based line 4).
-	h.a.toggleMarkdownTask(d, 4, false)
+	// Uncheck the second task box directly via mdview.ToggleTask (1-based line 4).
+	mdview.ToggleTask(d.buf, 4, false)
 	if got := d.buf.Line(3); got != "- [ ] Ship release" {
 		t.Fatalf("line 4 after uncheck = %q, want %q", got, "- [ ] Ship release")
 	}
 
 	// Checking line 5 must only replace the prefix checkbox, not the literal "[ ]" in body.
-	h.a.toggleMarkdownTask(d, 5, true)
+	mdview.ToggleTask(d.buf, 5, true)
 	if got := d.buf.Line(4); got != "- [x] Mention [ ] literally" {
 		t.Fatalf("line 5 = %q, want %q", got, "- [x] Mention [ ] literally")
 	}
@@ -53,10 +55,10 @@ func TestMarkdownCodeLinkAndLineJump(t *testing.T) {
 		"docs/guide.md": guide,
 	}, markdownRendered)
 
-	if dest, ok := h.a.markdownCodeLink(d, "src/main.go:3"); !ok || dest != "src/main.go:3" {
+	if dest, ok := d.mdState().CodeLink(d.path, d.untitled, d.buf, h.a.root, "src/main.go:3"); !ok || dest != "src/main.go:3" {
 		t.Fatalf("code link for src/main.go:3 = (%q, %v), want ok", dest, ok)
 	}
-	if _, ok := h.a.markdownCodeLink(d, "not-a-file"); ok {
+	if _, ok := d.mdState().CodeLink(d.path, d.untitled, d.buf, h.a.root, "not-a-file"); ok {
 		t.Fatal("non-existent code token unexpectedly linked")
 	}
 
@@ -74,15 +76,15 @@ func TestMarkdownCodeLinkAndLineJump(t *testing.T) {
 	}
 
 	// Following docs/guide.md#install opens guide.md and sets preview anchor + caret line.
-	h.a.markdownLink(d, "docs/guide.md#install")
+	d.mdState().OpenLink(d.path, d.untitled, "docs/guide.md#install", h.a.markdownHost(d))
 	wantGuide := filepath.Join(h.a.root, "docs", "guide.md")
 	h.settle(func() bool {
 		return h.a.focus.active == wantGuide && h.a.activeEditor() != nil
 	})
 	h.tt.Frame()
 	gd := h.a.docs[wantGuide]
-	if gd == nil || gd.markdownOptions == nil || gd.markdownOptions.Anchor != "install" {
-		t.Fatalf("guide anchor = %+v, want install", gd.markdownOptions)
+	if gd == nil || gd.md == nil || gd.md.Options == nil || gd.md.Options.Anchor != "install" {
+		t.Fatalf("guide anchor = %+v, want install", gd.md)
 	}
 	if st := h.a.activeEditor(); st == nil || st.CursorPos().Line != 2 {
 		t.Fatalf("guide caret line = %d, want 2", st.CursorPos().Line)
@@ -114,8 +116,8 @@ func TestMarkdownOutlineInFileStructureAndSidebar(t *testing.T) {
 	if st := h.a.activeEditor(); st == nil || st.CursorPos().Line != 8 {
 		t.Fatalf("caret after choosing heading = %d, want 8", st.CursorPos().Line)
 	}
-	if d.markdownOptions == nil || d.markdownOptions.Anchor != "details" {
-		t.Fatalf("preview anchor = %+v, want details", d.markdownOptions)
+	if d.md == nil || d.md.Options == nil || d.md.Options.Anchor != "details" {
+		t.Fatalf("preview anchor = %+v, want details", d.md)
 	}
 
 	// Structure sidebar renders headings when navStructure is active.
@@ -216,7 +218,7 @@ func TestMarkdownWritingAssist(t *testing.T) {
 	// 6. Smart URL paste over selection creates [text](url).
 	d.buf.Set("Read docs")
 	st.Select(5, 9)
-	if !markdownHandleSmartURLPaste(st, st.Selection(), "https://example.com/guide") {
+	if !mdview.HandleSmartURLPaste(st, st.Selection(), "https://example.com/guide") {
 		t.Fatal("smart URL paste did not trigger")
 	}
 	if got := d.buf.String(); got != "Read [docs](https://example.com/guide)" {
@@ -234,11 +236,11 @@ func TestMarkdownWritingAssist(t *testing.T) {
 func TestMarkdownMathRendering(t *testing.T) {
 	// If the host has a system OpenType MATH font (e.g. macOS STIXTwoMath),
 	// verify untie lays out both inline TeX and display Typst cleanly.
-	if loadMathRenderer() != nil {
-		if box, ok := layoutMathBox(`E = mc^2`, untie.TeX, untie.Inline, 14); !ok || box.Width <= 0 {
+	if mdview.HasMathRenderer() {
+		if box, ok := mdview.LayoutMathBox(`E = mc^2`, untie.TeX, untie.Inline, 14); !ok || box.Width <= 0 {
 			t.Fatalf("inline TeX layout failed: ok=%v box=%+v", ok, box)
 		}
-		if box, ok := layoutMathBox(`sum_(i=1)^n i`, untie.Typst, untie.Display, 17); !ok || box.Width <= 0 {
+		if box, ok := mdview.LayoutMathBox(`sum_(i=1)^n i`, untie.Typst, untie.Display, 17); !ok || box.Width <= 0 {
 			t.Fatalf("display Typst layout failed: ok=%v box=%+v", ok, box)
 		}
 	}

@@ -1,11 +1,12 @@
 // INPUT: Markdown 预览里的 HTML 块、链接与图片，文件夹与网络上的图片。
-// OUTPUT: 按 GitHub 显示的 HTML（对齐、标题、图片尺寸、链接图片、details 折叠、列表与表格）、带链接的图片行，以及链接跳转。
-// POS: Markdown 预览对 GitHub 语法的补充；CommonMark 与 GFM 由 mygo markdown 渲染。
+// OUTPUT: 按 GitHub 显示的 HTML（对齐、标题、图片尺寸、链接图片、details 折叠、列表与表格）、带链接的图片行、行内代码链接、右键菜单与路径解析。
+// POS: Markdown 预览对 GitHub 语法与工作区导航的补充。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
-package app
+package mdview
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -14,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -28,98 +28,60 @@ import (
 	"revtrail/locales"
 )
 
-// markdownPreview is what a Markdown file's preview keeps between frames:
-// GitHub's HTML parsed, images loaded, details opened, and the places of
-// its blocks for scrolling beside the source (markdown_sync.go).
-type markdownPreview struct {
-	inner     *markdown.Options // for Markdown inside HTML, without markdownBlock
-	html      map[string][]*html.Node
-	images    map[string]*markdownImage
-	details   map[string]bool
-	codeLinks map[string]codeLinkCache
-	codeVer   uint64
-
-	scroll        ui.ScrollState
-	page          ui.Rect
-	marks, shown  []previewMark
-	lineOff, line int // where counting the lines of blocks got to
-	// folded is set from a <details> left open by its HTML block, closed,
-	// until the block that ends it: the blocks between show only when it
-	// is open, as GitHub's.
-	inDetails, folded bool
-	srcY, viewY       float32
-	synced            bool
-}
-
 const (
-	mdHTMLCacheLimit     = 256
-	mdImageCacheLimit    = 64
-	mdCodeLinkCacheLimit = 256
-	mdImageRetryCooldown = 30 * time.Second
+	htmlCacheLimit     = 256
+	imageCacheLimit    = 64
+	codeLinkCacheLimit = 256
+	imageRetryCooldown = 30 * time.Second
 )
 
-type codeLinkCache struct {
-	dest string
-	ok   bool
-}
+var imageSlots = make(chan struct{}, 6)
 
-var mdImageSlots = make(chan struct{}, 6)
-
-type markdownImage struct {
+type cachedImage struct {
 	src      ui.ImageSource
 	err      error
 	loading  bool
 	failedAt time.Time
 }
 
-func (d *doc) mdPreview() *markdownPreview {
-	if d.preview == nil {
-		d.preview = &markdownPreview{html: map[string][]*html.Node{}, images: map[string]*markdownImage{}, details: map[string]bool{}}
-	}
-	return d.preview
+type codeLinkCache struct {
+	dest string
+	ok   bool
 }
 
-// markdownBlock marks block i for scrolling beside the source and builds
-// what GitHub shows otherwise than CommonMark: HTML blocks, and paragraphs
-// of images that are links, as badges.
-func (a *App) markdownBlock(c *ui.Context, d *doc, md *parser.Document, i int) bool {
-	ps := d.mdPreview()
+func (s *State) renderBlock(c *ui.Context, docPath string, untitled bool, host Host, md *parser.Document, i int) bool {
 	b := md.Block(i)
-	ps.mark(c, md.Source(), b.Start)
-	if ps.inDetails && b.Parent <= 0 {
+	s.mark(c, md.Source(), b.Start)
+	if s.inDetails && b.Parent <= 0 {
 		src := strings.ToLower(md.Lines(i))
 		if b.Kind == parser.HTMLBlock && strings.Contains(src, "</details>") {
-			ps.inDetails = false
+			s.inDetails = false
 			if strings.TrimSpace(strings.ReplaceAll(src, "</details>", "")) == "" {
 				return true
 			}
-		} else if ps.folded {
+		} else if s.folded {
 			return true
 		}
 	}
 	switch b.Kind {
 	case parser.HTMLBlock:
-		return a.markdownHTML(c, d, md.Lines(i), fmt.Sprint(b.Start))
+		return s.renderHTML(c, docPath, untitled, host, md.Lines(i), fmt.Sprint(b.Start))
 	case parser.Paragraph:
 		imgs, ok := linkedImages(md.Inlines(i))
 		if !ok {
 			return false
 		}
-		a.markdownImageRow(c, d, imgs, ui.Start)
+		s.imageRow(c, docPath, untitled, host, imgs, ui.Start)
 		return true
 	}
 	return false
 }
 
-// htmlImage is an image GitHub shows: its address, description, size
-// (0 for the image's own) and the link around it.
 type htmlImage struct {
 	src, alt, href string
 	w, h           float32
 }
 
-// linkedImages returns a paragraph's images when it holds images alone,
-// one of them at least inside a link, as a row of badges.
 func linkedImages(in []parser.Inline) ([]htmlImage, bool) {
 	var imgs []htmlImage
 	linked := false
@@ -150,11 +112,12 @@ func linkedImages(in []parser.Inline) ([]htmlImage, bool) {
 }
 
 type htmlRender struct {
-	a   *App
-	d   *doc
-	key string
-	n   int
-	// lastOpen tells whether the last details built is open.
+	state    *State
+	docPath  string
+	untitled bool
+	host     Host
+	key      string
+	n        int
 	lastOpen bool
 }
 
@@ -163,27 +126,27 @@ func (r *htmlRender) next() string {
 	return r.key + "/" + strconv.Itoa(r.n)
 }
 
-// markdownHTML builds an HTML block as GitHub shows it; key names its
-// elements and remembers its details.
-func (a *App) markdownHTML(c *ui.Context, d *doc, src, key string) bool {
-	ps := d.mdPreview()
-	nodes, ok := ps.html[src]
+func (s *State) renderHTML(c *ui.Context, docPath string, untitled bool, host Host, src, key string) bool {
+	if s.html == nil {
+		s.html = map[string][]*html.Node{}
+	}
+	nodes, ok := s.html[src]
 	if !ok {
-		if len(ps.html) >= mdHTMLCacheLimit {
-			clear(ps.html)
+		if len(s.html) >= htmlCacheLimit {
+			clear(s.html)
 		}
 		body := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
 		nodes, _ = html.ParseFragment(strings.NewReader(src), body)
-		ps.html[src] = nodes
+		s.html[src] = nodes
 	}
 	if len(nodes) == 0 {
 		return false
 	}
-	r := &htmlRender{a: a, d: d, key: key}
+	r := &htmlRender{state: s, docPath: docPath, untitled: untitled, host: host, key: key}
 	ui.Column(c.Key(key)).FillWidth().Gap(8).Children(func() { r.blocks(c, nodes, ui.Start) })
 	lower := strings.ToLower(src)
 	if strings.Count(lower, "<details") > strings.Count(lower, "</details>") {
-		ps.inDetails, ps.folded = true, !r.lastOpen
+		s.inDetails, s.folded = true, !r.lastOpen
 	}
 	return true
 }
@@ -259,16 +222,18 @@ func (r *htmlRender) block(c *ui.Context, n *html.Node, align ui.Align) {
 		r.markdown(c, blockMarkdown(n, ""), align)
 	case "details":
 		r.details(c, n, align)
-	default: // div, p, center, section and the rest hold blocks
+	default:
 		ui.Column(c.Key(r.next())).FillWidth().AlignItems(align).Gap(8).Children(func() { r.blocks(c, children(n), align) })
 	}
 }
 
-// details is GitHub's disclosure: the summary, and the rest once open.
 func (r *htmlRender) details(c *ui.Context, n *html.Node, align ui.Align) {
 	key := r.next()
-	ps := r.d.mdPreview()
-	open, set := ps.details[key]
+	s := r.state
+	if s.details == nil {
+		s.details = map[string]bool{}
+	}
+	open, set := s.details[key]
 	if !set {
 		open = hasAttr(n, "open")
 	}
@@ -296,7 +261,7 @@ func (r *htmlRender) details(c *ui.Context, n *html.Node, align ui.Align) {
 			}
 			ui.Text(c, text).Grow(1)
 		})
-		head.OnClick(func() { ps.details[key] = !open })
+		head.OnClick(func() { s.details[key] = !open })
 		if open {
 			ui.Column(c.Key("body")).FillWidth().Padding(0, 0, 0, 18).Gap(8).Children(func() { r.blocks(c, rest, align) })
 		}
@@ -314,7 +279,7 @@ func hasAttr(n *html.Node, key string) bool {
 
 func (r *htmlRender) inline(c *ui.Context, run []*html.Node, align ui.Align) {
 	if imgs, ok := htmlImages(run, ""); ok && len(imgs) > 0 {
-		r.a.markdownImageRow(c, r.d, imgs, align)
+		r.state.imageRow(c, r.docPath, r.untitled, r.host, imgs, align)
 		return
 	}
 	md := strings.TrimSpace(inlineMarkdown(run))
@@ -333,20 +298,16 @@ func (r *htmlRender) markdown(c *ui.Context, src string, align ui.Align) {
 	})
 }
 
-// innerOptions render Markdown made of HTML: the preview's look and links,
-// without marking blocks again.
 func (r *htmlRender) innerOptions() *markdown.Options {
-	ps := r.d.mdPreview()
-	outer := r.d.markdownOptions
-	if ps.inner == nil {
-		ps.inner = &markdown.Options{LoadImage: outer.LoadImage, OnLink: outer.OnLink}
+	s := r.state
+	outer := s.Options
+	if s.inner == nil {
+		s.inner = &markdown.Options{LoadImage: outer.LoadImage, OnLink: outer.OnLink}
 	}
-	ps.inner.Theme = outer.Theme
-	return ps.inner
+	s.inner.Theme = outer.Theme
+	return s.inner
 }
 
-// htmlImages returns the images of a run that holds images alone, with
-// the links around them.
 func htmlImages(nodes []*html.Node, href string) ([]htmlImage, bool) {
 	var imgs []htmlImage
 	for _, n := range nodes {
@@ -376,7 +337,6 @@ func htmlImages(nodes []*html.Node, href string) ([]htmlImage, bool) {
 	return imgs, true
 }
 
-// htmlSize is a width or height in pixels, 0 for none or a percentage.
 func htmlSize(s string) float32 {
 	v, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(s), "px"), 32)
 	if err != nil || v <= 0 {
@@ -387,19 +347,15 @@ func htmlSize(s string) float32 {
 
 var markdownEscaper = strings.NewReplacer("\\", "\\\\", "*", "\\*", "_", "\\_", "[", "\\[", "]", "\\]", "<", "\\<", "`", "\\`", "#", "\\#")
 
-// angle writes a destination between angle brackets, which keep
-// parentheses and spaces from changing the syntax.
 func angle(dest string) string {
 	return "<" + strings.NewReplacer("\\", "%5C", "<", "%3C", ">", "%3E", " ", "%20", "\n", "%0A").Replace(dest) + ">"
 }
 
-// inlineMarkdown writes HTML text as Markdown's.
 func inlineMarkdown(nodes []*html.Node) string {
 	var sb strings.Builder
 	for _, n := range nodes {
 		switch n.Type {
 		case html.TextNode:
-			// HTML collapses runs of white space to one space.
 			t := n.Data
 			words := strings.Join(strings.Fields(t), " ")
 			if t != "" && isSpace(t[0]) {
@@ -437,8 +393,6 @@ func inlineMarkdown(nodes []*html.Node) string {
 	return sb.String()
 }
 
-// blockMarkdown writes lists, tables, quotes and definitions as Markdown's,
-// each line after indent.
 func blockMarkdown(n *html.Node, indent string) string {
 	var sb strings.Builder
 	switch n.Data {
@@ -547,64 +501,76 @@ func textOfNodes(nodes []*html.Node) string {
 	return sb.String()
 }
 
-// markdownImageRow shows images side by side, wrapping, at the size their
-// HTML gives, each opening its link when clicked.
-func (a *App) markdownImageRow(c *ui.Context, d *doc, imgs []htmlImage, align ui.Align) {
+func (s *State) imageRow(c *ui.Context, docPath string, untitled bool, host Host, imgs []htmlImage, align ui.Align) {
 	ui.Row(c).FillWidth().Wrap().Gap(4).Justify(align).AlignItems(ui.End).Children(func() {
 		for i, im := range imgs {
-			el := a.markdownImageView(c.Key(i), d, im)
+			el := s.imageView(c.Key(i), host, im)
 			if im.href != "" {
 				href := im.href
-				el.Cursor(ui.CursorPointer).Tooltip(href).OnClick(func() { a.markdownLink(d, href) })
+				el.Cursor(ui.CursorPointer).Tooltip(href).OnClick(func() { s.OpenLink(docPath, untitled, href, host) })
 			}
 		}
 	})
 }
 
-func (a *App) markdownImageView(c *ui.Context, d *doc, im htmlImage) ui.Element {
-	ps := d.mdPreview()
-	e := ps.images[im.src]
+func (s *State) imageView(c *ui.Context, host Host, im htmlImage) ui.Element {
+	if s.images == nil {
+		s.images = map[string]*cachedImage{}
+	}
+	e := s.images[im.src]
 	needLoad := e == nil
-	if e != nil && !e.loading && e.src == nil && e.err != nil && time.Since(e.failedAt) >= mdImageRetryCooldown {
+	if e != nil && !e.loading && e.src == nil && e.err != nil && time.Since(e.failedAt) >= imageRetryCooldown {
 		needLoad = true
 	}
 	if needLoad {
 		if e == nil {
-			if len(ps.images) >= mdImageCacheLimit {
-				for k, v := range ps.images {
+			if len(s.images) >= imageCacheLimit {
+				for k, v := range s.images {
 					if !v.loading {
-						delete(ps.images, k)
+						delete(s.images, k)
 						break
 					}
 				}
 			}
-			e = &markdownImage{}
-			ps.images[im.src] = e
+			e = &cachedImage{}
+			s.images[im.src] = e
 		}
 		e.loading = true
 		e.failedAt = time.Time{}
-		load := d.markdownOptions.LoadImage
+		load := s.Options.LoadImage
 		src := im.src
-		ctx := a.wsCtx
+		ctx := context.Background()
+		if host.Context != nil {
+			if c0 := host.Context(); c0 != nil {
+				ctx = c0
+			}
+		}
+		post := host.Post
 		go func() {
 			select {
-			case mdImageSlots <- struct{}{}:
-				defer func() { <-mdImageSlots }()
+			case imageSlots <- struct{}{}:
+				defer func() { <-imageSlots }()
 			case <-ctx.Done():
-				a.post.Post(func() { e.loading = false; e.failedAt = time.Now() })
+				if post != nil {
+					post(func() { e.loading = false; e.failedAt = time.Now() })
+				}
 				return
 			}
 			if ctx.Err() != nil {
-				a.post.Post(func() { e.loading = false; e.failedAt = time.Now() })
+				if post != nil {
+					post(func() { e.loading = false; e.failedAt = time.Now() })
+				}
 				return
 			}
 			img, err := load(src)
-			a.post.Post(func() {
-				e.src, e.err, e.loading = img, err, false
-				if err != nil {
-					e.failedAt = time.Now()
-				}
-			})
+			if post != nil {
+				post(func() {
+					e.src, e.err, e.loading = img, err, false
+					if err != nil {
+						e.failedAt = time.Now()
+					}
+				})
+			}
 		}()
 	}
 	box := ui.ButtonBase(c).Shrink(1).MinWidth(0).Label(im.alt)
@@ -631,24 +597,29 @@ func (a *App) markdownImageView(c *ui.Context, d *doc, im htmlImage) ui.Element 
 	return box
 }
 
-// markdownLink follows a link of the preview as GitHub does: the web and
-// mail outside, #a-heading to its heading, and a path (with optional :line,
-// :line:col, #Lline or #heading), from the file's folder or from the project's.
-func (a *App) markdownLink(d *doc, dest string) {
+// OpenLink follows an external URL, same-document #heading anchor, or local
+// file/folder reference (with optional :line, :line:col, #Lline, or #heading).
+func (s *State) OpenLink(docPath string, untitled bool, dest string, host Host) {
 	u, err := url.Parse(dest)
 	if err != nil {
 		return
 	}
 	switch {
 	case u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "mailto":
-		a.services.OpenURL(dest)
+		if host.OpenURL != nil {
+			host.OpenURL(dest)
+		}
 	case u.Scheme != "":
 	case u.Path == "":
-		if u.Fragment != "" {
-			a.jumpMarkdownAnchor(d, u.Fragment)
+		if u.Fragment != "" && host.JumpAnchor != nil {
+			host.JumpAnchor(u.Fragment)
 		}
 	default:
-		p, line, col, frag, ok := a.resolveMarkdownTarget(d, dest)
+		root := ""
+		if host.Root != nil {
+			root = host.Root()
+		}
+		p, line, col, frag, ok := ResolveTarget(docPath, untitled, root, dest)
 		if !ok {
 			return
 		}
@@ -657,48 +628,19 @@ func (a *App) markdownLink(d *doc, dest string) {
 			return
 		}
 		if info.IsDir() {
-			a.selectInProject(p)
+			if host.SelectDir != nil {
+				host.SelectDir(p)
+			}
 			return
 		}
-		if from, hasFrom := a.here(); hasFrom {
-			a.leave(from)
-		}
-		a.cancelNav()
-		var pos *editor.Pos
-		if line > 0 {
-			p0 := editor.Pos{Line: line - 1, Col: max(0, col-1)}
-			pos = &p0
-		}
-		targetDoc := a.openFile(p, pos)
-		if line == 0 && frag != "" && targetDoc != nil && isMarkdown(p) {
-			a.jumpMarkdownAnchor(targetDoc, frag)
+		if host.OpenFile != nil {
+			host.OpenFile(p, line, col, frag)
 		}
 	}
 }
 
-func (a *App) jumpMarkdownAnchor(d *doc, fragment string) {
-	if d == nil || fragment == "" {
-		return
-	}
-	if d.markdownOptions == nil {
-		d.markdownOptions = a.markdownOptions(d)
-	}
-	d.markdownOptions.Anchor = fragment
-	d.markdownOptions.AnchorVersion++
-	if d.buf == nil {
-		d.mdPendingAnchor = fragment
-		return
-	}
-	if line, ok := markdownHeadingLineBySlug(d, fragment); ok && a.focus != nil {
-		if st := a.focus.eds[d.path]; st != nil {
-			pos := clampPos(st.Buffer, editor.Pos{Line: line})
-			st.GoTo(pos)
-			st.ScrollTo(pos.Line)
-		}
-	}
-}
-
-func (a *App) markdownLinkMenu(m *ui.Menu, d *doc, dest string) {
+// LinkMenu builds the context menu for a Markdown link.
+func (s *State) LinkMenu(m *ui.Menu, docPath string, untitled bool, dest string, host Host) {
 	u, err := url.Parse(dest)
 	if err != nil {
 		m.EditItems()
@@ -706,142 +648,74 @@ func (a *App) markdownLinkMenu(m *ui.Menu, d *doc, dest string) {
 	}
 	if u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "mailto" {
 		if m.Item(locales.MdOpenLink()).Chosen() {
-			a.markdownLink(d, dest)
+			s.OpenLink(docPath, untitled, dest, host)
 		}
-		if m.Item(locales.MdCopyLink()).Chosen() {
-			a.services.WriteClipboard(dest)
+		if m.Item(locales.MdCopyLink()).Chosen() && host.WriteClipboard != nil {
+			host.WriteClipboard(dest)
 		}
 		m.Separator()
 		m.EditItems()
 		return
 	}
-	p, _, _, _, ok := a.resolveMarkdownTarget(d, dest)
+	root := ""
+	if host.Root != nil {
+		root = host.Root()
+	}
+	p, _, _, _, ok := ResolveTarget(docPath, untitled, root, dest)
 	if ok {
 		if m.Item(locales.MsgOpen()).Chosen() {
-			a.markdownLink(d, dest)
+			s.OpenLink(docPath, untitled, dest, host)
 		}
-		if m.Item(locales.CommandCopyPath()).Chosen() {
-			a.services.WriteClipboard(p)
+		if m.Item(locales.CommandCopyPath()).Chosen() && host.WriteClipboard != nil {
+			host.WriteClipboard(p)
 		}
-		if m.Item(locales.TabRevealInFinder()).Chosen() {
-			mygo.Shell.ShowItemInFolder(p)
+		if m.Item(locales.TabRevealInFinder()).Chosen() && host.ShowInFolder != nil {
+			host.ShowInFolder(p)
 		}
 		m.Separator()
 	}
 	m.EditItems()
 }
 
-// toggleMarkdownTask flips the GFM task checkbox ([ ] <-> [x]) on 1-based line
-// of d's buffer, matching only the checkbox in the list item prefix.
-func (a *App) toggleMarkdownTask(d *doc, line int, checked bool) {
-	if d == nil || d.buf == nil || d.lossy || line < 1 || line > d.buf.LineCount() {
-		return
-	}
-	raw := d.buf.Line(line - 1)
-	col, ok := findTaskCheckboxColumn(raw)
-	if !ok {
-		return
-	}
-	replacement := "[ ]"
-	if checked {
-		replacement = "[x]"
-	}
-	if raw[col:col+3] == replacement {
-		return
-	}
-	start := d.buf.Offset(editor.Pos{Line: line - 1, Col: col})
-	d.buf.Edit(editor.Edit{Start: start, End: start + 3, Text: replacement})
-}
-
-// findTaskCheckboxColumn locates the byte offset of "[ ]", "[x]", or "[X]"
-// immediately after an optional blockquote/list prefix on a Markdown line.
-func findTaskCheckboxColumn(line string) (int, bool) {
-	i := 0
-	for i < len(line) {
-		switch line[i] {
-		case ' ', '\t':
-			i++
-		case '>':
-			i++
-			if i < len(line) && line[i] == ' ' {
-				i++
-			}
-		default:
-			goto marker
-		}
-	}
-marker:
-	if i >= len(line) {
-		return 0, false
-	}
-	switch line[i] {
-	case '-', '*', '+':
-		i++
-	default:
-		if line[i] < '0' || line[i] > '9' {
-			return 0, false
-		}
-		for i < len(line) && line[i] >= '0' && line[i] <= '9' {
-			i++
-		}
-		if i >= len(line) || (line[i] != '.' && line[i] != ')') {
-			return 0, false
-		}
-		i++
-	}
-	if i >= len(line) || (line[i] != ' ' && line[i] != '\t') {
-		return 0, false
-	}
-	for i < len(line) && (line[i] == ' ' || line[i] == '\t') {
-		i++
-	}
-	if i+3 <= len(line) && line[i] == '[' && line[i+2] == ']' && (line[i+1] == ' ' || line[i+1] == 'x' || line[i+1] == 'X') {
-		if i+3 == len(line) || line[i+3] == ' ' || line[i+3] == '\t' {
-			return i, true
-		}
-	}
-	return 0, false
-}
-
-// markdownCodeLink makes inline code that names an existing workspace file
-// (optionally with :line, :line:col, #Lline, or #heading) clickable.
-func (a *App) markdownCodeLink(d *doc, code string) (string, bool) {
-	if d == nil || d.buf == nil {
+// CodeLink checks whether inline code names an existing workspace or relative
+// file (optionally with :line, :line:col, #Lline, or #heading), cached per
+// buffer version.
+func (s *State) CodeLink(docPath string, untitled bool, buf *editor.Buffer, root, code string) (string, bool) {
+	if s == nil || buf == nil {
 		return "", false
 	}
-	s := strings.TrimSpace(code)
-	if len(s) < 2 || len(s) > 260 || strings.ContainsAny(s, " \t\r\n") || s[0] == '-' || s[0] == '$' || s[0] == '#' {
+	trimmed := strings.TrimSpace(code)
+	if len(trimmed) < 2 || len(trimmed) > 260 || strings.ContainsAny(trimmed, " \t\r\n") || trimmed[0] == '-' || trimmed[0] == '$' || trimmed[0] == '#' {
 		return "", false
 	}
-	ps := d.mdPreview()
-	ver := d.buf.Version()
-	if ps.codeLinks == nil || ps.codeVer != ver {
-		ps.codeLinks = map[string]codeLinkCache{}
-		ps.codeVer = ver
+	ver := buf.Version()
+	if s.codeLinks == nil || s.codeVer != ver {
+		s.codeLinks = map[string]codeLinkCache{}
+		s.codeVer = ver
 	}
-	if cached, ok := ps.codeLinks[s]; ok {
+	if cached, ok := s.codeLinks[trimmed]; ok {
 		return cached.dest, cached.ok
 	}
 	res := codeLinkCache{}
-	if strings.ContainsAny(s, "/\\.") && !strings.Contains(s, "://") {
-		if _, _, _, _, ok := a.resolveMarkdownTarget(d, s); ok {
-			res = codeLinkCache{dest: s, ok: true}
+	if strings.ContainsAny(trimmed, "/\\.") && !strings.Contains(trimmed, "://") {
+		if _, _, _, _, ok := ResolveTarget(docPath, untitled, root, trimmed); ok {
+			res = codeLinkCache{dest: trimmed, ok: true}
 		}
 	}
-	if len(ps.codeLinks) >= mdCodeLinkCacheLimit {
-		clear(ps.codeLinks)
+	if len(s.codeLinks) >= codeLinkCacheLimit {
+		clear(s.codeLinks)
 	}
-	ps.codeLinks[s] = res
+	s.codeLinks[trimmed] = res
 	return res.dest, res.ok
 }
 
-// resolveMarkdownTarget parses a local link or code reference with optional
+// ResolveTarget parses a local link or inline code reference with optional
 // :line, :line:col, #Lline, or #heading and resolves it to an existing path.
-func (a *App) resolveMarkdownTarget(d *doc, raw string) (resolved string, line, col int, fragment string, ok bool) {
+func ResolveTarget(docPath string, untitled bool, root, raw string) (resolved string, line, col int, fragment string, ok bool) {
 	pathPart := raw
 	if before, after, hasFrag := strings.Cut(pathPart, "#"); hasFrag {
 		pathPart, fragment = before, after
-		if l, parsed := parseLineFragment(fragment); parsed {
+		if l, parsed := ParseLineFragment(fragment); parsed {
 			line = l
 			fragment = ""
 		}
@@ -850,13 +724,12 @@ func (a *App) resolveMarkdownTarget(d *doc, raw string) (resolved string, line, 
 		pathPart = unescaped
 	}
 	if line == 0 {
-		pathPart, line, col = splitPathLineCol(pathPart)
+		pathPart, line, col = SplitPathLineCol(pathPart)
 	}
 	if pathPart == "" {
 		return "", 0, 0, "", false
 	}
-	candidates := a.markdownPathCandidates(d, pathPart)
-	for _, cand := range candidates {
+	for _, cand := range pathCandidates(docPath, untitled, root, pathPart) {
 		if _, err := os.Stat(cand); err == nil {
 			return cand, line, col, fragment, true
 		}
@@ -864,22 +737,22 @@ func (a *App) resolveMarkdownTarget(d *doc, raw string) (resolved string, line, 
 	return "", 0, 0, "", false
 }
 
-func (a *App) markdownPathCandidates(d *doc, pathPart string) []string {
+func pathCandidates(docPath string, untitled bool, root, pathPart string) []string {
 	var out []string
 	clean := filepath.FromSlash(pathPart)
-	if strings.HasPrefix(pathPart, "/") && a.root != "" {
-		out = append(out, filepath.Join(a.root, clean))
+	if strings.HasPrefix(pathPart, "/") && root != "" {
+		out = append(out, filepath.Join(root, clean))
 		out = append(out, clean)
 		return out
 	}
 	if filepath.IsAbs(clean) {
 		return []string{clean}
 	}
-	if d != nil && d.path != "" && !d.untitled {
-		out = append(out, filepath.Join(filepath.Dir(d.path), clean))
+	if docPath != "" && !untitled {
+		out = append(out, filepath.Join(filepath.Dir(docPath), clean))
 	}
-	if a.root != "" {
-		p := filepath.Join(a.root, clean)
+	if root != "" {
+		p := filepath.Join(root, clean)
 		if len(out) == 0 || out[0] != p {
 			out = append(out, p)
 		}
@@ -887,7 +760,8 @@ func (a *App) markdownPathCandidates(d *doc, pathPart string) []string {
 	return out
 }
 
-func parseLineFragment(frag string) (int, bool) {
+// ParseLineFragment parses GitHub-style #L42 or #L42-L50 line fragments.
+func ParseLineFragment(frag string) (int, bool) {
 	if len(frag) < 2 || (frag[0] != 'L' && frag[0] != 'l') {
 		return 0, false
 	}
@@ -902,7 +776,8 @@ func parseLineFragment(frag string) (int, bool) {
 	return n, true
 }
 
-func splitPathLineCol(s string) (path string, line, col int) {
+// SplitPathLineCol splits trailing :line or :line:col suffixes from a path.
+func SplitPathLineCol(s string) (path string, line, col int) {
 	i := strings.LastIndexByte(s, ':')
 	if i <= 0 || i == len(s)-1 {
 		return s, 0, 0

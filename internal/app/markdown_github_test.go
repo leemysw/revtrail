@@ -58,8 +58,8 @@ func TestMarkdownPreviewShowsGitHubHTML(t *testing.T) {
 
 func TestLinkedImagesAreBadges(t *testing.T) {
 	h, d := markdownHarness(t, map[string]string{"README.md": "[![build](missing.png)](https://example.com) [![cov](missing.png)](https://example.com)\n"}, markdownRendered)
-	if d.preview == nil || len(d.preview.images) != 1 {
-		t.Fatalf("badge images were not loaded: %+v", d.preview)
+	if d.md == nil || d.md.ImageCount() != 1 {
+		t.Fatalf("badge images were not loaded: %+v", d.md)
 	}
 	if !h.tt.HasText("[build]") || !h.tt.HasText("[cov]") {
 		t.Fatalf("badges show no images or descriptions: %q", h.tt.Texts())
@@ -68,7 +68,7 @@ func TestLinkedImagesAreBadges(t *testing.T) {
 
 func TestMarkdownRelativeLinkOpensFile(t *testing.T) {
 	h, d := markdownHarness(t, map[string]string{"README.md": "[guide](docs/guide.md)\n", "docs/guide.md": "# Guide\n"}, markdownRendered)
-	h.a.markdownLink(d, "docs/guide.md#install")
+	d.mdState().OpenLink(d.path, d.untitled, "docs/guide.md#install", h.a.markdownHost(d))
 	want := filepath.Join(h.a.root, "docs", "guide.md")
 	if h.a.focus.active != want {
 		t.Fatalf("active tab is %q, want %q", h.a.focus.active, want)
@@ -86,12 +86,12 @@ func TestMarkdownSideBySideScrollsTogether(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		h.tt.Frame()
 	}
-	ps := d.preview
-	if ps.scroll.Y <= 0 {
-		t.Fatalf("scrolling the source left the preview at %v", ps.scroll.Y)
+	ps := d.md
+	if ps.Scroll.Y <= 0 {
+		t.Fatalf("scrolling the source left the preview at %v", ps.Scroll.Y)
 	}
 	before := st.ScrollY()
-	ps.scroll.Y /= 2
+	ps.Scroll.Y /= 2
 	for i := 0; i < 4; i++ {
 		h.tt.Frame()
 	}

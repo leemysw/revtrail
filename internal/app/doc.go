@@ -39,16 +39,10 @@
 //   - hover.go：悬浮文档、定义预览、Cmd 悬停链接，以及光标处的 Quick Definition 与 Parameter Info。
 //   - places.go：书签（F3 / Cmd+F3）、Recent Locations、Last Edit Location 与编辑位置的记录。
 //   - refactor.go：语言服务器完成的重构与代码操作（Rename、Refactor This、Extract Variable / Method、Inline、Show Context Actions、Optimize Imports、Reformat Code），WorkspaceEdit 落到缓冲与磁盘，代码操作弹窗。
-//   - markdown.go：Markdown、SVG 与 HTML 的预览模式切换（含 Cmd+I 的源码 ↔ 预览）、Markdown 渲染视图。
+//   - markdown.go：Markdown / SVG / HTML 预览模式切换（Cmd+I）及 internal/mdview 与 *App 的桥接。
 //   - html_preview.go：HTML 文件在网页视图里的预览，保存后重新载入。
-//   - markdown_github.go：预览按 GitHub 显示 HTML 块、带链接的图片行与 details，支持任务清单勾选、行内代码路径跳转、链接右键菜单与锚点跳转。
-//   - markdown_math.go：基于 untie 的纯 Go TeX / Typst 数学公式排版与绘制（行内与块级公式、```math / ```typst 代码块）。
-//   - markdown_outline.go：按缓冲版本缓存的 Markdown 标题大纲（供 File Structure / Structure 侧栏）与词数 / 字符 / CJK 统计。
-//   - markdown_edit.go：Markdown 源码模式的轻量写作辅助（列表/引用续行与空项退出、Tab 缩进、选区包裹、粘贴 URL 成链）。
-//   - markdown_sync.go：「编辑器和预览」两侧的滚动同步。
 //   - image_preview.go：图片预览、复制图片与 SVG 预览。
-//   - hex_preview.go：十六进制视图的分页加载与绘制。
-//   - hex_controls.go：十六进制视图的选择、移动、跳转、查找与复制。
+//   - hex_preview.go：十六进制视图（internal/hexui）与 *App 的桥接。
 //   - links.go：代码引用、托管平台的文件 / 提交链接。
 //
 // 项目树与文件管理：
@@ -93,8 +87,7 @@
 //   - history.go：提交标签页（文件列表、统计、信息）与图谱泳道绘制。
 //   - git_rebase.go：交互式变基对话框、Drop / Reword / Fixup 操作。
 //   - git_stash.go：Stash Changes、Unstash 窗口、Stash 标签页与储藏操作。
-//   - merge.go：合并冲突编辑器：冲突块、逐块决定、应用结果。
-//   - merge_gutter.go：三方合并中间栏的接受 / 忽略按钮。
+//   - merge.go：三方合并冲突编辑器（internal/mergeui）与 *App 的桥接。
 //   - avatars.go：作者头像的异步加载、缓存与绘制。
 //
 // 终端、任务与工具：
@@ -109,7 +102,9 @@
 //   - install.go：安装 / 移除 Revtrail 自己托管的 tsrs。
 //
 // 设置与外观：
-//   - settings.go：设置窗口的侧栏与各面板（通用、编辑器、版本控制、搜索、代码智能等）。
+//   - settings.go：设置窗口框架、侧栏导航、通用设置卡片与偏好同步。
+//   - settings_general.go：设置窗口的外观、通用、编辑器、通知与终端面板。
+//   - settings_tools.go：设置窗口的代码智能、搜索、版本控制、快捷键、高级与关于面板。
 //   - ai_settings.go：设置 › AI 面板与模型列表拉取。
 //   - font_settings.go：字体选择弹窗与预览。
 //   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
