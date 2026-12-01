@@ -4,13 +4,21 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [1.0.0] - 2026-12-01
+
 ### English
 
+- First stable **1.0.0** release of Revtrail — a native Go desktop source code reader aligned with IntelliJ IDEA's workflow and keymap across macOS, Windows, and Linux.
+- Core workspace, navigation, LSP intelligence (Go, TypeScript/JavaScript, C/C++, CMake), multi-repo Git with three-way merge, rich Markdown/math/SVG/HTML/Hex previews, and integrated AI-ready terminal are all ready for daily use.
 - Removed the redundant top accent bar on focused split editor groups; the active tab's blue/gray underline already indicates focus as in IntelliJ IDEA.
+- Added the Apache License 2.0 `LICENSE`, bilingual English/Simplified Chinese README with light/dark screenshots, and repository Social Preview artwork.
 
 ### 简体中文
 
+- Revtrail 首个正式稳定版 **1.0.0** 发布：基于 Go 原生绘制、交互与键位对齐 IntelliJ IDEA 的跨平台（macOS / Windows / Linux）桌面源码阅读器。
+- 完整具备工作区导航、多语言 LSP 代码智能（Go / TypeScript / C/C++ / CMake）、多仓库 Git 与三方合并、Markdown 数学公式/SVG/HTML/十六进制预览，以及集成 AI 编码代理的内置终端能力。
 - 移除分屏聚焦编辑区顶部多余的蓝色指示条，直接以激活标签的蓝/灰底线区分焦点分屏，与 IntelliJ IDEA 一致。
+- 补齐 Apache License 2.0 开源协议、中英双语 README（含随系统切换的明/暗实机截图）与仓库 Social Preview 横幅。
 
 ## [0.1.7] - 2026-12-01
 
