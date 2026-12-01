@@ -1122,5 +1122,9 @@
   "navTypeDeclarations": "个类型声明",
   "placesBookmarks": "个书签",
   "placesRecent": "个最近的位置",
-  "placesChanged": "个改动的位置"
+  "placesChanged": "个改动的位置",
+  "mdOpenLink": "打开链接",
+  "mdCopyLink": "复制链接",
+  "mdWords": "%d 词",
+  "mdWordStatsTip": "%d 词 · %d 字符（%d 中日韩字符）"
 }

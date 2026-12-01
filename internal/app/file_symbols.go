@@ -37,6 +37,23 @@ func (a *App) filterFileSymbols() {
 func (a *App) searchFileSymbols() {
 	q := &a.quick
 	d := a.docs[q.filePath]
+	if d != nil && d.buf != nil && isMarkdown(d.path) {
+		headings := markdownHeadings(d)
+		symbols := make([]quickSymbol, 0, len(headings))
+		for _, h := range headings {
+			prefix := strings.Repeat("  ", max(0, h.Level-1))
+			symbols = append(symbols, quickSymbol{
+				name:   prefix + h.Title,
+				enc:    "utf-8",
+				anchor: h.Slug,
+				target: target{path: d.path, pos: lsp.Position{Line: h.Line}},
+			})
+		}
+		q.symbolCancel, q.symbolLoading, q.symbolErr = nil, false, nil
+		q.fileLoaded, q.fileSymbols = true, symbols
+		a.filterFileSymbols()
+		return
+	}
 	m := a.serverFor(q.filePath)
 	if d == nil || d.buf == nil || m == nil {
 		q.symbolErr = errors.New(locales.MsgNoLanguageServerIsConfiguredForThisFile())
@@ -98,6 +115,10 @@ type structureView struct {
 func (a *App) structureNavigator(c *ui.Context) {
 	ui.Row(c).Height(editorTabBarHeight).FillWidth().AlignItems(ui.Center).Padding(0, 10).BorderWidth(0, 0, 1, 0).BorderColor(theme.Of(c).Hairline).Children(func() { ui.Text(c, locales.ToolStructure()).Bold().FontSize(widget.FontSize(c, 12)) })
 	d := a.docs[a.activePath()]
+	if d != nil && d.buf != nil && isMarkdown(d.path) {
+		a.markdownStructureNavigator(c, d)
+		return
+	}
 	if d == nil || a.activeEditor() == nil {
 		if a.structure != nil && a.structure.cancel != nil {
 			a.structure.cancel()
@@ -149,4 +170,38 @@ func (a *App) structureNavigator(c *ui.Context) {
 			})
 		}).Grow(1).FillWidth()
 	}
+}
+
+func (a *App) markdownStructureNavigator(c *ui.Context, d *doc) {
+	headings := markdownHeadings(d)
+	if len(headings) == 0 {
+		ui.Text(c, locales.ToolNoStructure()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(10)
+		return
+	}
+	v := a.structure
+	if v == nil || v.doc != d {
+		if v != nil && v.cancel != nil {
+			v.cancel()
+		}
+		v = &structureView{doc: d}
+		a.structure = v
+	}
+	ui.List(c, &v.list, len(headings), func(i int) {
+		h := headings[i]
+		indent := float32(10 + max(0, h.Level-1)*10)
+		b := ui.ButtonBase(c).FillWidth().Height(24).Padding(0, 10, 0, indent).AlignItems(ui.Center).Label(h.Title)
+		if b.Hovered() {
+			b.Background(theme.Of(c).Pill)
+		}
+		b.Children(func() {
+			ui.Text(c, h.Title).FontSize(widget.FontSize(c, 12)).SingleLine().Ellipsis("…").Shrink(1)
+		})
+		b.OnClick(func() {
+			if from, ok := a.here(); ok {
+				a.cancelNav()
+				a.jump(a.focus, from, target{path: d.path, pos: lsp.Position{Line: h.Line}}, "utf-8")
+			}
+			a.jumpMarkdownAnchor(d, h.Slug)
+		})
+	}).Grow(1).FillWidth()
 }

@@ -41,7 +41,10 @@
 //   - refactor.go：语言服务器完成的重构与代码操作（Rename、Refactor This、Extract Variable / Method、Inline、Show Context Actions、Optimize Imports、Reformat Code），WorkspaceEdit 落到缓冲与磁盘，代码操作弹窗。
 //   - markdown.go：Markdown、SVG 与 HTML 的预览模式切换（含 Cmd+I 的源码 ↔ 预览）、Markdown 渲染视图。
 //   - html_preview.go：HTML 文件在网页视图里的预览，保存后重新载入。
-//   - markdown_github.go：预览按 GitHub 显示 HTML 块、带链接的图片行与 details，链接跳转到网页、标题或项目文件。
+//   - markdown_github.go：预览按 GitHub 显示 HTML 块、带链接的图片行与 details，支持任务清单勾选、行内代码路径跳转、链接右键菜单与锚点跳转。
+//   - markdown_math.go：基于 untie 的纯 Go TeX / Typst 数学公式排版与绘制（行内与块级公式、```math / ```typst 代码块）。
+//   - markdown_outline.go：按缓冲版本缓存的 Markdown 标题大纲（供 File Structure / Structure 侧栏）与词数 / 字符 / CJK 统计。
+//   - markdown_edit.go：Markdown 源码模式的轻量写作辅助（列表/引用续行与空项退出、Tab 缩进、选区包裹、粘贴 URL 成链）。
 //   - markdown_sync.go：「编辑器和预览」两侧的滚动同步。
 //   - image_preview.go：图片预览、复制图片与 SVG 预览。
 //   - hex_preview.go：十六进制视图的分页加载与绘制。
@@ -111,7 +114,7 @@
 //   - font_settings.go：字体选择弹窗与预览。
 //   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
 //   - toolbar.go：顶部工具栏（项目徽标、设置）、状态栏（路径、光标、行分隔符、编码、缩进）、项目选择器与活动指示。
-//   - *_test.go：行为测试（40 个文件）；harness_test.go 是界面测试夹具。
+//   - *_test.go：行为测试（41 个文件）；harness_test.go 是界面测试夹具。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package app

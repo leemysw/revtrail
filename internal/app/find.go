@@ -250,6 +250,7 @@ type quickSymbol struct {
 	target target
 	enc    string
 	name   string
+	anchor string
 }
 
 // maxQuickFiles bounds the files Open Quickly lists.
@@ -379,7 +380,7 @@ func (a *App) rankQuick() {
 		q.results = search.Fuzzy(names, strings.TrimSpace(q.query[1:]), len(names))
 	} else if strings.HasPrefix(q.query, "@") {
 		q.results = nil
-		if q.filePath != "" && a.cfg.IsTrusted(a.root) {
+		if q.filePath != "" && (isMarkdown(q.filePath) || a.cfg.IsTrusted(a.root)) {
 			if q.fileLoaded {
 				a.filterFileSymbols()
 			} else {
@@ -535,6 +536,9 @@ func (a *App) chooseQuick(i int) {
 			a.cancelNav()
 			pos := s.target.pos
 			a.openIn(a.focus, s.target.path, goTo{lsp: &pos, enc: s.enc})
+			if s.anchor != "" {
+				a.jumpMarkdownAnchor(a.docs[s.target.path], s.anchor)
+			}
 		}
 		return
 	}

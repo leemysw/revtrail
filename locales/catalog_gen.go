@@ -11337,3 +11337,43 @@ func PlacesChanged() string { return In(i18n.Locale()).PlacesChanged() }
 func (msgs Messages) PlacesChanged() string {
 	return Catalog.Format(msgs.locale, "placesChanged", nil)
 }
+
+// MdOpenLink says "Open Link"
+// in the language the app shows.
+func MdOpenLink() string { return In(i18n.Locale()).MdOpenLink() }
+
+// MdOpenLink says "Open Link"
+// in the language of msgs.
+func (msgs Messages) MdOpenLink() string {
+	return Catalog.Format(msgs.locale, "mdOpenLink", nil)
+}
+
+// MdCopyLink says "Copy Link"
+// in the language the app shows.
+func MdCopyLink() string { return In(i18n.Locale()).MdCopyLink() }
+
+// MdCopyLink says "Copy Link"
+// in the language of msgs.
+func (msgs Messages) MdCopyLink() string {
+	return Catalog.Format(msgs.locale, "mdCopyLink", nil)
+}
+
+// MdWords says "%d words"
+// in the language the app shows.
+func MdWords() string { return In(i18n.Locale()).MdWords() }
+
+// MdWords says "%d words"
+// in the language of msgs.
+func (msgs Messages) MdWords() string {
+	return Catalog.Format(msgs.locale, "mdWords", nil)
+}
+
+// MdWordStatsTip says "%d words · %d characters (%d CJK)"
+// in the language the app shows.
+func MdWordStatsTip() string { return In(i18n.Locale()).MdWordStatsTip() }
+
+// MdWordStatsTip says "%d words · %d characters (%d CJK)"
+// in the language of msgs.
+func (msgs Messages) MdWordStatsTip() string {
+	return Catalog.Format(msgs.locale, "mdWordStatsTip", nil)
+}
