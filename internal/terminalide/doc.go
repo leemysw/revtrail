@@ -7,6 +7,7 @@
 //   - hook.go：ConfigureCodexHook：登记 Revtrail 钩子。
 //   - launcher.go：Server.Launch：带 IDE 凭据启动终端 shell 与代理。
 //   - server.go：Server：本机服务，向 Claude Code / Codex 提供选区。
+//   - server_test.go：WebSocket 并发写与 Close 幂等测试。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package terminalide

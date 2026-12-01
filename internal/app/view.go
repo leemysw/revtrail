@@ -112,7 +112,7 @@ func (a *App) view(c *ui.Context) {
 		a.welcomeWindow(c)
 		return
 	}
-	if a.git.push == nil && a.git.merge == nil && a.term.dialog == nil && a.actionConfirm == nil && a.confirm == nil && !a.trustAsk && !a.quick.open && !a.find.open && !a.git.picker.open && !a.projectPicker.open {
+	if !a.hasModalOpen() {
 		a.shortcuts(c)
 	}
 	root := ui.Column(c).Fill()
@@ -202,6 +202,30 @@ func (a *App) view(c *ui.Context) {
 	}
 }
 
+// hasModalOpen reports whether any overlay dialog or modal picker is open
+// and should block window-level shortcuts.
+func (a *App) hasModalOpen() bool {
+	return a.git.push != nil ||
+		a.git.merge != nil ||
+		a.term.dialog != nil ||
+		a.actionConfirm != nil ||
+		a.confirm != nil ||
+		a.trustAsk ||
+		a.quick.open ||
+		a.find.open ||
+		a.git.picker.open ||
+		a.projectPicker.open ||
+		a.git.prompt != nil ||
+		a.refactorPopup != nil ||
+		a.git.choice != nil ||
+		a.git.remoteDialog != nil ||
+		a.git.clone != nil ||
+		a.git.rebase != nil ||
+		a.git.stashes.open ||
+		a.git.compare.open ||
+		a.git.fileHistory.open
+}
+
 // shortcuts handles the app's keys wherever the focus is.
 func (a *App) shortcuts(c *ui.Context) {
 	// While a terminal has the keyboard, the shell gets the keys with
@@ -251,11 +275,6 @@ func (a *App) shortcuts(c *ui.Context) {
 			a.reviewUpdate()
 		} else {
 			a.openQuickPanel("#")
-		}
-	case c.Shortcut(ui.Alt|ui.Cmd, ui.KeyN):
-		if a.git.root != "" {
-			a.openBranchPicker(a.git.picker.anchor)
-			a.branchPage("new")
 		}
 	case c.Shortcut(ui.Ctrl, ui.KeyBackquote):
 		a.toggleTerminal()

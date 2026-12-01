@@ -116,12 +116,53 @@ func writeAtomicFile(path, tmpPattern string, write func(*os.File) error) error 
 	return os.Rename(name, path)
 }
 
+// writeFileAtomic replaces path atomically while preserving symlinks and
+// existing file permissions.
+func writeFileAtomic(path string, data []byte, defaultPerm os.FileMode) error {
+	target := path
+	if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			target = resolved
+		} else if link, err := os.Readlink(path); err == nil {
+			if filepath.IsAbs(link) {
+				target = link
+			} else {
+				target = filepath.Join(filepath.Dir(path), link)
+			}
+		}
+	}
+	perm := defaultPerm
+	if fi, err := os.Stat(target); err == nil {
+		perm = fi.Mode().Perm()
+	}
+	dir := filepath.Dir(target)
+	tmp, err := os.CreateTemp(dir, ".revtrail-save-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, target)
+}
+
 func (a *App) writeCachedSnapshot(cache *draftCache, snap editor.Snapshot, path, tmpPattern string, write func(*os.File) error) {
 	post := a.post.Post
+	gen := cache.gen.Load()
 	go func() {
 		cache.mu.Lock()
 		defer cache.mu.Unlock()
-		if cache.removed || snap.Version() < cache.version {
+		if cache.removed || cache.gen.Load() != gen || snap.Version() < cache.version {
 			return
 		}
 		err := writeAtomicFile(path, tmpPattern, write)
@@ -476,7 +517,7 @@ func (a *App) saveDoc(d *doc, overwrite bool) bool {
 		out.Write([]byte{0xef, 0xbb, 0xbf})
 	}
 	if _, err = d.buf.WriteTo(&out); err == nil {
-		err = os.WriteFile(d.path, out.Bytes(), 0666)
+		err = writeFileAtomic(d.path, out.Bytes(), 0644)
 	}
 	if err != nil {
 		a.note(locales.MsgCouldNotSave()+d.name+": "+err.Error(), true)

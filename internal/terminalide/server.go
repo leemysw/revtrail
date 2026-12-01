@@ -35,6 +35,7 @@ type Server struct {
 	http       *http.Server
 	lock       string
 	done       chan struct{}
+	closeOnce  sync.Once
 	mu         sync.Mutex
 	current    Selection
 	changed    chan struct{}
@@ -101,14 +102,16 @@ func (s *Server) registerClaude(root, token string) error {
 }
 
 func (s *Server) Close() {
-	if s.launchDir != "" {
-		os.RemoveAll(s.launchDir)
-	}
-	if s.lock != "" {
-		os.Remove(s.lock)
-	}
-	close(s.done)
-	s.http.Close()
+	s.closeOnce.Do(func() {
+		if s.launchDir != "" {
+			os.RemoveAll(s.launchDir)
+		}
+		if s.lock != "" {
+			os.Remove(s.lock)
+		}
+		close(s.done)
+		s.http.Close()
+	})
 }
 
 func (s *Server) Update(selection Selection) {
@@ -124,6 +127,13 @@ func (s *Server) serve(conn *websocket.Conn) {
 	disconnected := make(chan struct{})
 	defer close(disconnected)
 	ready := make(chan struct{})
+	var writeMu sync.Mutex
+	sendJSON := func(v any) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		return websocket.JSON.Send(conn, v)
+	}
 	go func() {
 		defer conn.Close()
 		select {
@@ -146,8 +156,7 @@ func (s *Server) serve(conn *websocket.Conn) {
 			s.mu.Lock()
 			value, changed := s.current, s.changed
 			s.mu.Unlock()
-			conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-			if err := websocket.JSON.Send(conn, map[string]any{"jsonrpc": "2.0", "method": "selection_changed", "params": value}); err != nil {
+			if err := sendJSON(map[string]any{"jsonrpc": "2.0", "method": "selection_changed", "params": value}); err != nil {
 				return
 			}
 			select {
@@ -189,8 +198,7 @@ func (s *Server) serve(conn *websocket.Conn) {
 		default:
 			reply["error"] = map[string]any{"code": -32601, "message": "Method not found"}
 		}
-		conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		if err := websocket.JSON.Send(conn, reply); err != nil {
+		if err := sendJSON(reply); err != nil {
 			return
 		}
 	}

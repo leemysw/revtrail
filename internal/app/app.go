@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -233,6 +234,7 @@ type doc struct {
 
 type draftCache struct {
 	mu      sync.Mutex
+	gen     atomic.Uint64
 	version uint64
 	removed bool
 }
@@ -267,8 +269,11 @@ type target struct {
 }
 
 func newApp(cfg *config.Config) *App {
+	wsCtx, wsCancel := context.WithCancel(context.Background())
 	a := &App{
 		cfg:      cfg,
+		wsCtx:    wsCtx,
+		wsCancel: wsCancel,
 		docs:     map[string]*doc{},
 		dirs:     map[string]*dirState{},
 		post:     platform.SchedulerFunc(func(fn func()) { fn() }),
@@ -370,18 +375,14 @@ func (a *App) openWorkspace(dir string) {
 	}
 	a.welcomeNote = ""
 	a.showWelcome = false
+	if a.wsCancel != nil {
+		a.wsCancel()
+	}
 	a.wsCtx, a.wsCancel = context.WithCancel(context.Background())
+	a.resetGoServer()
+	a.resetTypeScriptServer()
 	gen := a.gen
 	diag := a.diagnosticsHandler(gen)
-	a.langs[langGo].server = langserver.New(langserver.Options{
-		Name:          "gopls",
-		Root:          root,
-		Start:         a.startLSP(a.serverLog("gopls")),
-		OnState:       a.serverStateCallback(langGo, "gopls", gen, a.langs[langGo].epoch),
-		OnDiagnostics: diag,
-		Logf:          a.serverLog("gopls"),
-	})
-	a.resetTypeScriptServer()
 	a.langs[langClang].server = languages.NewClangdServer(root, a.serverStateCallback(langClang, "clangd", gen, a.langs[langClang].epoch), diag, a.serverLog("clangd"))
 	a.langs[langCMake].server = languages.NewCMakeServer(root, a.serverStateCallback(langCMake, "cmake-language-server", gen, a.langs[langCMake].epoch), diag, a.serverLog("cmake-language-server"))
 	a.loadDir(root)
@@ -410,11 +411,15 @@ func (a *App) closeWorkspace() {
 	if a.wsCancel != nil {
 		a.wsCancel()
 	}
+	a.wsCtx, a.wsCancel = context.WithCancel(context.Background())
 	a.cancelNav()
 	a.stopGoTask()
 	a.task = nil
 	a.taskList = ui.ListState{}
 	a.closeTerminals()
+	for _, d := range a.docs {
+		d.closeHTMLPreview()
+	}
 	for i := range a.langs {
 		sl := &a.langs[i]
 		if sl.server != nil {
@@ -431,13 +436,19 @@ func (a *App) closeWorkspace() {
 	a.treeSel = ui.Selection[string]{}
 	a.tree.List.Selected = &a.treeRow
 	a.tree.List.Selection = &a.treeSel
+	a.cutFiles = nil
 	a.reveal = ""
 	a.filter = treeFilter{}
 	a.docs = map[string]*doc{}
+	a.focusEditor = nil
+	a.focusImage = ""
 	a.resetLayout()
 	a.hist.Clear()
 	a.visited, a.edits, a.editBack, a.bookmarks = nav.Places{}, nav.Places{}, 0, nil
 	a.choices = nil
+	a.refactorPopup = nil
+	a.confirm = nil
+	a.recent = nil
 	a.trustAsk, a.afterTrust = false, nil
 	a.trustDismissed = false
 	a.watchErr, a.watching = nil, false
@@ -1358,6 +1369,28 @@ func (a *App) serverFor(path string) *langserver.Server {
 	return nil
 }
 
+func (a *App) resetGoServer() {
+	sl := &a.langs[langGo]
+	if sl.server != nil {
+		sl.server.Stop()
+		sl.server = nil
+	}
+	sl.state, sl.err = langserver.Off, nil
+	sl.epoch++
+	if a.root == "" {
+		return
+	}
+	gen := a.gen
+	sl.server = langserver.New(langserver.Options{
+		Name:          "gopls",
+		Root:          a.root,
+		Start:         a.startLSP(a.serverLog("gopls")),
+		OnState:       a.serverStateCallback(langGo, "gopls", gen, sl.epoch),
+		OnDiagnostics: a.diagnosticsHandler(gen),
+		Logf:          a.serverLog("gopls"),
+	})
+}
+
 func (a *App) resetTypeScriptServer() {
 	sl := &a.langs[langTS]
 	sl.epoch++
@@ -1391,7 +1424,7 @@ func (a *App) openLanguageDocument(m *langserver.Server, ctx context.Context, d 
 }
 
 func (a *App) openServerDocuments(only *langserver.Server) {
-	if a.wsCtx == nil || !a.cfg.IsTrusted(a.root) {
+	if a.root == "" || a.wsCtx == nil || !a.cfg.IsTrusted(a.root) {
 		return
 	}
 	for _, d := range a.docs {

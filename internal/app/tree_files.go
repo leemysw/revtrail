@@ -533,7 +533,7 @@ func appendLine(p, line string) error {
 		b.WriteByte('\n')
 	}
 	b.WriteString(line + "\n")
-	return os.WriteFile(p, []byte(b.String()), 0o644)
+	return writeFileAtomic(p, []byte(b.String()), 0o644)
 }
 
 // copyReferenceMenu is IntelliJ's Copy Path/Reference… submenu.
@@ -599,7 +599,8 @@ func (a *App) treeMenu(m *ui.Menu, p string, isDir bool, services ui.Services) {
 	}
 	m.Separator()
 	if isDir && m.Item(locales.ProjectFindInFolder()).Chosen() {
-		a.find.mode, a.find.editingScope = findProject, false
+		a.find.mode, a.find.opts.Directory, a.find.editingScope = findDirectory, p, false
+		a.rememberFindDirectory(p)
 		a.openFindPopup()
 	}
 	m.Submenu(locales.ProjectRefactor(), func(sub *ui.Menu) {
@@ -638,7 +639,7 @@ func (a *App) treeMenu(m *ui.Menu, p string, isDir bool, services ui.Services) {
 			if sub.Item(locales.ProjectCommitFiles()).Disabled(len(changes) == 0).Chosen() {
 				a.commitPaths(targets)
 			}
-			if status == '?' && sub.Item(locales.ProjectAddToGitignore()).Chosen() {
+			if status == 'U' && sub.Item(locales.ProjectAddToGitignore()).Chosen() {
 				a.addToGitignore(targets)
 			}
 			sub.Separator()

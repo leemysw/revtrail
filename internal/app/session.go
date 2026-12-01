@@ -94,9 +94,6 @@ func (a *App) restoreSession() {
 		}
 		a.bookmarks = append(a.bookmarks, nav.Entry{Path: p, Line: b.Line})
 	}
-	if s.Layout == nil {
-		return
-	}
 	a.restoringSession = true
 	defer func() { a.restoringSession = false }()
 	a.find.recentDirs, a.find.savedScopes = s.FindDirectories, s.FindScopes
@@ -110,6 +107,9 @@ func (a *App) restoreSession() {
 	a.git.signOff, a.git.checkWhitespace, a.git.checkGoFormat = s.GitSignOff, s.GitCheckWhitespace, s.GitCheckGoFormat
 	a.git.commitSplit, a.git.groupByDirectory, a.git.showIgnored = s.GitCommitSplit, s.GitGroupDirectory, s.GitShowIgnored
 	a.git.favorites = maps.Clone(s.GitFavorites)
+	if s.Layout == nil {
+		return
+	}
 	var focused *group
 	var restore func(*config.Layout, *layout, int) *layout
 	restore = func(saved *config.Layout, parent *layout, depth int) *layout {

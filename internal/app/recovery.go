@@ -61,8 +61,9 @@ func (a *App) cacheRecovery(d *doc) {
 		return
 	}
 	snap := d.buf.Snapshot()
-	record := recoveryRecord{Root: a.root, Path: d.path, Base: d.diskText, Text: snap.String(), BOM: d.bom}
+	root, path, base, bom := a.root, d.path, d.diskText, d.bom
 	a.writeCachedSnapshot(cache, snap, name, ".recovery-", func(f *os.File) error {
+		record := recoveryRecord{Root: root, Path: path, Base: base, Text: snap.String(), BOM: bom}
 		data, err := json.Marshal(record)
 		if err != nil {
 			return err
@@ -78,14 +79,24 @@ func (a *App) removeRecovery(d *doc) {
 		return
 	}
 	cache := d.cache
-	d.cache = nil
 	if cache == nil {
 		_ = os.Remove(name)
 		return
 	}
-	// Serialize removal with pending writes, invalidating them before returning.
-	cache.mu.Lock()
-	cache.removed = true
-	_ = os.Remove(name)
-	cache.mu.Unlock()
+	// Advance gen so any in-flight write aborts without blocking the UI thread.
+	gen := cache.gen.Add(1)
+	if cache.mu.TryLock() {
+		cache.version = 0
+		_ = os.Remove(name)
+		cache.mu.Unlock()
+		return
+	}
+	go func() {
+		cache.mu.Lock()
+		defer cache.mu.Unlock()
+		if cache.gen.Load() == gen {
+			cache.version = 0
+			_ = os.Remove(name)
+		}
+	}()
 }
