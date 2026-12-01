@@ -37,7 +37,6 @@ type Config struct {
 	SidebarWidth         float32              `json:"sidebarWidth,omitempty"`
 	Appearance           string               `json:"appearance,omitempty"` // "light", "dark", or "" for the system's
 	Language             string               `json:"language,omitempty"`   // "system", or a language tag
-	Vibrancy             bool                 `json:"vibrancy,omitempty"`   // the window's material under the wash
 	Trusted              []string             `json:"trustedWorkspaces,omitempty"`
 	CustomUIFont         bool                 `json:"customUIFont,omitempty"`
 	UIFontFamily         string               `json:"uiFontFamily,omitempty"`
@@ -84,16 +83,12 @@ type Config struct {
 	SaveOnIdle           bool                 `json:"saveOnIdle"`
 	IdleSaveSeconds      float64              `json:"idleSaveSeconds,omitempty"`
 	ConfirmClose         bool                 `json:"confirmClose,omitempty"`
-	KeepAwake            string               `json:"keepAwake,omitempty"`
-	AppIcon              string               `json:"appIcon,omitempty"`
 	NotifyWaiting        bool                 `json:"notifyWaiting,omitempty"`
 	NotifyDone           bool                 `json:"notifyDone,omitempty"`
 	NotifyFailed         bool                 `json:"notifyFailed,omitempty"`
 	NotifySound          bool                 `json:"notifySound,omitempty"`
 	DockBadge            bool                 `json:"dockBadge,omitempty"`
 	BounceDock           bool                 `json:"bounceDock,omitempty"`
-	RemoteControl        bool                 `json:"remoteControl,omitempty"`
-	Shortcuts            map[string]string    `json:"shortcuts,omitempty"`
 	PanelPct             float64              `json:"panelPercent,omitempty"`     // the editors' share over the bottom panel
 	TermFontSize         float64              `json:"terminalFontSize,omitempty"` // 12 when 0
 	TermCopyOnSelect     bool                 `json:"terminalCopyOnSelect,omitempty"`
@@ -129,14 +124,14 @@ func Load(p string) *Config {
 	return c
 }
 
-// save writes the configuration, through a temporary file so a crash
-// never leaves half of it.
 // SetPath moves the configuration to p, which the next Save writes.
 func (c *Config) SetPath(p string) { c.path = p }
 
 // Path is where this configuration is saved.
 func (c *Config) Path() string { return c.path }
 
+// Save writes the configuration through a temporary file so a crash or
+// concurrent window save never leaves half of it.
 func (c *Config) Save() error {
 	if c.path == "" {
 		return nil
@@ -145,14 +140,28 @@ func (c *Config) Save() error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(c.path), 0o700); err != nil {
+	dir := filepath.Dir(c.path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp := c.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, c.path)
+	name := tmp.Name()
+	defer os.Remove(name)
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, c.path)
 }
 
 // IsTrusted reports whether root is a workspace the user trusts.

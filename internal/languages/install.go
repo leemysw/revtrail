@@ -104,8 +104,8 @@ func InstallTypeScript(ctx context.Context, dest string) error {
 // shortOutput is the last of a command's output, as an error says it.
 func shortOutput(s string) string {
 	s = strings.TrimSpace(s)
-	if len(s) > 80 {
-		s = s[:77] + "…"
+	if r := []rune(s); len(r) > 80 {
+		return string(r[:79]) + "…"
 	}
 	return s
 }

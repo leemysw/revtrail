@@ -59,7 +59,7 @@ func (a *App) toolWindowBar(c *ui.Context) {
 			if m.Item(locales.ProblemsList()).Chosen() {
 				a.toggleNavigator(navProblems)
 			}
-			if m.Item(taskMessage("tasksTitle")).Chosen() {
+			if m.Item(locales.TasksTitle()).Chosen() {
 				a.showTasks()
 			}
 			m.Separator()

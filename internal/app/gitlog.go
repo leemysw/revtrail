@@ -10,9 +10,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/git"
@@ -78,8 +78,6 @@ func (columns logTableColumns) minimumWidth() float32 {
 	return columns.graph + columns.author + columns.date + columns.hash + 160 + 24 + float32(count-1)*12
 }
 
-func logText(key string) string { return locales.Catalog.Format(i18n.Locale(), key, nil) }
-
 // logRow is the log's row of its i-th commit.
 func (a *App) logRow(c *ui.Context, v *gitLogWindow, i int, columns logTableColumns, graphVisible bool) {
 	cm := v.commits[i]
@@ -107,7 +105,7 @@ func (a *App) logRow(c *ui.Context, v *gitLogWindow, i int, columns logTableColu
 		}
 		graph := ui.Box(c).Size(columns.graph, logRowHeight).Shrink(0)
 		if graphVisible {
-			graph.Label(logText("gitLogGraph") + " " + cm.Short).Draw(func(p *ui.Painter, r ui.Rect) { drawGraphRowLanes(p, r, cm, max(v.lanesW, 1)) })
+			graph.Label(locales.GitLogGraph() + " " + cm.Short).Draw(func(p *ui.Painter, r ui.Rect) { drawGraphRowLanes(p, r, cm, max(v.lanesW, 1)) })
 			// Decorated tips carry author identity; ordinary commits keep compact dots.
 			if len(cm.Refs) > 0 {
 				graph.Children(func() {
@@ -129,7 +127,7 @@ func (a *App) logRow(c *ui.Context, v *gitLogWindow, i int, columns logTableColu
 				ui.Text(c, "↑").Bold().TextColor(c.Theme().Accent).Shrink(0).Tooltip(locales.MsgNotPushedYet())
 			}
 			if v.incoming[cm.Hash] {
-				ui.Text(c, "↓").Bold().TextColor(c.Theme().Accent).Shrink(0).Tooltip(logText("gitIncomingCommit"))
+				ui.Text(c, "↓").Bold().TextColor(c.Theme().Accent).Shrink(0).Tooltip(locales.GitIncomingCommit())
 			}
 			labels := refLabels(cm.Refs)
 			if len(labels) == 0 {
@@ -222,6 +220,19 @@ func refNames(label string) []string {
 	return []string{label}
 }
 
+type logMatchCacheKey struct {
+	text          string
+	regexp        bool
+	caseSensitive bool
+}
+
+var (
+	logMatchMu    sync.Mutex
+	logMatchKey   logMatchCacheKey
+	logMatchRE    *regexp.Regexp
+	logMatchValid bool
+)
+
 // logMatches are the byte offsets of the characters in s the log's text
 // filter f matched, as widget.HighlightText takes them.
 func logMatches(s string, f git.LogFilter) []int {
@@ -229,15 +240,31 @@ func logMatches(s string, f git.LogFilter) []int {
 	if query == "" {
 		return nil
 	}
-	expr := query
-	if !f.Regexp {
-		expr = regexp.QuoteMeta(query)
+	key := logMatchCacheKey{text: query, regexp: f.Regexp, caseSensitive: f.CaseSensitive}
+	logMatchMu.Lock()
+	var re *regexp.Regexp
+	if logMatchValid && logMatchKey == key {
+		re = logMatchRE
+	} else {
+		expr := query
+		if !f.Regexp {
+			expr = regexp.QuoteMeta(query)
+		}
+		if !f.CaseSensitive {
+			expr = "(?i)" + expr
+		}
+		compiled, err := regexp.Compile(expr)
+		logMatchKey = key
+		logMatchValid = true
+		if err == nil {
+			logMatchRE = compiled
+		} else {
+			logMatchRE = nil
+		}
+		re = logMatchRE
 	}
-	if !f.CaseSensitive {
-		expr = "(?i)" + expr
-	}
-	re, err := regexp.Compile(expr)
-	if err != nil {
+	logMatchMu.Unlock()
+	if re == nil {
 		return nil
 	}
 	var hits []int

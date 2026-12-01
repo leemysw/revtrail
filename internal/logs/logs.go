@@ -36,7 +36,15 @@ type Store struct {
 // Add appends an entry, dropping the oldest beyond maxEntries.
 func (s *Store) Add(level slog.Level, source, message string) {
 	if len(message) > maxMessage {
-		message = message[:maxMessage] + "…"
+		// Truncate at a UTF-8 rune boundary so multi-byte characters stay valid.
+		cut := 0
+		for i := range message {
+			if i > maxMessage {
+				break
+			}
+			cut = i
+		}
+		message = message[:cut] + "…"
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

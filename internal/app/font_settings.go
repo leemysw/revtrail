@@ -157,7 +157,6 @@ func (a *App) fontOption(c *ui.Context, family, label string, selected bool) {
 			a.applyEditorPrefsAll()
 			a.settingsChanged()
 		}
-		a.settings.fontOpen = false
 		a.host.CloseFontPopover()
 	})
 }

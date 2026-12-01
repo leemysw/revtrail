@@ -184,6 +184,11 @@ func CreateBranch(ctx context.Context, root, name, start string, checkout bool) 
 	if err := checkBranchName(ctx, root, name); err != nil {
 		return err
 	}
+	if start != "" {
+		if err := checkRevision(start); err != nil {
+			return err
+		}
+	}
 	args := []string{"branch", "--", name}
 	if checkout {
 		args = []string{"switch", "-c", name}

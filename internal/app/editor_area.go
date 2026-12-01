@@ -338,7 +338,6 @@ func (a *App) sourceView(c *ui.Context, g *group, d *doc, st *editor.State) {
 	if over {
 		wx, wy := ed.LocalToWindow(x, y)
 		g.pointerAnchor = ui.Point{X: wx, Y: wy}
-		g.pointerInEditor = true
 	}
 	bounds := ed.LayoutBounds()
 	pos := st.CursorPos()
@@ -350,7 +349,12 @@ func (a *App) sourceView(c *ui.Context, g *group, d *doc, st *editor.State) {
 	if lineHeight <= 0 {
 		lineHeight = 1.5
 	}
-	charWidth, _ := c.MeasureText(0, ui.Span{Text: "0", Font: st.Font.Family, Size: fontSize})
+	if g.charWidth <= 0 || g.charWidthFont != st.Font.Family || g.charWidthSize != fontSize {
+		g.charWidth, _ = c.MeasureText(0, ui.Span{Text: "0", Font: st.Font.Family, Size: fontSize})
+		g.charWidthFont = st.Font.Family
+		g.charWidthSize = fontSize
+	}
+	charWidth := g.charWidth
 	gutter := float32(8)
 	if st.LineNumbers != editor.LineNumbersOff {
 		gutter += float32(max(3, len(fmt.Sprint(d.buf.LineCount())))+2) * charWidth
@@ -425,9 +429,20 @@ func (a *App) sourceView(c *ui.Context, g *group, d *doc, st *editor.State) {
 		}
 		a.editorPeek(c, bounds, st, ch.from.Line, fmt.Sprintf("%d %s", len(ch.locs), ch.title), closeLabel, 264, func() { a.choices = nil }, nil, func() { a.relatedView(c, ch) })
 	}
-	line := d.buf.Line(pos.Line)
-	prefix := strings.ReplaceAll(line[:min(pos.Col, len(line))], "\t", "    ")
-	width, _ := c.MeasureText(0, ui.Span{Text: prefix, Font: st.Font.Family, Size: fontSize})
+	bufVer := d.buf.Version()
+	if !g.caretMeasureCached || g.caretMeasurePath != d.path || g.caretMeasureVer != bufVer || g.caretMeasurePos != pos || g.caretMeasureFont != st.Font.Family || g.caretMeasureSize != fontSize {
+		line := d.buf.Line(pos.Line)
+		col := min(pos.Col, len(line))
+		if col > 512 {
+			g.caretMeasureWidth = float32(col) * charWidth
+		} else {
+			prefix := strings.ReplaceAll(line[:col], "\t", "    ")
+			g.caretMeasureWidth, _ = c.MeasureText(0, ui.Span{Text: prefix, Font: st.Font.Family, Size: fontSize})
+		}
+		g.caretMeasurePath, g.caretMeasureVer, g.caretMeasurePos = d.path, bufVer, pos
+		g.caretMeasureFont, g.caretMeasureSize, g.caretMeasureCached = st.Font.Family, fontSize, true
+	}
+	width := g.caretMeasureWidth
 	g.caretAnchor = ui.Point{X: min(bounds.X+bounds.W-4, bounds.X+gutter+width), Y: min(bounds.Y+bounds.H-4, max(bounds.Y, bounds.Y+float32(st.LineTop(pos.Line)-st.ScrollY())+fontSize*lineHeight))}
 	switch {
 	case a.focusEditor == st || a.focusGroupTarget == g:

@@ -8,6 +8,7 @@ package git
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -193,6 +194,20 @@ func Blob(ctx context.Context, root, rev, path string) ([]byte, error) {
 func DiscardTrackedChange(ctx context.Context, root string, ch Change) error {
 	if ch.Index == 'A' || ch.Index == 'C' {
 		_, err := Command(ctx, root, "rm", "--cached", "-f", "--", ch.Path)
+		return err
+	}
+	if ch.Index == 'R' && ch.OldPath != "" {
+		if _, err := Command(ctx, root, "rm", "--cached", "-f", "--", ch.Path); err != nil {
+			return err
+		}
+		if _, err := Command(ctx, root, "cat-file", "-e", "HEAD:"+ch.Path); err != nil {
+			_ = os.Remove(filepath.Join(root, filepath.FromSlash(ch.Path)))
+		} else {
+			if _, err := Command(ctx, root, "restore", "--source=HEAD", "--staged", "--worktree", "--", ch.Path); err != nil {
+				return err
+			}
+		}
+		_, err := Command(ctx, root, "restore", "--source=HEAD", "--staged", "--worktree", "--", ch.OldPath)
 		return err
 	}
 	args := []string{"restore", "--source=HEAD", "--staged", "--worktree", "--", ch.Path}

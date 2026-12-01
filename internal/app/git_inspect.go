@@ -168,7 +168,8 @@ func (a *App) blameStrip(c *ui.Context, d *doc, st *editor.State) {
 				if ok && bl.Hash != strings.Repeat("0", 40) {
 					row.Cursor(ui.CursorPointer).Tooltip(fmt.Sprintf("%s · %s · %s\n%s", bl.Short, bl.Author, shortDate(bl.Time, time.Now()), bl.Summary))
 					hash := bl.Hash
-					row.OnClick(func() { a.openCommitByHash(hash) })
+					repoRoot, _, _ := a.repoRelativePath(d.path)
+					row.OnClick(func() { a.openCommitByHashIn(repoRoot, hash) })
 				}
 				row.Children(func() {
 					if !ok || same {
@@ -192,11 +193,14 @@ func (a *App) blameStrip(c *ui.Context, d *doc, st *editor.State) {
 	})
 }
 
-func (a *App) openCommitByHash(hash string) {
-	if a.git.root == "" || hash == "" {
+func (a *App) openCommitByHashIn(root, hash string) {
+	if root == "" {
+		root = a.git.root
+	}
+	if root == "" || hash == "" {
 		return
 	}
-	root, ctx, gen := a.git.root, a.wsCtx, a.gen
+	ctx, gen := a.wsCtx, a.gen
 	go func() {
 		cm, err := git.ReadCommit(ctx, root, hash)
 		a.post.Post(func() {

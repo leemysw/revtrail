@@ -229,7 +229,6 @@ type quickOpen struct {
 	ranked        string // the query results are of
 	files         []string
 	listing       bool
-	truncated     bool
 	err           error
 	results       []search.Scored
 	list          ui.ListState
@@ -327,12 +326,12 @@ func (a *App) ensureFiles() {
 	rg, _ := findRipgrep(root) // "" lists by walking
 	ctx, ignored := a.wsCtx, a.ignored
 	go func() {
-		files, truncated, err := search.ListFiles(ctx, rg, root, maxQuickFiles, ignored.Dir)
+		files, _, err := search.ListFiles(ctx, rg, root, maxQuickFiles, ignored.Dir)
 		a.post.Post(func() {
 			if a.gen != gen {
 				return
 			}
-			q.listing, q.files, q.truncated, q.err = false, files, truncated, err
+			q.listing, q.files, q.err = false, files, err
 			if q.files == nil {
 				q.files = []string{}
 			}
@@ -518,7 +517,9 @@ func (a *App) chooseQuick(i int) {
 			a.leave(here)
 		}
 		a.cancelNav()
-		offset := st.Buffer.Offset(editor.Pos{Line: q.line - 1, Col: max(q.col-1, 0)})
+		lineIdx := min(max(q.line-1, 0), max(st.Buffer.LineCount()-1, 0))
+		byteCol := runeColumnToBytes(st.Buffer.Line(lineIdx), max(q.col-1, 0))
+		offset := st.Buffer.Offset(editor.Pos{Line: lineIdx, Col: byteCol})
 		st.Select(offset, offset)
 		a.focusEditor = st
 		q.open = false
@@ -563,6 +564,21 @@ func (a *App) chooseQuick(i int) {
 }
 
 func joinRoot(root, rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) }
+
+// runeColumnToBytes converts a 0-based rune column in line to its UTF-8 byte offset.
+func runeColumnToBytes(line string, col int) int {
+	if col <= 0 {
+		return 0
+	}
+	n := 0
+	for i := range line {
+		if n == col {
+			return i
+		}
+		n++
+	}
+	return len(line)
+}
 
 // splitQuickPosition splits a trailing :line or :line:col from an Open
 // Quickly query, so that "foo.go:42" opens foo.go at line 42.

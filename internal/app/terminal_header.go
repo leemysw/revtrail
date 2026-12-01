@@ -86,7 +86,7 @@ func (a *App) terminalHeader(c *ui.Context) {
 		case panelOutput:
 			title = locales.MsgOutput()
 		case panelTasks:
-			title = taskMessage("tasksTitle")
+			title = locales.TasksTitle()
 		}
 		ui.Text(c, title).Bold().FontSize(widget.FontSize(c, 12)).Padding(0, 6).SingleLine().Shrink(0)
 		if len(tp.tabs) > 0 {
@@ -169,7 +169,7 @@ func (a *App) terminalHeader(c *ui.Context) {
 				tp.view = panelOutput
 				tp.focus = nil
 			}
-			if m.Item(taskMessage("tasksTitle")).Chosen() {
+			if m.Item(locales.TasksTitle()).Chosen() {
 				a.showTasks()
 			}
 			m.Separator()

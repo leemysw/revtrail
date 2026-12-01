@@ -265,7 +265,6 @@ func (s *settingsWindow) OpenFontPopover(anchor ui.Rect) {
 	}
 	a := s.a
 	a.settings.fontQuery = ""
-	a.settings.fontOpen = true
 	s.fontPopover = mygo.NewFlyout(mygo.FlyoutOptions{
 		Parent: s.w, Anchor: mygo.Rectangle{X: int(anchor.X), Y: int(anchor.Y), Width: int(anchor.W), Height: int(anchor.H)},
 		Placement: mygo.PlacementRightStart, Gap: 6, Width: 300, Height: 390,
@@ -276,7 +275,6 @@ func (s *settingsWindow) OpenFontPopover(anchor ui.Rect) {
 	current.OnClosed(func() {
 		if s.fontPopover == current {
 			s.fontPopover = nil
-			a.settings.fontOpen = false
 		}
 		s.RefreshSettings()
 	})

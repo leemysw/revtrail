@@ -119,15 +119,16 @@ func TestFailedSavePreservesPreviousSettingsAndCanRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Block the staging file without depending on platform permission behavior.
-	staging := path + ".tmp"
-	if err := os.Mkdir(staging, 0700); err != nil {
+	// Block creating a temporary staging file in the config directory.
+	dir := filepath.Dir(path)
+	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	c.LastWorkspace = "/replacement"
 	c.Trust("/replacement")
 	if err := c.Save(); err == nil {
-		t.Fatal("save succeeded despite blocked staging path")
+		t.Fatal("save succeeded despite read-only config directory")
 	}
 	after, err := os.ReadFile(path)
 	if err != nil {
@@ -140,7 +141,7 @@ func TestFailedSavePreservesPreviousSettingsAndCanRetry(t *testing.T) {
 	if loaded.LastWorkspace != "/original" || loaded.IsTrusted("/replacement") {
 		t.Fatalf("failed save leaked new settings: %+v", loaded)
 	}
-	if err := os.Remove(staging); err != nil {
+	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Save(); err != nil {

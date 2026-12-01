@@ -6,7 +6,6 @@
 package app
 
 import (
-	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -125,12 +124,37 @@ func (a *App) newTerm(p *termPane) error {
 			}
 			return v << 20
 		}(),
-		Env:             env,
-		MinimumContrast: float32(a.cfg.TermMinContrast),
+		Env:              env,
+		ScrollMultiplier: a.terminalScrollMultiplier(),
+		MinimumContrast:  float32(a.cfg.TermMinContrast),
 		OnTitle: func(title string) {
 			a.post.Post(func() {
 				if a.gen == gen {
 					p.title = title
+				}
+			})
+		},
+		OnBell: func() {
+			a.post.Post(func() {
+				if a.gen == gen {
+					title := p.title
+					if title == "" {
+						title = locales.MsgTerminal()
+					}
+					a.notifyEvent(notifyWaiting, title, locales.MsgNotifyWhenATerminalOrAgentNeedsYou())
+				}
+			})
+		},
+		OnNotify: func(title, body string) {
+			a.post.Post(func() {
+				if a.gen == gen {
+					if title == "" {
+						title = p.title
+					}
+					if title == "" {
+						title = locales.MsgTerminal()
+					}
+					a.notifyEvent(notifyWaiting, title, body)
 				}
 			})
 		},
@@ -536,12 +560,24 @@ func (a *App) termPaneView(c *ui.Context, tab *termTab, p *termPane) {
 			pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, c.Theme().Accent, 0)
 		})
 	}
+	var paneFocused bool
 	box.Children(func() {
 		v := terminal.View(c, p.term).Grow(1).Fill().Label(locales.MsgTerminal()+p.title).FocusBind(&tp.focus, p)
-		if v.FocusWithin() {
+		paneFocused = v.FocusWithin()
+		if paneFocused {
 			tab.active = p
 		}
 	})
+	if a.cfg.TermDimUnfocused && !paneFocused {
+		box.Opacity(0.72)
+	}
+}
+
+func (a *App) terminalScrollMultiplier() terminal.ScrollMultiplier {
+	return terminal.ScrollMultiplier{
+		Precision: float32(a.cfg.TermScrollPrecision),
+		Discrete:  float32(a.cfg.TermScrollDiscrete),
+	}
 }
 
 func (a *App) terminalFont() terminal.Font {
@@ -575,12 +611,14 @@ func (a *App) applyTerminalPrefs() {
 	if a.cfg.TermCopyOnSelect {
 		cos = terminal.CopyOnSelectClipboard
 	}
+	scroll := a.terminalScrollMultiplier()
 	for _, tab := range a.term.tabs {
 		for _, p := range tab.layout.leaves(nil) {
 			if p.term != nil {
 				p.term.SetFont(a.terminalFont())
 				p.term.SetCopyOnSelect(cos)
 				p.term.SetMinimumContrast(float32(a.cfg.TermMinContrast))
+				p.term.SetScrollMultiplier(scroll)
 			}
 		}
 	}

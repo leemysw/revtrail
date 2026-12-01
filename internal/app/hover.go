@@ -330,8 +330,8 @@ func (a *App) hideLink() {
 
 // renderHover keeps the editor's selectable hover and gives it the app's
 // popover colors and a subtle elevation.
-func (a *App) renderHover(c *ui.Context, panel ui.Element, h *editor.HoverCard) {
-	if st := a.hover.cardEd; st != nil {
+func (a *App) renderHover(c *ui.Context, ed *editor.State, panel ui.Element, h *editor.HoverCard) {
+	if st := a.hover.cardEd; st != nil && st == ed {
 		// The caret's card is open while it draws: Cancel closes it after
 		// this frame once the caret has moved, or on Escape, which the
 		// window's shortcut keeps from the editor.

@@ -143,8 +143,8 @@ func verifyChecksum(data, sum []byte) error {
 // short keeps an error one line long enough for a settings row.
 func short(err error) string {
 	s := err.Error()
-	if len(s) > 80 {
-		s = s[:77] + "…"
+	if r := []rune(s); len(r) > 80 {
+		return string(r[:79]) + "…"
 	}
 	return s
 }

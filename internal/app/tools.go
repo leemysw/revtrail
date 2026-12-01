@@ -60,7 +60,7 @@ func (a *App) installManagedRipgrep(services ui.Services) {
 	}, func() {
 		// The next find, and the file list, use the new binary.
 		a.find.rg, a.find.rgErr = "", nil
-		a.quick.files, a.quick.truncated, a.quick.err = nil, false, nil
+		a.quick.files, a.quick.err = nil, nil
 		if a.find.opts.Query != "" {
 			a.findSoon()
 		}
@@ -74,7 +74,7 @@ func (a *App) removeManagedRipgrep(services ui.Services) {
 		}
 		a.find.rg, a.find.rgErr = "", nil
 		a.find.err = nil
-		a.quick.files, a.quick.truncated, a.quick.err = nil, false, nil
+		a.quick.files, a.quick.err = nil, nil
 	})
 }
 

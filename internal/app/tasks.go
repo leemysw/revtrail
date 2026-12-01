@@ -17,7 +17,6 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -29,14 +28,31 @@ import (
 )
 
 type taskRun struct {
-	kind   tasks.Kind
-	output *tasks.Output
-	cancel context.CancelFunc
-	status string
-	err    error
+	kind      tasks.Kind
+	output    *tasks.Output
+	cancel    context.CancelFunc
+	status    string
+	err       error
+	cachedVer uint64
+	cached    bool
+	truncated bool
+	lines     []string
 }
 
-func taskMessage(key string) string { return locales.Catalog.Format(i18n.Locale(), key, nil) }
+func taskStatusLabel(status string) string {
+	switch status {
+	case "taskRunning":
+		return locales.TaskRunning()
+	case "taskSucceeded":
+		return locales.TaskSucceeded()
+	case "taskFailed":
+		return locales.TaskFailed()
+	case "taskCancelled":
+		return locales.TaskCancelled()
+	default:
+		return status
+	}
+}
 
 func (a *App) showTasks() {
 	a.term.open, a.term.view, a.term.focus = true, panelTasks, nil
@@ -89,8 +105,10 @@ func (a *App) runGoTask(kind tasks.Kind) {
 				run.status = "taskCancelled"
 			case err != nil:
 				run.status = "taskFailed"
+				a.notifyEvent(notifyFailed, "go "+strings.Join(run.kind.Args(), " "), err.Error())
 			default:
 				run.status = "taskSucceeded"
+				a.notifyEvent(notifyDone, "go "+strings.Join(run.kind.Args(), " "), locales.TaskSucceeded())
 			}
 		})
 	}()
@@ -135,14 +153,14 @@ func (a *App) openTaskLocation(path string, pos editor.Pos) {
 		for _, candidate := range a.quick.files {
 			if strings.HasSuffix("/"+filepath.ToSlash(candidate), suffix) {
 				if matched != "" {
-					a.note(taskMessage("tasksAmbiguousSource"), true)
+					a.note(locales.TasksAmbiguousSource(), true)
 					return
 				}
 				matched = filepath.Join(a.root, filepath.FromSlash(candidate))
 			}
 		}
 		if matched == "" {
-			a.note(taskMessage("tasksMissingSource"), true)
+			a.note(locales.TasksMissingSource(), true)
 			return
 		}
 		path = matched
@@ -154,30 +172,41 @@ func (a *App) openTaskLocation(path string, pos editor.Pos) {
 	a.openFile(path, &pos)
 }
 
+func (r *taskRun) outputLines() ([]string, bool) {
+	ver := r.output.Version()
+	if !r.cached || r.cachedVer != ver {
+		text, truncated := r.output.Snapshot()
+		r.lines = strings.Split(text, "\n")
+		r.truncated = truncated
+		r.cachedVer = ver
+		r.cached = true
+	}
+	return r.lines, r.truncated
+}
+
 func (a *App) taskView(c *ui.Context) {
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).FillWidth().Padding(6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, taskMessage("tasksTitle")).Bold().Grow(1)
-			ui.Button(c, taskMessage("tasksBuild")).Label(commandLabel("Go: Build Workspace")).OnClick(func() { a.runGoTask(tasks.Build) })
-			ui.Button(c, taskMessage("tasksTest")).Label(commandLabel("Go: Test Workspace")).OnClick(func() { a.runGoTask(tasks.Test) })
+			ui.Text(c, locales.TasksTitle()).Bold().Grow(1)
+			ui.Button(c, locales.TasksBuild()).Label(commandLabel("Go: Build Workspace")).OnClick(func() { a.runGoTask(tasks.Build) })
+			ui.Button(c, locales.TasksTest()).Label(commandLabel("Go: Test Workspace")).OnClick(func() { a.runGoTask(tasks.Test) })
 			if a.task != nil && a.task.status == "taskRunning" {
-				ui.Button(c, taskMessage("tasksStop")).Label(commandLabel("Tasks: Stop")).OnClick(a.stopGoTask)
+				ui.Button(c, locales.TasksStop()).Label(commandLabel("Tasks: Stop")).OnClick(a.stopGoTask)
 			}
 		})
 		run := a.task
 		if run == nil {
-			ui.Text(c, taskMessage("tasksEmpty")).TextColor(theme.Of(c).Muted).Padding(12)
+			ui.Text(c, locales.TasksEmpty()).TextColor(theme.Of(c).Muted).Padding(12)
 			return
 		}
-		ui.Text(c, "go "+strings.Join(run.kind.Args(), " ")+" — "+taskMessage(run.status)).FontSize(widget.FontSize(c, 12)).Padding(4, 12)
+		ui.Text(c, "go "+strings.Join(run.kind.Args(), " ")+" — "+taskStatusLabel(run.status)).FontSize(widget.FontSize(c, 12)).Padding(4, 12)
 		if run.err != nil && run.status == "taskFailed" {
 			ui.Text(c, run.err.Error()).TextColor(theme.Of(c).Err).Padding(4, 12)
 		}
-		text, truncated := run.output.Snapshot()
+		lines, truncated := run.outputLines()
 		if truncated {
-			ui.Text(c, taskMessage("tasksTruncated")).TextColor(theme.Of(c).Muted).Padding(4, 12)
+			ui.Text(c, locales.TasksTruncated()).TextColor(theme.Of(c).Muted).Padding(4, 12)
 		}
-		lines := strings.Split(text, "\n")
 		ui.List(c, &a.taskList, len(lines), func(i int) {
 			line := lines[i]
 			path, pos, linked := taskLocation(a.root, line)
@@ -191,6 +220,6 @@ func (a *App) taskView(c *ui.Context) {
 			} else {
 				ui.Text(c.Key(i), line).FontSize(widget.FontSize(c, 12)).Padding(2, 12).Selectable()
 			}
-		}).Grow(1).FillWidth().Label(taskMessage("tasksTitle"))
+		}).Grow(1).FillWidth().Label(locales.TasksTitle())
 	})
 }
