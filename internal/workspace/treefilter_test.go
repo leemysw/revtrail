@@ -1,4 +1,4 @@
-package treefilter
+package workspace
 
 import (
 	"path/filepath"
@@ -14,7 +14,7 @@ func baseNames(paths []string) []string {
 	return out
 }
 
-func TestBuildTreeFindsFilesInUnopenedFolders(t *testing.T) {
+func TestBuildFilterTreeFindsFilesInUnopenedFolders(t *testing.T) {
 	root := t.TempDir()
 	files := []string{
 		"main.go",
@@ -23,7 +23,7 @@ func TestBuildTreeFindsFilesInUnopenedFolders(t *testing.T) {
 		"docs/Guide.md",
 		"node_modules/x/index.js",
 	}
-	tree, roots, matches := BuildTree(root, files, "model")
+	tree, roots, matches := BuildFilterTree(root, files, "model")
 	if matches != 2 {
 		t.Errorf("matches = %d, want 2", matches)
 	}
@@ -36,36 +36,36 @@ func TestBuildTreeFindsFilesInUnopenedFolders(t *testing.T) {
 	}
 }
 
-func TestBuildTreePutsFoldersFirst(t *testing.T) {
+func TestBuildFilterTreePutsFoldersFirst(t *testing.T) {
 	root := t.TempDir()
 	files := []string{"main.go", "internal/app/model.go", "docs/Guide.md", "node_modules/x/index.js"}
-	tree, roots, _ := BuildTree(root, files, "")
+	tree, roots, _ := BuildFilterTree(root, files, "")
 	if want := []string{"docs", "internal", "node_modules", "main.go"}; !slices.Equal(baseNames(roots), want) {
 		t.Errorf("root entries = %v, want %v", baseNames(roots), want)
 	}
 	if !slices.Equal(baseNames(tree[root]), baseNames(roots)) {
 		t.Errorf("root differs from roots: %v and %v", baseNames(tree[root]), baseNames(roots))
 	}
-	if _, _, matches := BuildTree(root, files, "zzz"); matches != 0 {
+	if _, _, matches := BuildFilterTree(root, files, "zzz"); matches != 0 {
 		t.Errorf("no match: %d", matches)
 	}
 }
 
-func TestBuildTreeMatchesEveryWordInAnyCase(t *testing.T) {
+func TestBuildFilterTreeMatchesEveryWordInAnyCase(t *testing.T) {
 	root := t.TempDir()
 	files := []string{"internal/app/Model.go", "internal/lsp/client.go", "docs/model.md"}
-	if _, _, matches := BuildTree(root, files, "app model"); matches != 1 {
+	if _, _, matches := BuildFilterTree(root, files, "app model"); matches != 1 {
 		t.Errorf("matches = %d, want 1", matches)
 	}
-	if _, _, matches := BuildTree(root, files, "MODEL app"); matches != 1 {
+	if _, _, matches := BuildFilterTree(root, files, "MODEL app"); matches != 1 {
 		t.Errorf("case and order: matches = %d, want 1", matches)
 	}
 }
 
-func TestBuildTreeKeepsFilesInsideRoot(t *testing.T) {
+func TestBuildFilterTreeKeepsFilesInsideRoot(t *testing.T) {
 	root := t.TempDir()
 	files := []string{"../outside.go", "inside.go"}
-	_, roots, matches := BuildTree(root, files, "")
+	_, roots, matches := BuildFilterTree(root, files, "")
 	if matches != 1 {
 		t.Errorf("matches = %d, want 1", matches)
 	}

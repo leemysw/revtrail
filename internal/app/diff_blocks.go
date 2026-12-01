@@ -132,68 +132,114 @@ func (a *App) toggleBlock(ch git.Change, v *gitDiffTab, index int, mask string) 
 }
 
 func (a *App) confirmBlockRollback(v *gitDiffTab, index int) {
-	a.actionConfirm = &confirmation{message: fmt.Sprintf(locales.DiffRollbackQuestion(), v.name), actions: []action{
-		{locales.DiscardChanges(), func() {
-			a.actionConfirm = nil
-			path := workspace.DocPath(a.root, a.realRoot, filepath.Join(v.root, v.name))
-			if d := a.docs[path]; d != nil && d.buf != nil && d.buf.Modified() {
-				a.note(locales.MsgSaveOrCloseTheFileSUnsavedEdits(), true)
-				return
-			}
-			a.git.busy = true
-			ctx, gen := a.wsCtx, a.gen
-			go func() {
-				err := git.RollbackBlock(ctx, v.root, v.name, v.digest, index)
-				var raw []byte
-				var patches []editor.FilePatch
+	a.confirmAction("", fmt.Sprintf(locales.DiffRollbackQuestion(), v.name), "", locales.DiscardChanges(), func() {
+		path := workspace.DocPath(a.root, a.realRoot, filepath.Join(v.root, v.name))
+		if d := a.docs[path]; d != nil && d.buf != nil && d.buf.Modified() {
+			a.note(locales.MsgSaveOrCloseTheFileSUnsavedEdits(), true)
+			return
+		}
+		a.git.busy = true
+		ctx, gen := a.wsCtx, a.gen
+		go func() {
+			err := git.RollbackBlock(ctx, v.root, v.name, v.digest, index)
+			var raw []byte
+			var patches []editor.FilePatch
+			if err == nil {
+				raw, err = git.WorkingFileDiff(ctx, v.root, v.name, v.oldPath)
 				if err == nil {
-					raw, err = git.WorkingFileDiff(ctx, v.root, v.name, v.oldPath)
-					if err == nil {
-						patches, err = editor.ParsePatch(string(raw))
+					patches, err = editor.ParsePatch(string(raw))
+				}
+			}
+			a.post.Post(func() {
+				if a.gen != gen {
+					return
+				}
+				a.git.busy = false
+				a.refreshGit()
+				if err != nil {
+					a.note(locales.MsgCouldNotDiscardGitChanges()+err.Error(), true)
+					return
+				}
+				if d := a.docs[path]; d != nil {
+					a.reloadDoc(d)
+				}
+				key := a.repoTabKey(v.root, diffTab(v.name, false))
+				remaining := 0
+				for _, group := range a.groups() {
+					if group.diffs[key] == nil {
+						continue
+					}
+					if len(patches) == 0 {
+						a.closeTab(group, key)
+						continue
+					}
+					nv := a.newGitDiffTab(patches[0], v.name, false)
+					nv.root, nv.oldPath, nv.digest = v.root, v.oldPath, git.PatchDigest(raw)
+					group.diffs[key] = nv
+					remaining = len(nv.hunks)
+				}
+				id := changeID(git.Change{Root: v.root, Path: v.name})
+				if sel := a.git.blocks[id]; sel.Digest == v.digest && len(sel.Mask) == len(v.hunks) {
+					bits := sel.Mask[:index] + sel.Mask[index+1:]
+					// Adjacent blocks may coalesce. Require a fresh choice in that case.
+
+					a.git.included[id] = remaining == len(bits) && strings.Contains(bits, "1")
+					delete(a.git.blocks, id)
+					if remaining == len(bits) && strings.Contains(bits, "0") && strings.Contains(bits, "1") {
+						a.git.blocks[id] = git.BlockSelection{Digest: git.PatchDigest(raw), Mask: bits}
 					}
 				}
-				a.post.Post(func() {
-					if a.gen != gen {
-						return
-					}
-					a.git.busy = false
-					a.refreshGit()
-					if err != nil {
-						a.note(locales.MsgCouldNotDiscardGitChanges()+err.Error(), true)
-						return
-					}
-					if d := a.docs[path]; d != nil {
-						a.reloadDoc(d)
-					}
-					key := a.repoTabKey(v.root, diffTab(v.name, false))
-					remaining := 0
-					for _, group := range a.groups() {
-						if group.diffs[key] == nil {
-							continue
-						}
-						if len(patches) == 0 {
-							a.closeTab(group, key)
-							continue
-						}
-						nv := a.newGitDiffTab(patches[0], v.name, false)
-						nv.root, nv.oldPath, nv.digest = v.root, v.oldPath, git.PatchDigest(raw)
-						group.diffs[key] = nv
-						remaining = len(nv.hunks)
-					}
-					id := changeID(git.Change{Root: v.root, Path: v.name})
-					if sel := a.git.blocks[id]; sel.Digest == v.digest && len(sel.Mask) == len(v.hunks) {
-						bits := sel.Mask[:index] + sel.Mask[index+1:]
-						// Adjacent blocks may coalesce. Require a fresh choice in that case.
+			})
+		}()
+	})
+}
 
-						a.git.included[id] = remaining == len(bits) && strings.Contains(bits, "1")
-						delete(a.git.blocks, id)
-						if remaining == len(bits) && strings.Contains(bits, "0") && strings.Contains(bits, "1") {
-							a.git.blocks[id] = git.BlockSelection{Digest: git.PatchDigest(raw), Mask: bits}
-						}
-					}
-				})
-			}()
-		}},
-		{locales.Cancel(), func() { a.actionConfirm = nil }},
-	}}
+// toggleDiffLayout shows every diff inline, or side by side again, and
+// keeps the choice for the next ones.
+func (a *App) toggleDiffLayout() {
+	unified := a.cfg.DiffUnified
+	switch a.cfg.DiffLayout {
+	case "unified":
+		unified = true
+	case "split":
+		unified = false
+	}
+	unified = !unified
+	a.cfg.DiffUnified = unified
+	if unified {
+		a.cfg.DiffLayout = "unified"
+	} else {
+		a.cfg.DiffLayout = "split"
+	}
+	for _, g := range a.groups() {
+		for _, v := range g.diffs {
+			for _, d := range v.diffStates() {
+				a.applyDiffPrefs(d)
+			}
+		}
+	}
+	a.saveConfig()
+}
+
+// goToChange moves the active diff's caret to the next change, or the
+// previous one with dir -1, as Xcode's and Peek's Next and Previous
+// Change; it wraps around.
+func (a *App) goToChange(dir int) {
+	v := a.focus.diffs[a.focus.active]
+	if v == nil || v.state == nil {
+		return
+	}
+	n := len(v.state.Hunks())
+	if n == 0 {
+		return
+	}
+	// i is the hunk the caret is in, else the last one before it.
+	i, inside := v.state.CurrentHunk()
+	switch {
+	case dir > 0:
+		i++
+	case inside:
+		i--
+	}
+	v.state.GoToHunk((i%n + n) % n)
 }

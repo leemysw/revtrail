@@ -271,17 +271,11 @@ func (a *App) promptRenameBranch(oldName string) {
 // and to delete the branch it tracked.
 func (a *App) deleteBranch(b git.Branch) {
 	ctx, root := a.wsCtx, a.git.root
-	confirm := func(title, message, detail, label string, run func()) {
-		a.actionConfirm = &confirmation{title: title, message: message, detail: detail, actions: []action{
-			{label, func() { a.actionConfirm = nil; run() }},
-			{locales.Cancel(), func() { a.actionConfirm = nil }},
-		}}
-	}
 	deleteRemote := func(name string) {
 		a.runBranchJob(fmt.Sprintf(locales.GitDeletedRemoteBranch(), name), func() error { return git.DeleteRemoteBranch(ctx, root, name) })
 	}
 	if b.Remote {
-		confirm(locales.GitDeleteRemoteBranch(), fmt.Sprintf(locales.GitDeleteRemoteBranchQ(), b.Name), "", locales.GitDeleteAction(), func() { deleteRemote(b.Name) })
+		a.confirmAction(locales.GitDeleteRemoteBranch(), fmt.Sprintf(locales.GitDeleteRemoteBranchQ(), b.Name), "", locales.GitDeleteAction(), func() { deleteRemote(b.Name) })
 		return
 	}
 	var del func(force bool)
@@ -296,7 +290,7 @@ func (a *App) deleteBranch(b git.Branch) {
 				if !errors.Is(err, git.ErrBranchUnmerged) {
 					return false
 				}
-				confirm(locales.GitDeleteUnmerged(), fmt.Sprintf(locales.GitBranchUnmerged(), b.Name),
+				a.confirmAction(locales.GitDeleteUnmerged(), fmt.Sprintf(locales.GitBranchUnmerged(), b.Name),
 					locales.GitUnmergedDetail(), locales.GitForceDelete(), func() { del(true) })
 				return true
 			},
@@ -367,17 +361,9 @@ func (a *App) promptNewTag(rev, label string) {
 
 func (a *App) promptDeleteTag(name string) {
 	ctx, root := a.wsCtx, a.git.root
-	a.actionConfirm = &confirmation{
-		title:   locales.GitDeleteTagQ(),
-		message: fmt.Sprintf(locales.GitDeleteLocalTag(), name),
-		actions: []action{
-			{locales.GitDeleteTag(), func() {
-				a.actionConfirm = nil
-				a.runBranchJob(fmt.Sprintf(locales.GitDeletedTag(), name), func() error { return git.DeleteTag(ctx, root, name) })
-			}},
-			{locales.Cancel(), func() { a.actionConfirm = nil }},
-		},
-	}
+	a.confirmAction(locales.GitDeleteTagQ(), fmt.Sprintf(locales.GitDeleteLocalTag(), name), "", locales.GitDeleteTag(), func() {
+		a.runBranchJob(fmt.Sprintf(locales.GitDeletedTag(), name), func() error { return git.DeleteTag(ctx, root, name) })
+	})
 }
 
 // commitContextMenu is IntelliJ's log menu for a commit.

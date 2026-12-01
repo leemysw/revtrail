@@ -452,5 +452,5 @@ func (a *App) mergePanel(c *ui.Context, m *mergeWindow) {
 }
 
 func (a *App) confirmMergeChoice(message string, apply func()) {
-	a.actionConfirm = &confirmation{message: message, actions: []action{{locales.MergeContinue(), func() { a.actionConfirm = nil; apply() }}, {locales.Cancel(), func() { a.actionConfirm = nil }}}}
+	a.confirmAction("", message, "", locales.MergeContinue(), apply)
 }

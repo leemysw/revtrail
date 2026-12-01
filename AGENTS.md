@@ -32,15 +32,14 @@ revtrail/
     ├── terminalide/         #   把编辑器选区共享给终端里的 Claude Code / Codex
     ├── tasks/               #   go build / go test 任务
     ├── tools/               #   托管 ripgrep / gopls 的下载、构建与移除
-    ├── workspace/           #   目录列举、排序、路径规范化、文件分类
-    ├── treefilter/          #   项目树筛选
+    ├── workspace/           #   目录列举、排序、路径规范化、文件分类与项目树筛选
     ├── theme/               #   调色板与 ui / 编辑器主题（唯一硬编码颜色处）
-    ├── glyph/               #   界面图标：IntelliJ 新界面图标（取自 GoLand）、自绘 SVG、文件图标主题
+    ├── glyph/               #   界面图标：IntelliJ 新界面图标（取自 GoLand）、自绘 SVG、应用图标、文件图标主题
     ├── syntax/              #   编辑器语法高亮语言的选择（补 CMake）
     ├── widget/              #   不依赖 App 的通用控件：图标按钮、快捷键写法、匹配高亮、分栏
     ├── avatar/ commitai/    #   作者头像；提交信息生成（OpenAI 兼容接口）
     ├── cli/ shellpath/      #   revtrail 命令行；从 Finder 启动时补 PATH
-    ├── appdir/ assets/      #   本机数据目录；内嵌图片
+    ├── appdir/              #   本机数据目录
     ├── hexview/ logs/ nav/ uri/  # 十六进制视图数据；输出日志；前进后退历史；路径与 URI 互转
     └── arch/                #   只有测试：模块形状、依赖方向、颜色只在 theme，以及本文件的文档协议
 ```
@@ -51,14 +50,15 @@ revtrail/
 
 ```text
 app.go → internal/app → 其余 internal 包 → 叶子包
-languages → langserver → lsp / uri
-config → git → workspace；search / treefilter → workspace
-avatar / languages / config / tools → appdir；tools → shellpath；terminalide → lsp；widget → glyph / theme
-叶子包：appdir、assets、cli、commitai、glyph、hexview、logs、nav、platform、shellpath、syntax、tasks、theme、uri、workspace、locales
+languages → langserver → lsp / uri；languages → appdir / shellpath / workspace
+git / search → workspace；config / avatar → appdir
+tools → appdir / shellpath；terminalide → lsp；widget → glyph / theme
+叶子包：appdir、cli、commitai、glyph、hexview、logs、lsp、nav、platform、shellpath、syntax、tasks、theme、uri、workspace、locales
 ```
 
 - 没有任何包依赖 `internal/app`；它只做装配与界面，下层包不知道窗口的存在。
-- 只有 `internal/app` 与 `internal/platform` 引入 `github.com/egoist/mygo` 的窗口 API；下层包最多用 `mygo/ui` 画控件。
+- 只有 `internal/app` 与 `internal/platform` 引入 `github.com/egoist/mygo` 的窗口 API；只有 UI/绘制包（`app`、`platform`、`glyph`、`syntax`、`theme`、`widget`）引入 `mygo/ui/...`，纯领域与配置包不依赖任何 UI 包。
+- 只有 `internal/platform` 引入 `github.com/ebitengine/purego/objc` 调用原生 AppKit。
 - `internal/app` 不调用 `git.Command` / `git.Network`：每个 git 操作都在 `internal/git` 里写成有名字的函数。
 - `internal/git` 里只有 `git.go` 启动 git 进程（统一环境：无锁、无提示、无分页、英文输出，失败按英文信息分类）。
 

@@ -40,12 +40,24 @@ func FindRipgrep(root string, installed ...string) (string, error) {
 	if p, err := exec.LookPath("rg"); err == nil {
 		candidates = append(candidates, p)
 	}
+	var realRoot string
+	if root != "" {
+		realRoot, _ = filepath.EvalSymlinks(root)
+	}
 	for _, p := range candidates {
 		if !filepath.IsAbs(p) {
 			continue
 		}
-		if rel, err := filepath.Rel(root, p); root != "" && err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if root != "" && workspace.Within(root, p) {
 			continue
+		}
+		if resolved, err := filepath.EvalSymlinks(p); err == nil {
+			if root != "" && workspace.Within(root, resolved) {
+				continue
+			}
+			if realRoot != "" && workspace.Within(realRoot, resolved) {
+				continue
+			}
 		}
 		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
 			return p, nil

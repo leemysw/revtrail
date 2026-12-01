@@ -22,7 +22,7 @@
 //   - reword.go：Reword、CommitMessage、Pushed：不动工作区改写提交信息。
 //   - stash.go：储藏的列出（含提交哈希）、文件（含未跟踪文件）、保存、查看、应用、建分支、删除与清空。
 //   - worktree.go：Worktrees、AddWorktree、RemoveWorktree：工作树。
-//   - *_test.go：行为测试（12 个文件）。
+//   - *_test.go：行为测试（13 个文件）。
 //
 // 所有 git 进程都经 git.go 的统一环境启动（无锁、无提示、无分页、英文输出），上层不拼 git 命令。
 //

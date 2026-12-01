@@ -1,4 +1,4 @@
-// INPUT: config 最近项目与 assets 图标。
+// INPUT: config 最近项目与 glyph.AppIcon。
 // OUTPUT: 欢迎窗口：介绍、操作（含 Clone Repository）与最近项目列表。
 // POS: 未打开文件夹时的窗口。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
@@ -12,7 +12,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"revtrail/internal/assets"
 	"revtrail/internal/glyph"
 	"revtrail/internal/theme"
 	"revtrail/internal/widget"
@@ -24,7 +23,7 @@ import (
 // the left, the folders opened lately on the right.
 
 var (
-	appIcon = assets.Icon
+	appIcon = glyph.AppIcon
 )
 
 // welcomeWindow fills the welcome window (welcomeWindowSize), its title

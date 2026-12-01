@@ -66,9 +66,7 @@ func (a *App) requestFileSymbols(d *doc, m *langserver.Server, done func([]quick
 			err = m.Sync(ctx, client, docURI, snap)
 		}
 		if err == nil {
-			if provider, ok := client.(interface {
-				DocumentSymbols(context.Context, string) ([]lsp.DocumentSymbol, error)
-			}); ok {
+			if provider, ok := client.(langserver.DocumentSymbolClient); ok {
 				var result []lsp.DocumentSymbol
 				result, err = provider.DocumentSymbols(ctx, docURI)
 				for _, symbol := range result {

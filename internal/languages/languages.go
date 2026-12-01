@@ -14,8 +14,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/egoist/mygo/ui/editor"
-
 	"revtrail/internal/langserver"
 	"revtrail/internal/lsp"
 	"revtrail/internal/shellpath"
@@ -123,7 +121,7 @@ func newRecoveringServer(
 	missing error,
 	find func(string) (string, error),
 	onState func(langserver.State, error),
-	onDiagnostics func(*langserver.Server, string, editor.Snapshot, []lsp.Diagnostic, string),
+	onDiagnostics func(*langserver.Server, string, langserver.Snapshot, []lsp.Diagnostic, string),
 	logf func(string, ...any),
 ) *langserver.Server {
 	return langserver.New(langserver.Options{
@@ -155,7 +153,7 @@ var ErrNoTypeScriptServer = errors.New("tsrs is not installed")
 // missing, it starts once tsrs is found, as another window or process may
 // have installed it since.
 func NewTypeScriptServer(root string, start langserver.Starter, onState func(langserver.State, error),
-	onDiagnostics func(*langserver.Server, string, editor.Snapshot, []lsp.Diagnostic, string), logf func(string, ...any)) *langserver.Server {
+	onDiagnostics func(*langserver.Server, string, langserver.Snapshot, []lsp.Diagnostic, string), logf func(string, ...any)) *langserver.Server {
 	return newRecoveringServer("tsrs", root, start, TypeScriptLanguage, ErrNoTypeScriptServer, FindTypeScript, onState, onDiagnostics, logf)
 }
 

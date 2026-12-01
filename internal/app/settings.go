@@ -76,7 +76,7 @@ type settingsState struct {
 	fontQuery           string
 	fontFilter          int
 	fontFamilies        []ui.FontFamily
-	fontLoading         chan []ui.FontFamily
+	fontLoading         bool
 	fontValuesSet       bool
 	termWeight          float64
 	termHeight          float64
@@ -87,6 +87,9 @@ type settingsState struct {
 	appearance          int
 	languageChoice      int
 	languageChoiceSet   bool
+	sysFlagsLoaded      bool
+	openAtLogin         bool
+	autoChecks          bool
 	terminalIcons       map[string]*ui.Bitmap
 }
 
@@ -161,56 +164,6 @@ func (a *App) applyDiffPrefs(diff *editor.DiffState) {
 	if a.cfg.DiffLayout == "split" {
 		diff.Layout = editor.DiffSplit
 	}
-}
-
-// toggleDiffLayout shows every diff inline, or side by side again, and
-// keeps the choice for the next ones.
-func (a *App) toggleDiffLayout() {
-	unified := a.cfg.DiffUnified
-	switch a.cfg.DiffLayout {
-	case "unified":
-		unified = true
-	case "split":
-		unified = false
-	}
-	unified = !unified
-	a.cfg.DiffUnified = unified
-	if unified {
-		a.cfg.DiffLayout = "unified"
-	} else {
-		a.cfg.DiffLayout = "split"
-	}
-	for _, g := range a.groups() {
-		for _, v := range g.diffs {
-			for _, d := range v.diffStates() {
-				a.applyDiffPrefs(d)
-			}
-		}
-	}
-	a.saveConfig()
-}
-
-// goToChange moves the active diff's caret to the next change, or the
-// previous one with dir -1, as Xcode's and Peek's Next and Previous
-// Change; it wraps around.
-func (a *App) goToChange(dir int) {
-	v := a.focus.diffs[a.focus.active]
-	if v == nil || v.state == nil {
-		return
-	}
-	n := len(v.state.Hunks())
-	if n == 0 {
-		return
-	}
-	// i is the hunk the caret is in, else the last one before it.
-	i, inside := v.state.CurrentHunk()
-	switch {
-	case dir > 0:
-		i++
-	case inside:
-		i--
-	}
-	v.state.GoToHunk((i%n + n) % n)
 }
 
 // settingsView is the settings window's view.
@@ -615,13 +568,17 @@ func (a *App) generalPane(c *ui.Context) {
 			a.settingsChanged()
 		}
 	})
+	if !a.settings.sysFlagsLoaded {
+		a.settings.sysFlagsLoaded = true
+		a.settings.openAtLogin = mygo.App.OpenAtLogin()
+		a.settings.autoChecks = updater.AutomaticChecks()
+	}
 	heading(c, locales.MsgStartup())
 	card(c,
 		func() {
 			labeled(c, locales.MsgOpenAtLogin(), locales.MsgStartRevtrailWhenYouLogIn())
-			open := mygo.App.OpenAtLogin()
-			if ui.Switch(c, &open).Label(locales.MsgOpenAtLogin()).Changed() {
-				_ = mygo.App.SetOpenAtLogin(open)
+			if ui.Switch(c, &a.settings.openAtLogin).Label(locales.MsgOpenAtLogin()).Changed() {
+				_ = mygo.App.SetOpenAtLogin(a.settings.openAtLogin)
 				a.settingsChanged()
 			}
 		},
@@ -630,9 +587,8 @@ func (a *App) generalPane(c *ui.Context) {
 	card(c,
 		func() {
 			labeled(c, locales.MsgAutomaticChecks(), locales.MsgCheckForNewVersionsInTheBackground())
-			auto := updater.AutomaticChecks()
-			if ui.Switch(c, &auto).Label(locales.MsgAutomaticChecks()).Changed() {
-				updater.SetAutomaticChecks(auto)
+			if ui.Switch(c, &a.settings.autoChecks).Label(locales.MsgAutomaticChecks()).Changed() {
+				updater.SetAutomaticChecks(a.settings.autoChecks)
 				a.settingsChanged()
 			}
 		},

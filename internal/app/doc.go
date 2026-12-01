@@ -12,7 +12,7 @@
 //   - windows.go：两个窗口的显示同步与重新打开。
 //   - project_manager.go：projectWindow 与退出前逐窗口确认未保存文件。
 //   - project_session.go：记住 / 恢复上次打开的项目窗口。
-//   - project_tabs_darwin.go：项目窗口合并为原生标签（标题只写项目名）、项目标签栏、Window 菜单与红绿灯的位置。
+//   - project_tabs_darwin.go：项目窗口标签栏集成与红绿灯定位（原生 AppKit 调用经 internal/platform）。
 //   - project_tabs_other.go：项目标签与红绿灯位置相关函数的空实现。
 //   - welcome.go：欢迎窗口：介绍、操作与最近项目列表。
 //   - pprof.go：REVTRAIL_PPROF 设了本机地址时开启 pprof，供开发时分析内存。
@@ -64,6 +64,7 @@
 //   - find_popup.go：Find in Files 弹窗的结果列表与摘要。
 //   - find_scope.go：查找范围栏（项目 / 模块 / 目录 / 自定义范围）与目录选择。
 //   - file_symbols.go：File Structure（@ 查询）的符号拉取、过滤与结构导航栏。
+//   - lsp_nav.go：语言服务器路由 / 重启、Go to Definition / Implementation / Type Declaration、Find Usages / Callers 与相关项预览加载。
 //   - problems.go：Problems 工具窗口的列表与跳转。
 //   - diagnostics.go：诊断落到文档、F2 / F8 在当前文件的问题间跳转。
 //
@@ -78,8 +79,8 @@
 //   - commit_options.go：Commit 工具窗口标题行（Commit / Stash 标签）、提交工具栏（含显示差异、储藏）与选项弹出按钮。
 //   - git_change_tree.go：改动树（按目录 / 分组）的行、选择与快捷键。
 //   - git_change_delete.go：删除改动文件、可撤销的删除与恢复。
-//   - diff_blocks.go：工作区 diff 视图的块勾选与块回滚确认。
-//   - git_dialogs.go：通用模态框、gitPrompt 输入框、本地改动冲突时的 Smart / Force Checkout 选择。
+//   - diff_blocks.go：工作区 diff 视图的块勾选、块回滚确认、diff 布局切换与变更块跳转。
+//   - git_dialogs.go：通用模态框、confirmAction 确认对话框、gitPrompt 输入框、本地改动冲突时的 Smart / Force Checkout 选择。
 //   - git_inspect.go：Annotate、文件历史窗口、Compare with Branch、补丁复制 / 应用。
 //   - git_log_window.go：底部 Git 工具窗口：标题行（Log / Worktrees 标签、+、标签列表、⋮、隐藏）；日志的工具栏（文本、分支、用户、日期、路径筛选，IntelliSort，刷新、拣选、视图选项、转到哈希）、提交列表与详情（工具栏 + 按目录的文件树）。
 //   - git_log_branches.go：日志的分支面板：竖排操作条与按目录分组的引用树（收藏、我的分支、定位到日志）。

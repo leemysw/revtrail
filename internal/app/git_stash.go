@@ -205,10 +205,7 @@ func (a *App) unstashAsBranch(ref string) {
 
 // confirmStash asks over the stashes, which stay open behind.
 func (a *App) confirmStash(message, label string, run func()) {
-	a.actionConfirm = &confirmation{message: message, actions: []action{
-		{label, func() { a.actionConfirm = nil; run() }},
-		{locales.Cancel(), func() { a.actionConfirm = nil }},
-	}}
+	a.confirmAction("", message, "", label, run)
 }
 
 // stashPanel is the Commit tool window's Stash tab, as IntelliJ's: the

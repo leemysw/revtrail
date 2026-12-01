@@ -12,11 +12,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egoist/mygo/ui/editor"
-
 	"revtrail/internal/lsp"
 	"revtrail/internal/uri"
 )
+
+// Snapshot is the immutable view of an editor document needed by a language
+// server; editor.Snapshot implements it without coupling this package to UI.
+type Snapshot interface {
+	Version() uint64
+	String() string
+}
 
 // Client is what a Server needs of a language client; *lsp.Client is one,
 // and tests give their own.
@@ -30,6 +35,31 @@ type Client interface {
 	Hover(ctx context.Context, uri string, pos lsp.Position) (string, *lsp.Range, error)
 	Shutdown(timeout time.Duration)
 }
+
+// Optional capability interfaces implemented by *lsp.Client and test doubles.
+type (
+	WorkspaceSymbolClient interface {
+		WorkspaceSymbols(ctx context.Context, query string) ([]lsp.WorkspaceSymbol, error)
+	}
+	DocumentSymbolClient interface {
+		DocumentSymbols(ctx context.Context, uri string) ([]lsp.DocumentSymbol, error)
+	}
+	SignatureHelpClient interface {
+		SignatureHelp(ctx context.Context, uri string, pos lsp.Position) (*lsp.Signature, error)
+	}
+	ImplementationClient interface {
+		Implementation(ctx context.Context, uri string, pos lsp.Position) ([]lsp.Location, error)
+	}
+	TypeDefinitionClient interface {
+		TypeDefinition(ctx context.Context, uri string, pos lsp.Position) ([]lsp.Location, error)
+	}
+	CallersClient interface {
+		Callers(ctx context.Context, uri string, pos lsp.Position) ([]lsp.Location, error)
+	}
+	ReferencesClient interface {
+		References(ctx context.Context, uri string, pos lsp.Position) ([]lsp.Location, error)
+	}
+)
 
 // State is where a server is in its life.
 type State int
@@ -56,7 +86,7 @@ type Options struct {
 	OnState func(State, error)
 	// OnDiagnostics is called, from any goroutine, with the diagnostics
 	// of a document at the snapshot they are of.
-	OnDiagnostics func(s *Server, uri string, snap editor.Snapshot, ds []lsp.Diagnostic, encoding string)
+	OnDiagnostics func(s *Server, uri string, snap Snapshot, ds []lsp.Diagnostic, encoding string)
 	Logf          func(string, ...any)
 	// Recover, when the server has failed with err, reports whether it
 	// may start now, as when the missing server has been installed since.
@@ -90,7 +120,7 @@ type Server struct {
 type document struct {
 	version    int    // the protocol's
 	bufVersion uint64 // of the buffer last sent
-	snap       editor.Snapshot
+	snap       Snapshot
 }
 
 // New returns a Server, stopped until the first Get.
@@ -262,7 +292,7 @@ func (s *Server) Retry() {
 // Sync opens a document in the server, or sends its new text if the
 // buffer changed since it was last sent, and waits until it is sent.
 // The bookkeeping is under mu; the text goes out on the outbox.
-func (s *Server) Sync(ctx context.Context, c Client, docURI string, snap editor.Snapshot) error {
+func (s *Server) Sync(ctx context.Context, c Client, docURI string, snap Snapshot) error {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -285,7 +315,7 @@ func (s *Server) Sync(ctx context.Context, c Client, docURI string, snap editor.
 // queueSync queues what brings the server's copy of a document up to
 // snap, with mu held so that versions go out in the order they are
 // numbered. The channel gets the result of sending it.
-func (s *Server) queueSync(c Client, docURI string, snap editor.Snapshot) <-chan error {
+func (s *Server) queueSync(c Client, docURI string, snap Snapshot) <-chan error {
 	done := make(chan error, 1)
 	d := s.docs[docURI]
 	switch {
@@ -364,7 +394,7 @@ func (s *Server) published(c Client, docURI string, version *int, ds []lsp.Diagn
 
 // pull asks a server that answers for diagnostics of a document, as one
 // that pushes them would have sent them.
-func (s *Server) pull(c Client, docURI string, snap editor.Snapshot) {
+func (s *Server) pull(c Client, docURI string, snap Snapshot) {
 	dc, ok := c.(interface {
 		Diagnostics(context.Context, string) ([]lsp.Diagnostic, bool, error)
 	})
@@ -406,7 +436,7 @@ func (s *Server) pull(c Client, docURI string, snap editor.Snapshot) {
 }
 
 // Changed sends a document's new text if the server has it open.
-func (s *Server) Changed(docURI string, snap editor.Snapshot) {
+func (s *Server) Changed(docURI string, snap Snapshot) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, open := s.docs[docURI]; open && s.client != nil && !s.closed {

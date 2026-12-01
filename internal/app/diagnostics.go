@@ -16,8 +16,12 @@ import (
 
 // diagnosticsHandler shows a server's diagnostics in the editors of the
 // document, if the server is still the one for it.
-func (a *App) diagnosticsHandler(gen int) func(*langserver.Server, string, editor.Snapshot, []lsp.Diagnostic, string) {
-	return func(m *langserver.Server, docURI string, snap editor.Snapshot, ds []lsp.Diagnostic, encoding string) {
+func (a *App) diagnosticsHandler(gen int) func(*langserver.Server, string, langserver.Snapshot, []lsp.Diagnostic, string) {
+	return func(m *langserver.Server, docURI string, rawSnap langserver.Snapshot, ds []lsp.Diagnostic, encoding string) {
+		snap, ok := rawSnap.(editor.Snapshot)
+		if !ok {
+			return
+		}
 		path, err := uri.ToPath(docURI)
 		if err != nil {
 			return

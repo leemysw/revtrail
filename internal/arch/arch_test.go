@@ -11,7 +11,9 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -81,6 +83,116 @@ func TestNobodyImportsApp(t *testing.T) {
 		for _, imp := range info.Imports {
 			if imp == "revtrail/internal/app" {
 				t.Errorf("%s imports internal/app: the app composes its packages, not the other way round", pkg)
+			}
+		}
+	}
+}
+
+// TestDependencyDAG enforces the layered internal dependency direction
+// documented in AGENTS.md so that leaf and domain packages cannot grow
+// unexpected cross-layer dependencies.
+func TestDependencyDAG(t *testing.T) {
+	allowed := map[string][]string{
+		"revtrail/internal/appdir":      nil,
+		"revtrail/internal/avatar":      {"revtrail/internal/appdir"},
+		"revtrail/internal/cli":         nil,
+		"revtrail/internal/commitai":    nil,
+		"revtrail/internal/config":      {"revtrail/internal/appdir"},
+		"revtrail/internal/git":         {"revtrail/internal/workspace"},
+		"revtrail/internal/glyph":       nil,
+		"revtrail/internal/hexview":     nil,
+		"revtrail/internal/langserver":  {"revtrail/internal/lsp", "revtrail/internal/uri"},
+		"revtrail/internal/languages":   {"revtrail/internal/appdir", "revtrail/internal/langserver", "revtrail/internal/lsp", "revtrail/internal/shellpath", "revtrail/internal/uri", "revtrail/internal/workspace"},
+		"revtrail/internal/logs":        nil,
+		"revtrail/internal/lsp":         nil,
+		"revtrail/internal/nav":         nil,
+		"revtrail/internal/platform":    nil,
+		"revtrail/internal/search":      {"revtrail/internal/workspace"},
+		"revtrail/internal/shellpath":   nil,
+		"revtrail/internal/syntax":      nil,
+		"revtrail/internal/tasks":       nil,
+		"revtrail/internal/terminalide": {"revtrail/internal/lsp"},
+		"revtrail/internal/theme":       nil,
+		"revtrail/internal/tools":       {"revtrail/internal/appdir", "revtrail/internal/shellpath"},
+		"revtrail/internal/uri":         nil,
+		"revtrail/internal/widget":      {"revtrail/internal/glyph", "revtrail/internal/theme"},
+		"revtrail/internal/workspace":   nil,
+	}
+	for _, pkg := range internalPackages(t) {
+		if pkg == "revtrail/internal/app" || pkg == "revtrail/internal/arch" {
+			continue
+		}
+		allow, ok := allowed[pkg]
+		if !ok {
+			t.Errorf("%s is not declared in TestDependencyDAG: add its allowed internal dependencies and update AGENTS.md", pkg)
+			continue
+		}
+		dir := filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(pkg, "revtrail/")))
+		info, err := build.ImportDir(dir, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", pkg, err)
+		}
+		for _, imp := range info.Imports {
+			if !strings.HasPrefix(imp, "revtrail/internal/") {
+				continue
+			}
+			if !slices.Contains(allow, imp) {
+				t.Errorf("%s imports %s, which is not allowed by the dependency DAG (allowed: %v)", pkg, imp, allow)
+			}
+		}
+	}
+}
+
+// TestDomainPackagesDoNotImportUI keeps pure domain, config, and tooling
+// packages free of mygo/ui (and its subpackages like ui/editor).
+func TestDomainPackagesDoNotImportUI(t *testing.T) {
+	uiPackages := map[string]bool{
+		"revtrail/internal/app":      true,
+		"revtrail/internal/platform": true,
+		"revtrail/internal/glyph":    true,
+		"revtrail/internal/syntax":   true,
+		"revtrail/internal/theme":    true,
+		"revtrail/internal/widget":   true,
+	}
+	for _, pkg := range internalPackages(t) {
+		if uiPackages[pkg] || pkg == "revtrail/internal/arch" {
+			continue
+		}
+		dir := filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(pkg, "revtrail/")))
+		info, err := build.ImportDir(dir, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", pkg, err)
+		}
+		for _, imp := range info.Imports {
+			if imp == "github.com/egoist/mygo/ui" || strings.HasPrefix(imp, "github.com/egoist/mygo/ui/") {
+				t.Errorf("%s imports %s: pure domain packages must not depend on mygo/ui", pkg, imp)
+			}
+		}
+	}
+}
+
+// TestOnlyPlatformImportsObjC keeps direct purego/objc AppKit FFI confined to
+// internal/platform across all build-tagged source files.
+func TestOnlyPlatformImportsObjC(t *testing.T) {
+	fset := token.NewFileSet()
+	for _, pkg := range internalPackages(t) {
+		if pkg == "revtrail/internal/platform" {
+			continue
+		}
+		dir := strings.TrimPrefix(pkg, "revtrail/")
+		for _, name := range goFilesOrNone(filepath.Join(root, dir)) {
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			f, err := parser.ParseFile(fset, filepath.Join(root, dir, name), nil, parser.ImportsOnly)
+			if err != nil {
+				t.Fatalf("%s/%s: %v", dir, name, err)
+			}
+			for _, imp := range f.Imports {
+				path, _ := strconv.Unquote(imp.Path.Value)
+				if path == "github.com/ebitengine/purego/objc" || strings.HasPrefix(path, "github.com/ebitengine/purego/objc/") {
+					t.Errorf("%s/%s imports %s: move native AppKit/ObjC calls into internal/platform", dir, name, path)
+				}
 			}
 		}
 	}
@@ -217,8 +329,13 @@ func TestEveryPackageHasL2(t *testing.T) {
 			}
 		}
 		fset := token.NewFileSet()
+		testCount := 0
 		for _, name := range goFiles(t, dir) {
-			if name == "doc.go" || strings.HasSuffix(name, "_test.go") {
+			if strings.HasSuffix(name, "_test.go") {
+				testCount++
+				continue
+			}
+			if name == "doc.go" {
 				continue
 			}
 			if !strings.Contains(doc, "- "+name+"：") {
@@ -232,9 +349,18 @@ func TestEveryPackageHasL2(t *testing.T) {
 				t.Errorf("%s/%s has a package comment: it belongs in doc.go, leave a blank line after the L3 header", dir, name)
 			}
 		}
+		testCountRe := regexp.MustCompile(`（(\d+)\s*个文件）`)
 		for _, line := range strings.Split(doc, "\n") {
 			if _, item, ok := strings.Cut(line, "//   - "); ok {
-				name, _, _ := strings.Cut(item, "：")
+				name, desc, _ := strings.Cut(item, "：")
+				if name == "*_test.go" {
+					if m := testCountRe.FindStringSubmatch(desc); len(m) == 2 {
+						wantCount, _ := strconv.Atoi(m[1])
+						if wantCount != testCount {
+							t.Errorf("%s/doc.go reports %d *_test.go files, actual is %d", dir, wantCount, testCount)
+						}
+					}
+				}
 				if strings.HasSuffix(name, ".go") && !strings.Contains(name, "*") {
 					if _, err := os.Stat(filepath.Join(root, dir, name)); err != nil {
 						t.Errorf("%s/doc.go lists %s, which does not exist", dir, name)

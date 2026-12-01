@@ -34,7 +34,7 @@ func TestPublishedDiagnosticsRejectObsoleteDocumentAndServer(t *testing.T) {
 			exits = append(exits, onExit)
 			return c, nil
 		},
-		OnDiagnostics: func(_ *Server, _ string, snap editor.Snapshot, ds []lsp.Diagnostic, enc string) {
+		OnDiagnostics: func(_ *Server, _ string, snap Snapshot, ds []lsp.Diagnostic, enc string) {
 			if enc != lsp.UTF16 {
 				t.Errorf("encoding: %q", enc)
 			}
