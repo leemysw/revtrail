@@ -1,35 +1,130 @@
+<div align="center">
+
+<img src="resources/icon.png" width="96" height="96" alt="Revtrail icon" />
+
 # Revtrail
 
 **Read the code. Follow the idea.**
 
-Revtrail is a native desktop app for reading source code, written in Go with [MyGo](https://github.com/egoist/mygo). Open a folder and get its project tree, tabs, search, language intelligence, Git and a terminal in one window. Behavior, naming and keys follow IntelliJ IDEA.
+A fast, native desktop source code reader and lightweight IDE written in Go with [MyGo](https://github.com/egoist/mygo) — built around IntelliJ IDEA's keymap, LSP code intelligence, full Git tooling, rich previews, and an AI-ready terminal. Zero Electron.
+
+[![Latest Release](https://img.shields.io/github/v/release/leemysw/revtrail?style=flat-square&label=release)](https://github.com/leemysw/revtrail/releases/latest)
+[![Release Build](https://img.shields.io/github/actions/workflow/status/leemysw/revtrail/release.yml?style=flat-square&label=release%20build)](https://github.com/leemysw/revtrail/actions/workflows/release.yml)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue?style=flat-square)](https://github.com/leemysw/revtrail/releases/latest)
+[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
+
+[Download](#install) · [Features](#features) · [Shortcuts](#shortcuts) · [Changelog](./CHANGELOG.md) · [Development](#development)
+
+</div>
+
+---
+
+## Why Revtrail?
+
+- **Native speed, low memory** — Rendered natively in Go without Electron or Chromium overhead; background and minimized windows on macOS release their drawing memory automatically.
+- **IntelliJ IDEA muscle memory** — Behavior, command names, GoLand New UI aesthetics, and macOS shortcuts follow IntelliJ IDEA, without waiting on heavy project indexing.
+- **Everything for code reading & review in one window** — Project tree, split tabs, ripgrep search, LSP navigation & refactoring, multi-repo Git log & three-way merge, GitHub-flavored Markdown with math, hex viewer, and an integrated terminal wired for AI coding agents.
 
 ## Install
 
-Download the latest build from [Releases](https://github.com/leemysw/revtrail/releases/latest): a `.dmg` for macOS, a setup `.exe` for Windows, or a `.deb` / `.tar.gz` for Linux. The macOS builds are not notarized and the Windows installers are unsigned, so Gatekeeper or SmartScreen may warn. Release builds update themselves.
+Download the latest installer from [GitHub Releases](https://github.com/leemysw/revtrail/releases/latest):
+
+| Platform | Architectures | Package |
+| --- | --- | --- |
+| **macOS** | Apple Silicon (`arm64`), Intel (`amd64`) | `.dmg` / `.tar.gz` |
+| **Windows** | `x64`, `arm64` | Setup `.exe` / `.tar.gz` |
+| **Linux** | `x64`, `arm64` | `.deb` / `.tar.gz` |
+
+- Release builds include **automatic delta self-updates**.
+- You can install the `revtrail` shell command from inside the app to open folders and files from your terminal.
+- **Signing note:** macOS builds are not notarized and Windows installers are unsigned, so Gatekeeper or SmartScreen may show a warning on first launch.
 
 ## Features
 
-- **Projects** — one window per folder, reopened as you left them; tabs, split editors and a project tree with IntelliJ's file operations.
-- **Navigation** — Search Everywhere (Double Shift), Go to File, Go to Symbol, File Structure, Recent Files, Recent Locations, Last Edit Location, bookmarks, back and forward.
-- **Search** — find in the file or across the workspace with ripgrep.
-- **Code intelligence** — definitions, implementations, type declarations, usages, callers, Quick Definition, Parameter Info, hover and diagnostics for Go (gopls) and TypeScript / JavaScript (tsrs), and IntelliJ's refactorings where the language server offers them: Rename, Refactor This, Extract Variable / Method, Inline, Show Context Actions, Optimize Imports and Reformat Code. Revtrail installs these tools from Settings, or uses yours on `PATH`.
-- **Git** — commit with file and hunk inclusion, IntelliJ's log with branches and filters, branch operations, interactive rebase, stash, worktrees, push and pull, across several repositories at once.
-- **Previews** — Markdown as GitHub shows it (with interactive task checkboxes, clickable workspace `file:line` code references, link context menus, pure-Go TeX/Typst math rendering, File Structure heading outline, source-mode list/wrap/URL writing helpers, and word/CJK count), SVG, HTML pages in a web view, images, and any file as hex bytes. **Cmd+I** switches a Markdown, SVG or HTML file between its text and its preview, as Typora's source mode.
-- **Terminal and tasks** — a terminal with tabs and splits, and `go build` / `go test` tasks.
+### Workspace & Navigation
+- **One window per folder** — Reopens your previous tabs, split editors, and workspace state where you left off.
+- **Project tree** — IntelliJ-style file operations, colored file-type icons, and Finder-friendly copy shortcuts.
+- **Instant navigation** — Search Everywhere (`Double Shift`), Go to File, Go to Symbol, File Structure (`Cmd+F12`), Recent Files, Recent Locations, Last Edit Location, Bookmarks, Back/Forward history, and Find Action (`Cmd+Shift+A`).
+- **Fast search** — In-file find and workspace-wide search powered by `ripgrep`.
 
-Every action is in **Find Action** (**Cmd+Shift+A**) with its shortcut; Settings lists the full keymap. A few things differ from IntelliJ: menu bar items show no shortcuts, so they don't take keys from the editor or terminal; the Git tool window's **+** opens the log in an editor tab; **Show My Branches** counts a branch as yours when you made its latest commit; **Merge…** and **Rebase…** ask for a branch name rather than showing IntelliJ's options; and the Git menu has no Shelve, GitHub or VCS Operations items, and its Patch submenu copies a patch to the clipboard rather than saving a file. Two keys IntelliJ doesn't have: **Cmd+I** toggles a file's preview, and in the project view **Alt+Cmd+C** copies paths as Finder's Copy as Pathname does, beside IntelliJ's **Shift+Cmd+C**; **Cmd+C** there copies the files themselves, which Finder pastes. **Cmd+P** is Parameter Info in a file a language server reads and Go to File elsewhere, the key it had before. Bookmarks keep their line numbers rather than moving with edits above them. Refactorings are the language server's: Rename asks for the new name in a dialog rather than in place, with no preview, and Reformat Code formats the whole file.
+### Code Intelligence & Refactoring (LSP)
+Revtrail connects to standard Language Server Protocol servers — using tools on your `PATH` or installing managed copies from Settings:
+
+| Language | Language Server |
+| --- | --- |
+| **Go** | `gopls` (managed install supported) |
+| **TypeScript / JavaScript** | `tsrs` (managed install supported) |
+| **C / C++ / Objective-C** | `clangd` |
+| **CMake** | `cmake-language-server` |
+
+- **Navigation & inspection** — Go to Definition, Go to Implementation(s), Go to Type Declaration, Find Usages, Call Hierarchy / Callers, Quick Definition (`Cmd+Y`), Parameter Info (`Cmd+P`), hover documentation, and live diagnostics.
+- **Refactorings** — Rename, Refactor This, Extract Variable / Method, Inline, Show Context Actions, Optimize Imports, and Reformat Code (where offered by the language server).
+
+### Git & Code Review
+- **Multi-repository workspaces** — Handles folders containing multiple Git repositories in one window, tracking the active file's repository automatically.
+- **Commit & review** — File- and hunk-level staging, inline diff toggling, Annotate with Git Blame, File History, Compare with Branch, and a dedicated **three-way merge conflict editor**.
+- **Full Git workflow** — IntelliJ-style Git Log with branch graph and text/branch filters, branch management, Smart Checkout, interactive rebase, stash, worktrees, remotes, clone, fetch, push, and pull.
+- **AI commit messages** — Optional commit message generation using any OpenAI-compatible API configured in Settings.
+
+### Previews & Markdown Writing
+- **GitHub-flavored Markdown** — Synced side-by-side scrolling, interactive task checkboxes, clickable workspace code references (`file:line`, `file#Lline`, `file.md#heading`), link context menus, pure-Go **TeX & Typst math** rendering, File Structure heading outline, status-bar word & CJK count, and source-mode writing helpers (list/quote continuation, `Tab` indent/outdent, delimiter selection wrapping, and smart URL paste).
+- **Multi-format previews** — SVG preview, HTML pages in a web view, image viewer, and a **Hex viewer** for inspecting any binary file.
+- **Instant toggle** — Press **`Cmd+I`** to switch a Markdown, SVG, or HTML file between source text and preview, just like Typora.
+
+### Terminal, Tasks & AI Coding Agents
+- **Integrated terminal** — Tabs, split panes, configurable scroll speed, unfocused pane dimming, and bell/waiting notifications.
+- **AI coding agent integration** — Quick-launch buttons for **Claude Code**, **Codex CLI**, and **GitHub Copilot CLI**, plus live editor selection sharing with Claude Code and Codex.
+- **Go tasks** — Built-in `go build` and `go test` task runner with completion/failure notifications.
+
+### Native Look & Localization
+- **GoLand New UI aesthetics** — Light and Dark themes respecting system accent color, contrast, and font size.
+- **Bilingual UI** — Built-in **English** and **Simplified Chinese (简体中文)** interfaces.
+
+## Shortcuts
+
+Every command is searchable via **Find Action** (`Cmd+Shift+A`), and **Settings** lists the complete keymap.
+
+| Shortcut (macOS) | Action |
+| --- | --- |
+| `Double Shift` | Search Everywhere |
+| `Cmd+Shift+A` | Find Action |
+| `Cmd+Shift+O` / `Cmd+P` | Go to File (`Cmd+P` shows Parameter Info inside LSP files) |
+| `Cmd+F12` | File Structure (symbols & Markdown headings) |
+| `Cmd+E` / `Cmd+Shift+E` | Recent Files / Recent Locations |
+| `Cmd+Shift+Backspace` | Last Edit Location |
+| `F3` / `Cmd+F3` | Toggle Bookmark / Show Bookmarks |
+| `Cmd+Y` | Quick Definition |
+| `Alt+Cmd+B` / `Ctrl+Shift+B` | Go to Implementation(s) / Type Declaration |
+| `Cmd+I` | Toggle Preview / Source (Markdown, SVG, HTML) |
+| `Alt+Cmd+C` / `Cmd+C` | Copy Pathname / Copy Files in Project View |
+
+<details>
+<summary><strong>Intentional differences from IntelliJ IDEA</strong></summary>
+
+- **Menu bar items show no shortcuts**, so OS menu shortcuts do not steal keys from the editor or terminal.
+- **Git tool window `+`** opens the Git log in an editor tab.
+- **Show My Branches** counts a branch as yours when you authored its latest commit.
+- **Merge…** and **Rebase…** prompt for a branch name directly rather than showing IntelliJ's full dialog options.
+- **Git menu** omits Shelve, GitHub, and VCS Operations items; its Patch submenu copies a patch to the clipboard instead of saving a file.
+- **Extra shortcuts**: `Cmd+I` toggles preview/source mode; in the project tree, `Alt+Cmd+C` copies paths like Finder's *Copy as Pathname* (alongside IntelliJ's `Shift+Cmd+C`), and `Cmd+C` copies the actual files for Finder to paste.
+- **`Cmd+P`** triggers Parameter Info in files backed by a language server and Go to File elsewhere.
+- **Bookmarks** keep their line numbers rather than shifting with edits above them.
+- **LSP refactorings**: Rename asks for the new name in a dialog rather than inline (without preview), and Reformat Code formats the entire file.
+
+</details>
 
 ## Development
 
-You need Go 1.27.3 or later.
+Requires **Go 1.27.3** or later (`git`, `ripgrep`, and `gopls` are required for full verification).
 
 ```sh
-go tool mygo dev        # run with live reload
-make app-run            # macOS: build and run the .app
-go tool mygo build      # production build into build/
-./scripts/verify.sh     # checks to pass before committing
-REVTRAIL_PPROF=127.0.0.1:6060 <app binary>   # serve pprof profiles on that loopback address
+go tool mygo dev        # Run with live reload
+make app-run            # macOS: build and launch Revtrail.app
+go tool mygo build      # Production build into build/
+./scripts/verify.sh     # Pre-commit gate: gofmt, go test, mygo vet
+REVTRAIL_PPROF=127.0.0.1:6060 <app binary>   # Enable pprof on loopback
 ```
 
-[AGENTS.md](./AGENTS.md) describes the code layout, rules and tests, and [CHANGELOG.md](./CHANGELOG.md) the changes. To release, condense the Unreleased notes in CHANGELOG.md into a `## [X.Y.Z] - YYYY-MM-DD` section with `### English` and `### 简体中文` parts, set the same version in `mygo.json`, check them with `.github/release-notes.sh vX.Y.Z`, and push a `v<version>` tag; the [release workflow](./.github/workflows/release.yml) builds, signs and publishes it.
+- See [AGENTS.md](./AGENTS.md) for architecture, dependency rules, and testing guidelines.
+- See [CHANGELOG.md](./CHANGELOG.md) for release history (English & Simplified Chinese).
+- **Releasing:** condense `Unreleased` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` with `### English` and `### 简体中文` sections, bump `"version"` in `mygo.json`, verify with `.github/release-notes.sh vX.Y.Z`, and push a `vX.Y.Z` tag — the [release workflow](./.github/workflows/release.yml) builds, signs, and publishes all platform artifacts automatically.

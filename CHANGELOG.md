@@ -4,23 +4,23 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [0.1.7] - 2026-12-01
+
 ### English
 
-- Fixed folderless windows crashing during Hex search, file comparison, and Bookmarks/Recent Locations previews, and prevented Quick Definition from crashing on unsaved lines.
-- Fixed Find in Folder, Add to .gitignore, Toggle Inline Diff, Advanced Settings' Open Config button and Data Folder path, and restoring workspace settings when no tabs are open.
-- File saves and `.gitignore` updates now write atomically while preserving symlinks and permissions, and closing a workspace or removing managed gopls cleans up previews and language servers reliably.
-- Wired Notifications settings (terminal waiting/bell, task done/failed, sound, Dock badge and bounce) and Terminal settings (wheel/trackpad scroll speed and dimming unfocused panes).
-- Improved frame rendering performance and memory bounds for the project tree, commands, Git log search, task output, avatars, and Markdown previews, and fixed CRLF refactoring, UTF-8 Go to Line columns, staged-rename discard, single-commit undo, and file rename bookmark migration.
-- Enhanced Markdown reading and writing: interactive task checkboxes in preview, clickable workspace `file:line` / `#heading` code references and link context menus, pure-Go TeX/Typst math rendering, Markdown heading outline in File Structure (`Cmd+F12` and sidebar), status-bar word/CJK count, and source-mode writing helpers (list/quote continuation, list Tab indent/outdent, delimiter wrapping, and smart URL paste).
+- Enhanced Markdown reading and writing with native TeX/Typst math rendering, interactive preview checkboxes, clickable workspace code references, File Structure heading outline, status-bar word/CJK count, and source-mode writing helpers.
+- Completed Notifications settings (terminal waiting/bell, task completion/failure, sound, Dock badge and bounce) and Terminal settings (scroll speed and unfocused pane dimming).
+- File saves and `.gitignore` updates now write atomically while preserving symlinks and permissions, and closing workspaces or removing managed `gopls` cleans up previews and language servers reliably.
+- Fixed crashes in folderless windows and Quick Definition on unsaved lines, restored folder search, `.gitignore` actions, inline diff toggling, config shortcuts and workspace settings persistence, and resolved CRLF refactoring, UTF-8 column navigation, Git undo/discard and bookmark rename edge cases.
+- Improved frame performance and bounded memory usage across the project tree, commands, Git log search, task output, avatars and Markdown previews.
 
 ### 简体中文
 
-- 修复未打开文件夹时十六进制查找、文件对比以及书签/最近位置预览触发崩溃的问题，并防止快速定义在未保存行上越界崩溃。
-- 修复项目树右键「在文件夹中查找」「添加到 .gitignore」、切换内联差异（Toggle Inline Diff）、高级设置中的打开配置文件按钮与数据目录路径，以及无打开标签时工作区设置丢失的问题。
-- 文件保存与 `.gitignore` 写入改为保留符号链接和权限的原子替换，并修复关闭工作区泄漏 HTML 预览以及移除托管 gopls 后 Go 语言服务无法恢复的问题。
+- 增强 Markdown 读写体验：支持纯 Go TeX/Typst 数学公式渲染、预览内直接勾选任务、行内代码路径直达源码、File Structure 标题大纲、状态栏词数/CJK 统计与源码写作辅助。
 - 补齐通知设置（终端等待/响铃、任务完成/失败、提示音、Dock 徽章与弹跳）与终端设置（滚轮/触控板滚动速度与失焦终端淡化）的完整实现。
-- 优化项目树、命令表、Git 日志正则高亮、任务输出、头像与 Markdown 预览缓存的性能与内存上限，并修复 CRLF 重构、UTF-8 按字符跳转列、暂存重命名回滚、单提交撤销以及重命名迁移书签等边界问题。
-- 增强 Markdown 读写体验：预览内直接勾选任务清单、行内代码 `file:line` / `#heading` 点击直达源码与链接右键菜单、纯 Go TeX/Typst 数学公式渲染、File Structure（`Cmd+F12` 与侧栏）标题大纲、状态栏词数/CJK 统计，以及源码写作辅助（列表与引用续行、Tab 缩进、选区符号包裹、粘贴 URL 成链）。
+- 文件保存与 `.gitignore` 写入改为保留符号链接与权限的原子替换，并确保关闭工作区或移除托管 `gopls` 时可靠清理预览与语言服务。
+- 修复未打开文件夹与未保存行快速定义的崩溃问题，修复文件夹搜索、`.gitignore` 操作、内联差异切换、配置快捷入口与工作区设置持久化，并解决 CRLF 重构、UTF-8 按列跳转、Git 撤销/回滚与书签重命名等边界问题。
+- 优化项目树、命令表、Git 日志检索、任务输出、头像与 Markdown 预览缓存的渲染性能与内存上限。
 
 ## [0.1.6] - 2026-11-30
 
