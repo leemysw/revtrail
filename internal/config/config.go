@@ -76,6 +76,7 @@ type Config struct {
 	DiffUnified          bool                 `json:"diffUnified,omitempty"`     // diffs inline rather than side by side
 	DiffLayout           string               `json:"diffLayout,omitempty"`      // "auto", "unified", "split"
 	GitStatus            bool                 `json:"gitStatus"`
+	GitAutoFetch         bool                 `json:"gitAutoFetch"`
 	GitUpdateMode        string               `json:"gitUpdateMode,omitempty"`      // "", "ff-only", "merge", "rebase"
 	GitPerRootBranches   bool                 `json:"gitPerRootBranches,omitempty"` // off is IntelliJ's "Execute branch operations on all roots"
 	HiddenNames          string               `json:"hiddenNames"`
@@ -110,13 +111,13 @@ func Path() string {
 // Load reads the configuration at p; a missing or broken file gives the
 // defaults.
 func Load(p string) *Config {
-	c := &Config{path: p, HiddenNames: ".DS_Store", GitStatus: true, ReopenLast: true, SaveOnDeactivate: true, SaveOnIdle: true, IdleSaveSeconds: 15}
+	c := &Config{path: p, HiddenNames: ".DS_Store", GitStatus: true, GitAutoFetch: true, ReopenLast: true, SaveOnDeactivate: true, SaveOnIdle: true, IdleSaveSeconds: 15}
 	if p == "" {
 		return c
 	}
 	if data, err := os.ReadFile(p); err == nil {
 		if json.Unmarshal(data, c) != nil {
-			*c = Config{HiddenNames: ".DS_Store", GitStatus: true, ReopenLast: true, SaveOnDeactivate: true, SaveOnIdle: true, IdleSaveSeconds: 15}
+			*c = Config{HiddenNames: ".DS_Store", GitStatus: true, GitAutoFetch: true, ReopenLast: true, SaveOnDeactivate: true, SaveOnIdle: true, IdleSaveSeconds: 15}
 		}
 		c.path = p
 	}

@@ -4,6 +4,18 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [1.0.1] - 2026-12-01
+
+### English
+
+- Fixed Windows console windows flashing and stealing focus whenever `git`, `ripgrep`, language servers, or tasks run in the background by hiding subprocess console windows (`CREATE_NO_WINDOW`).
+- Prevented redundant multi-repo `git fetch` and refresh storms (preserving fetch cooldown when switching repositories, suppressing self-generated `.git` watch events during background fetch, capping background fetch concurrency, and adding a Settings toggle for background Git fetch).
+
+### 简体中文
+
+- 修复 Windows 上后台执行 `git`、`ripgrep`、语言服务器与任务时反复弹出黑色控制台窗口并抢夺焦点导致界面狂闪的问题（为全部子进程补齐 `CREATE_NO_WINDOW` 隐藏标志）。
+- 修复多仓库工作区下重复触发 `git fetch` 与刷新风暴的问题：切换已知仓库不再重置冷却时间、后台 Fetch 期间屏蔽自身写入 `.git` 引发的监听重刷、收敛后台并发上限，并在设置中新增「后台自动 Fetch」开关。
+
 ## [1.0.0] - 2026-12-01
 
 ### English

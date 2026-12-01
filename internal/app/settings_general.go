@@ -106,6 +106,12 @@ func (a *App) generalPane(c *ui.Context) {
 			}
 		},
 		func() {
+			labeled(c, locales.GitAutoFetch(), locales.GitAutoFetchDetail())
+			if ui.Switch(c, &a.cfg.GitAutoFetch).Label(locales.GitAutoFetch()).Changed() {
+				a.settingsChanged()
+			}
+		},
+		func() {
 			labeled(c, locales.MsgHiddenNames(), locales.MsgHideMatchingFilesAndFoldersInTheProject())
 			if ui.TextInput(c, &a.cfg.HiddenNames).Label(locales.MsgHiddenNames()).Placeholder(".DS_Store").Width(200).Changed() {
 				a.filter.forQuery = ""

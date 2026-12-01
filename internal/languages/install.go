@@ -89,6 +89,7 @@ func InstallTypeScript(ctx context.Context, dest string) error {
 		cmd = exec.CommandContext(ctx, npm, "install", "--no-audit", "--no-fund", "--ignore-scripts", "tsrs@0.20.1-ts7.1.0-beta")
 		cmd.Env = append(os.Environ(), "npm_config_cache="+filepath.Join(stage, ".npm-cache"))
 	}
+	hideWindow(cmd)
 	cmd.Dir = stage
 	output, err := cmd.CombinedOutput()
 	if err != nil {

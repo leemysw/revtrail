@@ -2750,6 +2750,26 @@ func (msgs Messages) MsgGitStatus() string {
 	return Catalog.Format(msgs.locale, "msgGitStatus", nil)
 }
 
+// GitAutoFetch says "Background Git fetch"
+// in the language the app shows.
+func GitAutoFetch() string { return In(i18n.Locale()).GitAutoFetch() }
+
+// GitAutoFetch says "Background Git fetch"
+// in the language of msgs.
+func (msgs Messages) GitAutoFetch() string {
+	return Catalog.Format(msgs.locale, "gitAutoFetch", nil)
+}
+
+// GitAutoFetchDetail says "Periodically fetch remotes in the background to show incoming commits."
+// in the language the app shows.
+func GitAutoFetchDetail() string { return In(i18n.Locale()).GitAutoFetchDetail() }
+
+// GitAutoFetchDetail says "Periodically fetch remotes in the background to show incoming commits."
+// in the language of msgs.
+func (msgs Messages) GitAutoFetchDetail() string {
+	return Catalog.Format(msgs.locale, "gitAutoFetchDetail", nil)
+}
+
 // MsgHiddenNames says "Hidden names"
 // in the language the app shows.
 func MsgHiddenNames() string { return In(i18n.Locale()).MsgHiddenNames() }

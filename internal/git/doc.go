@@ -6,6 +6,8 @@
 //   - blocks.go：BlockSelection、PatchDigest、RollbackBlock：按块提交与回滚。
 //   - branches.go：分支、标签的列出、切换、新建、重命名、删除与恢复；MyBranches、UserName。
 //   - checks.go：commitIndex.check：提交前检查。
+//   - cmd_other.go：非 Windows 平台的子进程窗口配置空实现。
+//   - cmd_windows.go：Windows 上隐藏 git 控制台窗口（CREATE_NO_WINDOW）。
 //   - commit_diff.go：CommitDiff：提交将带上的差异。
 //   - commit_selection.go：commitIndex、CommitSelected、WorkingFileDiff、ChangeDiff：在临时索引上按选择提交。
 //   - git.go：Command / Network / run：统一环境的 git 进程；状态解析与 Change；Add（git add）。

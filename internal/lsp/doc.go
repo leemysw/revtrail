@@ -4,6 +4,8 @@
 //
 // 成员清单：
 //   - client.go：Client：初始化、文档同步、定义 / 实现 / 类型定义、悬浮、签名帮助、符号、诊断回调。
+//   - cmd_other.go：非 Windows 平台的子进程窗口配置空实现。
+//   - cmd_windows.go：Windows 上隐藏语言服务器控制台窗口（CREATE_NO_WINDOW）。
 //   - refactor.go：重构请求（prepareRename / rename、codeAction 与 resolve、executeCommand、formatting）、WorkspaceEdit 解码与 workspace/applyEdit。
 //   - document_symbols.go：DocumentSymbols：拍平的符号列表。
 //   - jsonrpc.go：Conn：JSON-RPC 收发、调用、通知与取消。

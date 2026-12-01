@@ -85,6 +85,7 @@ func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	}
 	args = append(base, args...)
 	cmd := exec.CommandContext(ctx, "git", args...)
+	hideWindow(cmd)
 	cmd.Env = append(cmd.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "GIT_PAGER=cat", "GIT_LITERAL_PATHSPECS=1",
 		"GIT_EDITOR=true", "LANGUAGE=en", "LC_ALL=en_US.UTF-8", "LANG=en_US.UTF-8")
 	return cmd

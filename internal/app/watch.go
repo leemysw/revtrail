@@ -91,12 +91,34 @@ func (a *App) startWatch() {
 	}()
 }
 
+func isGitMetaEvent(rel string) bool {
+	if rel == ".git" || strings.HasPrefix(rel, ".git/") {
+		return true
+	}
+	return strings.HasSuffix(rel, "/.git") || strings.Contains(rel, "/.git/")
+}
+
+func allGitMetaEvents(evs []mygo.FileEvent) bool {
+	for _, ev := range evs {
+		if !isGitMetaEvent(ev.Path) {
+			return false
+		}
+	}
+	return len(evs) > 0
+}
+
 // applyEvents refreshes what changes on disk touch: the loaded
 // directories they are in, and the open documents they name.
 func (a *App) applyEvents(evs []mygo.FileEvent) {
 	if len(evs) > 0 {
 		a.git.touched = true
-		a.refreshGit()
+		// Background auto-fetch writes .git/FETCH_HEAD and .git/refs/remotes/*
+		// across repositories and refreshes Git once when it finishes; ignore
+		// those self-generated .git events mid-fetch so multi-repo fetches do
+		// not trigger a storm of intermediate git status/rev-parse calls.
+		if !(a.git.autoFetching && allGitMetaEvents(evs)) {
+			a.refreshGit()
+		}
 		a.invalidateHover()
 	}
 	dirs := map[string]bool{}

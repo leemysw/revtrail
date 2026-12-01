@@ -60,6 +60,7 @@ type Client struct {
 // and stderr kept apart, then initializes it.
 func Start(ctx context.Context, command string, args []string, opts Options) (*Client, error) {
 	cmd := exec.Command(command, args...)
+	hideWindow(cmd)
 	cmd.Dir = opts.RootPath
 	cmd.Env = os.Environ()
 	stdin, err := cmd.StdinPipe()

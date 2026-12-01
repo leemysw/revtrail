@@ -32,7 +32,7 @@ func (a *App) syncGit(doing, done string, refreshFiles bool, op func(context.Con
 const gitFetchInterval = 20 * time.Minute
 
 func (a *App) maybeFetchGit(now time.Time) {
-	if !a.git.autoFetch || a.git.busy || a.git.autoFetching || a.git.loading || !a.hasRemote() ||
+	if !a.git.autoFetch || !a.cfg.GitAutoFetch || a.background || a.git.busy || a.git.autoFetching || a.git.loading || !a.hasRemote() ||
 		!a.git.lastFetch.IsZero() && now.Sub(a.git.lastFetch) < gitFetchInterval {
 		return
 	}
@@ -84,10 +84,15 @@ func (a *App) runSyncGit(doing string, done func(), background, refreshFiles boo
 			ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
 		}
-		// As IntelliJ's (git.parallel.fetch.threads), the repositories go
-		// at once, at most twice the cores and ten, ssh's sessions.
+		// As IntelliJ's (git.parallel.fetch.threads), manual syncs run up to
+		// twice the cores (max 10); background auto-fetch stays gentler (max 4)
+		// so large multi-repo folders do not saturate CPU or SSH connections.
 		errs := make([]error, len(roots))
-		slots := make(chan struct{}, min(2*runtime.NumCPU(), 10))
+		maxSlots := min(2*runtime.NumCPU(), 10)
+		if background {
+			maxSlots = max(1, min(runtime.NumCPU(), 4))
+		}
+		slots := make(chan struct{}, maxSlots)
 		var wg sync.WaitGroup
 		for i, root := range roots {
 			wg.Go(func() {

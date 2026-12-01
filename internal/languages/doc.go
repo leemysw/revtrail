@@ -4,6 +4,8 @@
 //
 // 成员清单：
 //   - clangd.go：C / C++ 与 CMake 语言服务器的查找与启动。
+//   - cmd_other.go：非 Windows 平台的子进程窗口配置空实现。
+//   - cmd_windows.go：Windows 上隐藏语言服务器安装子进程控制台窗口（CREATE_NO_WINDOW）。
 //   - install.go：托管 tsrs 的安装与检测。
 //   - languages.go：gopls / tsrs 的查找与启动、可恢复的 Server。
 //   - *_test.go：行为测试（2 个文件）。

@@ -60,6 +60,7 @@ func InstallGopls(ctx context.Context, dest string) error {
 		return err
 	}
 	cmd := exec.CommandContext(ctx, gocmd, "install", "golang.org/x/tools/gopls@"+goplsVersion)
+	hideWindow(cmd)
 	cmd.Env = append(os.Environ(), "GOBIN="+bin)
 	output, err := cmd.CombinedOutput()
 	if err != nil {

@@ -1236,3 +1236,91 @@ func TestTreeCatchesUpWithIgnoredFolders(t *testing.T) {
 		t.Fatal("opening a folder that is gone showed an error")
 	}
 }
+
+func TestGitAutoFetchGuardsAndMetaEventSuppression(t *testing.T) {
+	root := gitRepo(t, map[string]string{"a.go": "package a\n"})
+	bare := t.TempDir()
+	gitRun(t, bare, "init", "-q", "--bare")
+	gitRun(t, root, "remote", "add", "origin", bare)
+	gitRun(t, root, "push", "-qu", "origin", "main")
+
+	h := newHarness(t, root)
+	t.Cleanup(h.a.wsCancel)
+	h.readGit()
+	h.a.git.autoFetch = true
+
+	// Disabled in Settings: maybeFetchGit must stay idle.
+	h.a.cfg.GitAutoFetch = false
+	h.a.maybeFetchGit(time.Now())
+	if !h.a.git.lastFetch.IsZero() || h.a.git.autoFetching {
+		t.Fatal("auto-fetch ran despite cfg.GitAutoFetch being disabled")
+	}
+
+	// Background window: maybeFetchGit must wait until foreground.
+	h.a.cfg.GitAutoFetch = true
+	h.a.background = true
+	h.a.maybeFetchGit(time.Now())
+	if !h.a.git.lastFetch.IsZero() || h.a.git.autoFetching {
+		t.Fatal("auto-fetch ran while window was in background")
+	}
+	h.a.background = false
+
+	// During autoFetching, self-generated .git metadata writes must not storm refreshGit.
+	h.a.git.autoFetching = true
+	h.a.applyEvents([]mygo.FileEvent{
+		{Path: ".git/FETCH_HEAD", Op: mygo.FileWrite},
+		{Path: "sub/.git/refs/remotes/origin/main", Op: mygo.FileWrite},
+	})
+	if h.a.git.loading {
+		t.Fatal("applyEvents refreshed Git on .git metadata writes during autoFetching")
+	}
+	// A real source file write still triggers refreshGit.
+	h.a.applyEvents([]mygo.FileEvent{{Path: "a.go", Op: mygo.FileWrite}})
+	if !h.a.git.loading {
+		t.Fatal("applyEvents skipped refreshGit for a source file edit")
+	}
+	h.a.git.autoFetching = false
+	h.settle(func() bool { return !h.a.git.loading })
+}
+
+func TestSelectRepositoryKeepsAutoFetchCooldownInMultiRepo(t *testing.T) {
+	ws := t.TempDir()
+	repoA := filepath.Join(ws, "a")
+	repoB := filepath.Join(ws, "b")
+	for _, r := range []string{repoA, repoB} {
+		if err := os.MkdirAll(r, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		gitRun(t, r, "init", "-q", "-b", "main")
+		gitRun(t, r, "config", "user.email", "test@example.com")
+		gitRun(t, r, "config", "user.name", "Test")
+		writeFile(t, r, "f.txt", "ok\n")
+		gitRun(t, r, "add", ".")
+		gitRun(t, r, "commit", "-qm", "init")
+		bare := t.TempDir()
+		gitRun(t, bare, "init", "-q", "--bare")
+		gitRun(t, r, "remote", "add", "origin", bare)
+		gitRun(t, r, "push", "-qu", "origin", "main")
+	}
+
+	h := newHarness(t, ws)
+	t.Cleanup(h.a.wsCancel)
+	h.a.git.autoFetch = true
+	h.readGit()
+	if len(h.a.git.roots) != 2 {
+		t.Fatalf("detected %d roots, want 2: %v", len(h.a.git.roots), h.a.git.roots)
+	}
+	firstFetch := h.a.git.lastFetch
+	if firstFetch.IsZero() {
+		t.Fatal("initial multi-repo auto-fetch did not record lastFetch")
+	}
+	other := h.a.git.roots[1]
+	if other == h.a.git.root {
+		other = h.a.git.roots[0]
+	}
+	h.a.selectRepository(other)
+	h.settle(func() bool { return !h.a.git.loading && !h.a.git.autoFetching })
+	if !h.a.git.lastFetch.Equal(firstFetch) {
+		t.Fatalf("switching between already-fetched roots reset cooldown: got %v, want %v", h.a.git.lastFetch, firstFetch)
+	}
+}

@@ -10,11 +10,19 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
 	"revtrail/internal/workspace"
 )
+
+func samePath(a, b string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	}
+	return a == b
+}
 
 // Roots includes the enclosing worktree as well as nested repositories. A .git
 // file is a marker too (submodules and linked worktrees). Hidden folders
@@ -36,8 +44,8 @@ func Roots(ctx context.Context, dir string) []string {
 		}
 		if path != dir && d.Name() == ".git" {
 			root := filepath.Dir(path)
-			if !slices.Contains(roots, root) && d.Type()&os.ModeSymlink == 0 {
-				if out, err := Command(ctx, root, "rev-parse", "--show-toplevel"); err == nil && filepath.FromSlash(strings.TrimSpace(string(out))) == root {
+			if !slices.ContainsFunc(roots, func(existing string) bool { return samePath(existing, root) }) && d.Type()&os.ModeSymlink == 0 {
+				if out, err := Command(ctx, root, "rev-parse", "--show-toplevel"); err == nil && samePath(filepath.FromSlash(strings.TrimSpace(string(out))), root) {
 					roots = append(roots, root)
 				}
 			}

@@ -257,6 +257,7 @@ func RunScoped(ctx context.Context, rg, root string, o Options, scope FileScope,
 
 func matchingFiles(ctx context.Context, rg, root, include, exclude string) (map[string]bool, error) {
 	cmd := exec.CommandContext(ctx, rg, appendGlobs([]string{"--files", "--null", "--no-config"}, include, exclude)...)
+	hideWindow(cmd)
 	cmd.Dir = root
 	data, err := cmd.Output()
 	matched := make(map[string]bool)
@@ -297,6 +298,7 @@ func runPaths(ctx context.Context, rg, root string, o Options, paths, excludeDir
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, rg, argsForPaths(o, paths, excludeDirs)...)
+	hideWindow(cmd)
 	cmd.Dir = root
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
@@ -417,6 +419,7 @@ func ListFiles(ctx context.Context, rg, root string, limit int, skipDir func(rel
 	}
 	args := append([]string{"--files", "--no-config"}, ignoreGlobs()...)
 	cmd := exec.CommandContext(ctx, rg, args...)
+	hideWindow(cmd)
 	cmd.Dir = root
 	var stderr strings.Builder
 	cmd.Stderr = &stderr

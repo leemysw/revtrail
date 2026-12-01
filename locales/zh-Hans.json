@@ -268,6 +268,8 @@
   "msgGitStatusInTheNavigator": "在导航器中显示 Git 状态",
   "gitFileNameColors": "按 Git 状态为文件名着色。",
   "msgGitStatus": "Git 状态",
+  "gitAutoFetch": "后台自动 Fetch",
+  "gitAutoFetchDetail": "定期在后台从远端拉取引用以显示待拉取提交。",
   "msgHiddenNames": "隐藏的名称",
   "msgHideMatchingFilesAndFoldersInTheProject": "在项目导航器中隐藏匹配的文件和文件夹。用逗号分隔名称。",
   "msgDiffLayout": "差异布局",

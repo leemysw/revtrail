@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -109,6 +110,13 @@ type worktreeSnapshot struct {
 	upstream  string            // the branch its HEAD tracks, as Update Project pulls
 }
 
+func sameFSPath(a, b string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	}
+	return a == b
+}
+
 func (a *App) selectRepository(root string) {
 	if root == a.git.root {
 		return
@@ -117,7 +125,9 @@ func (a *App) selectRepository(root string) {
 	g.amend, g.amendFilled = false, false
 	g.headMessage = ""
 	g.messageHistory = nil
-	g.lastFetch = time.Time{}
+	if !slices.Contains(g.roots, root) {
+		g.lastFetch = time.Time{}
+	}
 	g.requestedRoot = root
 	g.root, g.head, g.branch, g.upstream, g.refs, g.web, g.commitError = "", "", "", "", "", "", ""
 	g.op = git.OpNormal
@@ -305,8 +315,10 @@ func (a *App) refreshGit() {
 		case dir == "":
 			r, b, current, err = git.Read(ctx, root)
 		default:
-			if r, b, current, err = git.Read(ctx, dir); r != dir {
+			if r, b, current, err = git.Read(ctx, dir); !sameFSPath(r, dir) {
 				r, b, current, err = "", "", nil, fmt.Errorf("repository unavailable: %s", dir)
+			} else {
+				r = dir
 			}
 		}
 		var (

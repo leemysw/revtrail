@@ -3,6 +3,8 @@
 // L2 | 父级: internal（L1 见 AGENTS.md）
 //
 // 成员清单：
+//   - cmd_other.go：非 Windows 平台的子进程窗口配置空实现。
+//   - cmd_windows.go：Windows 上隐藏工具安装子进程控制台窗口（CREATE_NO_WINDOW）。
 //   - tools.go：版本号、InstallTimeout、Remove，以及下载、限长、sha256 校验与路径等共用部分。
 //   - ripgrep.go：RipgrepDir / RipgrepPath / RipgrepExists、InstallRipgrep：从 GitHub Release 下载、校验并解出 rg。
 //   - gopls.go：GoplsDir / GoplsPath / GoplsExists、GoplsInstallCommand、InstallGopls：用 Go 工具链构建 gopls。
