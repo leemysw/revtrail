@@ -65,19 +65,12 @@ func (a *App) layoutView(c *ui.Context, n *layout) {
 }
 
 func (a *App) groupView(c *ui.Context, g *group) {
-	focused := g == a.focus && len(a.groups()) > 1
 	col := ui.Column(c.Key(g)).Grow(1).Fill().FocusRing(false).Bind(&g.focusHandle).Label(fmt.Sprintf("%s %d", locales.Catalog.Format(i18n.Locale(), "editorGroup", nil), g.id))
 	if !a.groupHasFocusTarget(g) {
 		col.Focusable()
 		if a.focusGroupTarget == g {
 			col.Focus()
 		}
-	}
-	if focused {
-		accent := c.Theme().Accent
-		col.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, accent, 0)
-		})
 	}
 	col.Children(func() {
 		if len(g.order) > 0 {

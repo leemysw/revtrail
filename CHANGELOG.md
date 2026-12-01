@@ -4,6 +4,14 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- Removed the redundant top accent bar on focused split editor groups; the active tab's blue/gray underline already indicates focus as in IntelliJ IDEA.
+
+### 简体中文
+
+- 移除分屏聚焦编辑区顶部多余的蓝色指示条，直接以激活标签的蓝/灰底线区分焦点分屏，与 IntelliJ IDEA 一致。
+
 ## [0.1.7] - 2026-12-01
 
 ### English
