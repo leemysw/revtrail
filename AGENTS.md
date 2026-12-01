@@ -7,8 +7,11 @@
 ```
 revtrail/
 ├── AGENTS.md                # L1：本文件（CLAUDE.md 只引用它）
+├── LICENSE                  # Apache License 2.0 开源协议
 ├── README.md                # 用户文档（英文）：简介、安装、功能概览、与 IntelliJ 的偏离、开发
+├── README.zh-CN.md          # 用户文档（简体中文镜像）
 ├── CHANGELOG.md             # 更新记录（中英双语）：Unreleased 一节，发布时压缩成 `## [X.Y.Z] - 日期`；CI 用它写 Release 说明
+├── docs/                    # README 展示截图（明/暗双主题）与 GitHub Social Preview 横幅图
 ├── app.go                   # 进程入口，只调 internal/app.Main（根目录只放这一个 Go 文件，L2 写在它的包注释里）
 ├── mygo.json                # 应用名、bundle id、版本号、自动更新公钥与仓库、i18n 目录
 ├── Makefile                 # make app-run：Mac 上构建并运行 .app

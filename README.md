@@ -8,12 +8,23 @@
 
 A fast, native desktop source code reader and lightweight IDE written in Go with [MyGo](https://github.com/egoist/mygo) — built around IntelliJ IDEA's keymap, LSP code intelligence, full Git tooling, rich previews, and an AI-ready terminal. Zero Electron.
 
+**English** · [简体中文](./README.zh-CN.md)
+
 [![Latest Release](https://img.shields.io/github/v/release/leemysw/revtrail?style=flat-square&label=release)](https://github.com/leemysw/revtrail/releases/latest)
 [![Release Build](https://img.shields.io/github/actions/workflow/status/leemysw/revtrail/release.yml?style=flat-square&label=release%20build)](https://github.com/leemysw/revtrail/actions/workflows/release.yml)
+[![License](https://img.shields.io/github/license/leemysw/revtrail?style=flat-square)](./LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue?style=flat-square)](https://github.com/leemysw/revtrail/releases/latest)
 [![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 
 [Download](#install) · [Features](#features) · [Shortcuts](#shortcuts) · [Changelog](./CHANGELOG.md) · [Development](#development)
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/revtrail-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/revtrail-light.png" />
+  <img src="docs/screenshots/revtrail-dark.png" alt="Revtrail desktop interface showing project tree, Go editor with LSP diagnostics, and live Markdown preview" width="100%" />
+</picture>
 
 </div>
 
@@ -128,3 +139,7 @@ REVTRAIL_PPROF=127.0.0.1:6060 <app binary>   # Enable pprof on loopback
 - See [AGENTS.md](./AGENTS.md) for architecture, dependency rules, and testing guidelines.
 - See [CHANGELOG.md](./CHANGELOG.md) for release history (English & Simplified Chinese).
 - **Releasing:** condense `Unreleased` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` with `### English` and `### 简体中文` sections, bump `"version"` in `mygo.json`, verify with `.github/release-notes.sh vX.Y.Z`, and push a `vX.Y.Z` tag — the [release workflow](./.github/workflows/release.yml) builds, signs, and publishes all platform artifacts automatically.
+
+## License
+
+Licensed under the [Apache License 2.0](./LICENSE).
