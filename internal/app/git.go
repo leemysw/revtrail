@@ -9,8 +9,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -86,15 +87,22 @@ type gitState struct {
 	picker                                  branchPicker
 	// upstream is the branch HEAD's tracks, and ahead and behind how
 	// far apart they are; remotes are the repository's, origin first.
-	upstream      string
-	ahead, behind int
-	remotes       []string
-	web           string // the web page of the repository, or ""
-	syncing       string // what talks to the remote now: Fetching, Pulling, Pushing
-	autoFetch     bool
-	autoFetching  bool
-	afterFetch    func() // what the user asked for during autoFetching, run once it ends
-	lastFetch     time.Time
+	upstream          string
+	ahead, behind     int
+	remotes           []string
+	web               string // the web page of the repository, or ""
+	shallow           bool   // current root is a shallow clone (.git/shallow)
+	unfetchedIncoming bool   // ls-remote detected newer remote commits not fetched yet
+	syncing           string // what talks to the remote now: Fetching, Pulling, Pushing
+	autoFetch         bool
+	autoFetching      bool
+	afterFetch        func() // what the user asked for during autoFetching, run once it ends
+	lastFetch         time.Time
+	dirtyAll          bool
+	dirtyRepos        map[string]bool
+	configDirty       map[string]bool
+	lastIgnoredMode   bool
+	refreshTimer      *time.Timer
 	// Line totals for each working file relative to HEAD.
 	counts map[string]git.FileStat
 	// pendingTabs are the Git tabs of the last session, read once the
@@ -103,18 +111,19 @@ type gitState struct {
 }
 
 type worktreeSnapshot struct {
-	head      string
-	files     map[string]byte
-	basePaths map[string]string // original HEAD path for renames/copies, empty for additions
-	branch    string            // the branch HEAD is on, or its short hash
-	upstream  string            // the branch its HEAD tracks, as Update Project pulls
-}
-
-func sameFSPath(a, b string) bool {
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
-	}
-	return a == b
+	head            string
+	files           map[string]byte
+	basePaths       map[string]string // original HEAD path for renames/copies, empty for additions
+	branch          string            // the branch HEAD is on, or its short hash
+	upstream        string            // the branch its HEAD tracks, as Update Project pulls
+	ahead, behind   int
+	changes         []git.Change
+	ignored         []git.Change
+	remotes         []string
+	web             string
+	shallow         bool
+	unfetchedRemote bool
+	configLoaded    bool
 }
 
 func (a *App) selectRepository(root string) {
@@ -130,6 +139,7 @@ func (a *App) selectRepository(root string) {
 	}
 	g.requestedRoot = root
 	g.root, g.head, g.branch, g.upstream, g.refs, g.web, g.commitError = "", "", "", "", "", "", ""
+	g.shallow, g.unfetchedIncoming = false, false
 	g.op = git.OpNormal
 	g.prompt = nil
 	g.choice = nil
@@ -266,7 +276,39 @@ func (a *App) showCommitNavigator() {
 	a.refreshGit()
 }
 
+const gitRefreshDebounce = 150 * time.Millisecond
+
 func (a *App) refreshGit() {
+	a.git.dirtyAll = true
+	if a.git.refreshTimer != nil {
+		a.git.refreshTimer.Stop()
+		a.git.refreshTimer = nil
+	}
+	a.startGitRefresh()
+}
+
+func (a *App) scheduleGitRefresh() {
+	if watchFiles == nil {
+		a.startGitRefresh()
+		return
+	}
+	if a.git.refreshTimer != nil {
+		a.git.refreshTimer.Reset(gitRefreshDebounce)
+		return
+	}
+	gen := a.gen
+	a.git.refreshTimer = time.AfterFunc(gitRefreshDebounce, func() {
+		a.post.Post(func() {
+			if a.gen != gen {
+				return
+			}
+			a.git.refreshTimer = nil
+			a.startGitRefresh()
+		})
+	})
+}
+
+func (a *App) startGitRefresh() {
 	if a.root == "" || a.wsCtx == nil {
 		return
 	}
@@ -287,6 +329,15 @@ func (a *App) refreshGit() {
 	previousHead := a.git.head
 	includeIgnored := a.git.showIgnored
 	counting := a.navigator == navGit && !a.sidebarOff
+
+	dirtyAll := a.git.dirtyAll || scan || len(a.git.repositories) == 0 || a.git.root == "" || includeIgnored != a.git.lastIgnoredMode
+	dirtyRepos := a.git.dirtyRepos
+	configDirty := a.git.configDirty
+	a.git.dirtyAll = false
+	a.git.dirtyRepos = nil
+	a.git.configDirty = nil
+	prevSnapshots := maps.Clone(a.git.repositories)
+
 	go func() {
 		if scan {
 			detected = git.Roots(ctx, root)
@@ -305,26 +356,52 @@ func (a *App) refreshGit() {
 			dir = roots[0]
 		}
 		var (
-			r, b    string
-			current []git.Change
-			err     error
+			r, b string
+			err  error
 		)
+		primarySnap := git.Snapshot{}
+		havePrimarySnap := false
 		switch {
 		case dir == "" && len(detected) > 0:
 			err = errors.New(locales.GitNoMappedRoots())
 		case dir == "":
-			r, b, current, err = git.Read(ctx, root)
-		default:
-			if r, b, current, err = git.Read(ctx, dir); !sameFSPath(r, dir) {
-				r, b, current, err = "", "", nil, fmt.Errorf("repository unavailable: %s", dir)
+			top, rerr := git.TopLevel(ctx, root)
+			if rerr != nil {
+				err = rerr
 			} else {
-				r = dir
+				r = top
+				primarySnap, err = git.ReadSnapshot(ctx, r)
+				if err == nil {
+					b = primarySnap.Branch
+					havePrimarySnap = true
+				}
+			}
+		default:
+			if _, statErr := os.Stat(filepath.Join(dir, ".git")); statErr != nil {
+				err = fmt.Errorf("repository unavailable: %s", dir)
+			} else if !dirtyAll && !dirtyRepos[dir] && !configDirty[dir] {
+				if prev, ok := prevSnapshots[dir]; ok && prev.configLoaded {
+					r, b = dir, prev.branch
+				} else {
+					primarySnap, err = git.ReadSnapshot(ctx, dir)
+					if err == nil {
+						r, b = dir, primarySnap.Branch
+						havePrimarySnap = true
+					}
+				}
+			} else {
+				primarySnap, err = git.ReadSnapshot(ctx, dir)
+				if err == nil {
+					r, b = dir, primarySnap.Branch
+					havePrimarySnap = true
+				}
 			}
 		}
 		var (
 			head, headMessage, upstream, web, refs string
 			refsErr                                error
 			ahead, behind                          int
+			shallow, unfetchedIncoming             bool
 			op                                     git.RepoOp
 			remotes                                []string
 			messages                               []string
@@ -337,24 +414,73 @@ func (a *App) refreshGit() {
 		repositories := make(map[string]worktreeSnapshot, len(repos))
 		counts := map[string]git.FileStat{}
 		for _, repo := range repos {
-			status := current
-			if repo != r {
-				status, _ = git.WorktreeStatus(ctx, repo)
+			prev, hasPrev := prevSnapshots[repo]
+			if !dirtyAll && !dirtyRepos[repo] && !configDirty[repo] && hasPrev && prev.configLoaded {
+				repositories[repo] = prev
+				changes = append(changes, prev.changes...)
+				if includeIgnored {
+					ignored = append(ignored, prev.ignored...)
+				}
+				if repo == r {
+					upstream, ahead, behind = prev.upstream, prev.ahead, prev.behind
+					remotes, web, shallow, unfetchedIncoming = prev.remotes, prev.web, prev.shallow, prev.unfetchedRemote
+				}
+				if counting && len(prev.changes) > 0 {
+					for name, stat := range git.LineCounts(ctx, repo, prev.head) {
+						counts[filepath.Join(repo, filepath.FromSlash(name))] = stat
+					}
+				}
+				continue
 			}
-			snapshot := worktreeSnapshot{head: git.Head(ctx, repo), files: make(map[string]byte, len(status)), basePaths: make(map[string]string)}
-			var repoAhead, repoBehind int
-			if repo == r {
-				snapshot.branch = b
+
+			var statusSnap git.Snapshot
+			if repo == r && havePrimarySnap {
+				statusSnap = primarySnap
 			} else {
-				snapshot.branch, _ = git.CurrentBranch(ctx, repo)
+				statusSnap, _ = git.ReadSnapshot(ctx, repo)
 			}
-			snapshot.upstream, repoAhead, repoBehind = git.Tracking(ctx, repo)
+
+			snapshot := worktreeSnapshot{
+				head:            statusSnap.Head,
+				branch:          statusSnap.Branch,
+				upstream:        statusSnap.Upstream,
+				ahead:           statusSnap.Ahead,
+				behind:          statusSnap.Behind,
+				files:           make(map[string]byte, len(statusSnap.Changes)),
+				basePaths:       make(map[string]string),
+				shallow:         git.IsShallow(repo),
+				unfetchedRemote: prev.unfetchedRemote,
+				remotes:         prev.remotes,
+				web:             prev.web,
+				configLoaded:    prev.configLoaded,
+			}
+			if snapshot.behind > 0 || snapshot.upstream == "" || snapshot.upstream != prev.upstream {
+				snapshot.unfetchedRemote = false
+			}
+			if dirtyAll || configDirty[repo] || !snapshot.configLoaded {
+				snapshot.remotes = git.Remotes(ctx, repo)
+				remote := "origin"
+				if up, _, ok := strings.Cut(snapshot.upstream, "/"); ok {
+					remote = up
+				} else if len(snapshot.remotes) > 0 {
+					remote = snapshot.remotes[0]
+				}
+				if remote != "" && len(snapshot.remotes) > 0 {
+					snapshot.web = git.RemoteWebURL(ctx, repo, remote)
+				} else {
+					snapshot.web = ""
+				}
+				snapshot.configLoaded = true
+			}
 			if repo == r {
-				upstream, ahead, behind = snapshot.upstream, repoAhead, repoBehind
+				b = snapshot.branch
+				upstream, ahead, behind = snapshot.upstream, snapshot.ahead, snapshot.behind
+				remotes, web, shallow, unfetchedIncoming = snapshot.remotes, snapshot.web, snapshot.shallow, snapshot.unfetchedRemote
 			}
 			files := snapshot.files
 			var rows []git.Change
-			for _, ch := range status {
+			var repoIgnored []git.Change
+			for _, ch := range statusSnap.Changes {
 				if ch.OldPath != "" {
 					snapshot.basePaths[ch.Path] = ch.OldPath
 				} else if ch.Index == 'A' {
@@ -364,7 +490,7 @@ func (a *App) refreshGit() {
 				case ch.Index == '!':
 					files[strings.TrimSuffix(ch.Path, "/")] = 'I'
 					if includeIgnored {
-						ignored = append(ignored, ch)
+						repoIgnored = append(repoIgnored, ch)
 					}
 					continue
 				case files[ch.Path] == 'D' && ch.Index == '?':
@@ -378,8 +504,13 @@ func (a *App) refreshGit() {
 					rows = append(rows, ch)
 				}
 			}
+			snapshot.changes = commitListChanges(rows)
+			snapshot.ignored = repoIgnored
 			repositories[repo] = snapshot
-			changes = append(changes, commitListChanges(rows)...)
+			changes = append(changes, snapshot.changes...)
+			if includeIgnored {
+				ignored = append(ignored, repoIgnored...)
+			}
 			if counting && len(rows) > 0 {
 				for name, stat := range git.LineCounts(ctx, repo, snapshot.head) {
 					counts[filepath.Join(repo, filepath.FromSlash(name))] = stat
@@ -401,20 +532,13 @@ func (a *App) refreshGit() {
 			}
 			refs, refsErr = git.Refs(ctx, r)
 			op = git.OperationState(ctx, r)
-			remotes = git.Remotes(ctx, r)
-			remote := "origin"
-			if up, _, ok := strings.Cut(upstream, "/"); ok {
-				remote = up
-			} else if len(remotes) > 0 {
-				remote = remotes[0]
-			}
-			web = git.RemoteWebURL(ctx, r, remote)
 		}
 		a.post.Post(func() {
 			if a.gen != gen {
 				return
 			}
 			a.git.loading = false
+			a.git.lastIgnoredMode = includeIgnored
 			a.git.detected, a.git.roots = detected, roots
 			if a.git.requestedRoot != wanted {
 				a.git.pending = false
@@ -442,10 +566,11 @@ func (a *App) refreshGit() {
 				a.git.messageHistory = messages
 			}
 			a.git.syncInclusion(changes)
-			if op != a.git.op {
-				defer a.host.RefreshMenu() // the Git menu shows the operation's items
+			if op != a.git.op || shallow != a.git.shallow {
+				defer a.host.RefreshMenu() // the Git menu shows active operations and Unshallow
 			}
 			a.git.root, a.git.branch, a.git.changes, a.git.head, a.git.op = r, b, changes, head, op
+			a.git.shallow, a.git.unfetchedIncoming = shallow, unfetchedIncoming
 			a.git.ignored = ignored
 			a.git.upstream, a.git.ahead, a.git.behind = upstream, ahead, behind
 			if counting || len(changes) == 0 {
@@ -469,7 +594,7 @@ func (a *App) refreshGit() {
 			}
 			if a.git.pending {
 				a.git.pending = false
-				a.refreshGit()
+				a.startGitRefresh()
 			}
 			a.maybeFetchGit(time.Now())
 		})

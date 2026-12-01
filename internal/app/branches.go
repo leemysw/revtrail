@@ -121,6 +121,7 @@ func (a *App) branchItems() []branchItem {
 		add(branchItem{name: locales.BranchUpdate(), icon: glyph.Pull, hint: widget.KeyLabel("Cmd+", "T"), disabled: len(a.tracked()) == 0, run: a.reviewUpdate, sync: true})
 		add(branchItem{name: locales.MsgCommit() + "…", icon: glyph.CommitToolWindow, hint: widget.KeyLabel("Cmd+", "K"), run: a.showCommitNavigator})
 		add(branchItem{name: locales.BranchPush(), icon: glyph.Push, hint: widget.KeyLabel("Shift+Cmd+", "K"), run: a.reviewBranchPush, sync: true})
+		add(branchItem{name: locales.MenuGitFetch(), icon: glyph.Fetch, disabled: !a.hasRemote(), run: a.gitFetch, sync: true})
 		add(branchItem{name: locales.BranchNew(), icon: glyph.Plus, divider: true, hint: widget.KeyLabel("Alt+Cmd+", "N"), run: a.promptNewBranchHere})
 		add(branchItem{name: locales.BranchRevision(), page: "revision", disabled: a.git.head == ""})
 		add(branchItem{name: locales.GitStashChanges(), divider: true, disabled: len(a.git.changes) == 0, run: a.promptStashChanges})
@@ -132,6 +133,11 @@ func (a *App) branchItems() []branchItem {
 					if b.Current {
 						current = b.Name
 						break
+					}
+				}
+				if snap, ok := a.git.repositories[r]; ok {
+					if tr := branchTracking(snap.ahead, snap.behind, snap.unfetchedRemote); tr != "" {
+						current = strings.TrimSpace(current + " " + tr)
 					}
 				}
 				add(branchItem{name: a.repoLabel(r), repo: r, hint: current, divider: i == 0})
@@ -435,6 +441,9 @@ func (a *App) branchButton(c *ui.Context) {
 		if a.git.behind > 0 {
 			s := fmt.Sprintf(locales.BranchIncoming(), a.git.behind)
 			glyph.Draw(c, glyph.Pull, 14, c.Theme().Accent).Label(s).Tooltip(s)
+		} else if a.git.unfetchedIncoming {
+			s := locales.GitUnfetchedIncoming()
+			glyph.Draw(c, glyph.Pull, 14, c.Theme().Accent).Label(s).Tooltip(s)
 		}
 		if a.git.ahead > 0 {
 			s := fmt.Sprintf(locales.BranchOutgoing(), a.git.ahead)
@@ -578,7 +587,7 @@ func (a *App) branchPickerPanel(c *ui.Context) {
 					}
 					ui.Text(c, it.name).SingleLine().Ellipsis("…").Shrink(1)
 					if it.branch != nil && it.branch.Current {
-						if s := branchTracking(a.git.ahead, a.git.behind); s != "" {
+						if s := branchTracking(a.git.ahead, a.git.behind, a.git.unfetchedIncoming); s != "" {
 							ui.Text(c, s).TextColor(c.Theme().Accent)
 						}
 					}
@@ -595,10 +604,12 @@ func (a *App) branchPickerPanel(c *ui.Context) {
 	})
 }
 
-func branchTracking(ahead, behind int) string {
+func branchTracking(ahead, behind int, unfetched bool) string {
 	var parts []string
 	if behind > 0 {
 		parts = append(parts, fmt.Sprintf("↙%d", behind))
+	} else if unfetched {
+		parts = append(parts, "↙")
 	}
 	if ahead > 0 {
 		parts = append(parts, fmt.Sprintf("↗%d", ahead))

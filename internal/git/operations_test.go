@@ -32,8 +32,8 @@ func TestRenameDeleteAndUpdateBranch(t *testing.T) {
 	if err := RenameBranch(ctx, root, "topic", "feat/renamed"); err != nil {
 		t.Fatalf("RenameBranch: %v", err)
 	}
-	if _, branch, _, err := Read(ctx, root); err != nil || branch != "feat/renamed" {
-		t.Fatalf("after rename branch = %q, err = %v", branch, err)
+	if snap, err := ReadSnapshot(ctx, root); err != nil || snap.Branch != "feat/renamed" {
+		t.Fatalf("after rename branch = %q, err = %v", snap.Branch, err)
 	}
 
 	run("checkout", "-q", "main")
@@ -116,8 +116,8 @@ func TestMergeAndRebaseConflictLifecycle(t *testing.T) {
 	if op := OperationState(ctx, root); op != OpNormal {
 		t.Fatalf("OperationState after continue = %v, want OpNormal", op)
 	}
-	if _, branch, _, err := Read(ctx, root); err != nil || branch != "topic" {
-		t.Fatalf("branch after rebase = %q, err = %v", branch, err)
+	if snap, err := ReadSnapshot(ctx, root); err != nil || snap.Branch != "topic" {
+		t.Fatalf("branch after rebase = %q, err = %v", snap.Branch, err)
 	}
 	out := strings.TrimSpace(run("log", "-n", "1", "--format=%s"))
 	if out != "topic" {

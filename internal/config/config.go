@@ -77,6 +77,8 @@ type Config struct {
 	DiffLayout           string               `json:"diffLayout,omitempty"`      // "auto", "unified", "split"
 	GitStatus            bool                 `json:"gitStatus"`
 	GitAutoFetch         bool                 `json:"gitAutoFetch"`
+	GitIncomingMode      string               `json:"gitIncomingMode,omitempty"`    // "", "fetch", "ls-remote", "none"
+	GitFetchTags         string               `json:"gitFetchTags,omitempty"`       // "", "default", "all", "none"
 	GitUpdateMode        string               `json:"gitUpdateMode,omitempty"`      // "", "ff-only", "merge", "rebase"
 	GitPerRootBranches   bool                 `json:"gitPerRootBranches,omitempty"` // off is IntelliJ's "Execute branch operations on all roots"
 	HiddenNames          string               `json:"hiddenNames"`
@@ -230,6 +232,30 @@ func (c *Config) EditorPanelPct() float64 {
 		return 66
 	}
 	return c.PanelPct
+}
+
+// IncomingCheckMode returns the background incoming-commit check strategy:
+// "fetch", "ls-remote", or "none" (aligned with IntelliJ's GitIncomingRemoteCheckStrategy).
+func (c *Config) IncomingCheckMode() string {
+	switch c.GitIncomingMode {
+	case "fetch", "ls-remote", "none":
+		return c.GitIncomingMode
+	}
+	if !c.GitAutoFetch {
+		return "none"
+	}
+	return "fetch"
+}
+
+// FetchTagsMode returns how git fetch handles remote tags: "default", "all",
+// or "none" (aligned with IntelliJ's GitFetchTagsMode).
+func (c *Config) FetchTagsMode() string {
+	switch c.GitFetchTags {
+	case "all", "none":
+		return c.GitFetchTags
+	default:
+		return "default"
+	}
 }
 
 // TerminalFontSize is the terminal's font size, 12 by default.

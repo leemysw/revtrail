@@ -63,8 +63,8 @@ func TestBranchesSwitchAndCreate(t *testing.T) {
 	if err := Switch(ctx, root, Branch{Name: "feature"}, KeepChanges); err != nil {
 		t.Fatal(err)
 	}
-	if _, b, _, _ := Read(ctx, root); b != "feature" {
-		t.Fatalf("on %q after switching to feature", b)
+	if snap, _ := ReadSnapshot(ctx, root); snap.Branch != "feature" {
+		t.Fatalf("on %q after switching to feature", snap.Branch)
 	}
 	// A remote branch checks out as a local one tracking it.
 	if err := Switch(ctx, root, Branch{Name: "origin/topic", Remote: true, RemoteName: "origin"}, KeepChanges); err != nil {
@@ -82,8 +82,8 @@ func TestBranchesSwitchAndCreate(t *testing.T) {
 	if err := CreateBranch(ctx, root, "new/one", "", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, b, _, _ := Read(ctx, root); b != "new/one" {
-		t.Fatalf("on %q after creating new/one", b)
+	if snap, _ := ReadSnapshot(ctx, root); snap.Branch != "new/one" {
+		t.Fatalf("on %q after creating new/one", snap.Branch)
 	}
 }
 

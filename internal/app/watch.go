@@ -98,6 +98,18 @@ func isGitMetaEvent(rel string) bool {
 	return strings.HasSuffix(rel, "/.git") || strings.Contains(rel, "/.git/")
 }
 
+func isTransientGitMetaEvent(rel string) bool {
+	if !isGitMetaEvent(rel) {
+		return false
+	}
+	base := path.Base(rel)
+	return base == "FETCH_HEAD" || base == "COMMIT_EDITMSG" || base == "ORIG_HEAD"
+}
+
+func isGitConfigEvent(rel string) bool {
+	return rel == ".git/config" || strings.HasSuffix(rel, "/.git/config")
+}
+
 func allGitMetaEvents(evs []mygo.FileEvent) bool {
 	for _, ev := range evs {
 		if !isGitMetaEvent(ev.Path) {
@@ -107,17 +119,65 @@ func allGitMetaEvents(evs []mygo.FileEvent) bool {
 	return len(evs) > 0
 }
 
+func allTransientGitEvents(evs []mygo.FileEvent) bool {
+	for _, ev := range evs {
+		if !isTransientGitMetaEvent(ev.Path) {
+			return false
+		}
+	}
+	return len(evs) > 0
+}
+
+func (a *App) owningGitRoot(abs string) string {
+	best := ""
+	for _, r := range a.git.roots {
+		if workspace.Within(r, abs) && len(r) > len(best) {
+			best = r
+		}
+	}
+	return best
+}
+
 // applyEvents refreshes what changes on disk touch: the loaded
 // directories they are in, and the open documents they name.
 func (a *App) applyEvents(evs []mygo.FileEvent) {
 	if len(evs) > 0 {
 		a.git.touched = true
-		// Background auto-fetch writes .git/FETCH_HEAD and .git/refs/remotes/*
-		// across repositories and refreshes Git once when it finishes; ignore
-		// those self-generated .git events mid-fetch so multi-repo fetches do
-		// not trigger a storm of intermediate git status/rev-parse calls.
-		if !(a.git.autoFetching && allGitMetaEvents(evs)) {
-			a.refreshGit()
+		// Mirror IntelliJ's GitRepositoryUpdater: ignore transient .git files
+		// like FETCH_HEAD and suppress self-generated .git writes during
+		// background auto-fetch; mark only affected repositories dirty so
+		// untouched repos in multi-repo workspaces reuse cached snapshots.
+		if !allTransientGitEvents(evs) && !(a.git.autoFetching && allGitMetaEvents(evs)) {
+			base := a.realRoot
+			if base == "" {
+				base = a.root
+			}
+			for _, ev := range evs {
+				if isTransientGitMetaEvent(ev.Path) {
+					continue
+				}
+				if ev.Op == mygo.FileHint || len(a.git.roots) == 0 {
+					a.git.dirtyAll = true
+					continue
+				}
+				abs := filepath.Join(base, filepath.FromSlash(ev.Path))
+				repo := a.owningGitRoot(abs)
+				if repo == "" {
+					a.git.dirtyAll = true
+					continue
+				}
+				if a.git.dirtyRepos == nil {
+					a.git.dirtyRepos = map[string]bool{}
+				}
+				a.git.dirtyRepos[repo] = true
+				if isGitConfigEvent(ev.Path) {
+					if a.git.configDirty == nil {
+						a.git.configDirty = map[string]bool{}
+					}
+					a.git.configDirty[repo] = true
+				}
+			}
+			a.scheduleGitRefresh()
 		}
 		a.invalidateHover()
 	}

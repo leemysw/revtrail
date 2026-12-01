@@ -387,7 +387,7 @@ func (a *App) activityView(c *ui.Context) {
 		// accent while work goes on, red when it went wrong.
 		dot := theme.Of(c).Muted
 		switch {
-		case a.finding, a.find.running, state == langserver.Starting:
+		case a.finding, a.git.syncing != "", a.find.running, state == langserver.Starting:
 			dot = c.Theme().Accent
 		case a.noticeError, state == langserver.Failed, a.watchErr != nil:
 			dot = theme.Of(c).Err
@@ -399,6 +399,9 @@ func (a *App) activityView(c *ui.Context) {
 		case a.finding:
 			ui.Spinner(c).FontSize(11)
 			ui.Text(c, a.findingLabel).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).SingleLine()
+		case a.git.syncing != "":
+			ui.Spinner(c).FontSize(11)
+			ui.Text(c, a.git.syncing).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).SingleLine()
 		case a.notice != "":
 			t := ui.Text(c, a.notice).FontSize(widget.FontSize(c, 12)).SingleLine().Shrink(1).Tooltip(a.notice)
 			if a.noticeError {

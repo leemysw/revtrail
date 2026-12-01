@@ -140,10 +140,22 @@ func TestGitMenuFollowsIntelliJ(t *testing.T) {
 		return out
 	}
 	want := []string{"Commit…", "Push…", "Update Project…", "Pull…", "Fetch", "", "Merge…", "Rebase…", "",
-		"Branches…", "New Branch…", "New Tag…", "Reset HEAD…", "", "Show Git Log", "Patch", "Uncommitted Changes", "Current File", "",
-		"Manage Remotes…", "Clone…"}
+		"Branches…", "New Branch…", "New Tag…", "Reset HEAD…", "", "New Worktree…", "Worktrees", "",
+		"Show Git Log", "Patch", "Uncommitted Changes", "Current File", "",
+		"Manage Remotes…", "Clone…", "", "Git Settings…"}
 	if got := labels(); !slices.Equal(got, want) {
 		t.Fatalf("Git menu\n got %q\nwant %q", got, want)
+	}
+	// Shallow clones surface Unshallow Repository right after Fetch.
+	h.a.git.shallow = true
+	if got := labels(); !slices.Contains(got, "Unshallow Repository") {
+		t.Fatalf("shallow repository missing Unshallow Repository: %q", got)
+	}
+	h.a.git.shallow = false
+	// Git Settings… switches directly to the Version Control settings pane.
+	h.a.openGitSettings()
+	if h.a.settings.pane != "vcs" {
+		t.Fatalf("openGitSettings pane = %q, want vcs", h.a.settings.pane)
 	}
 	writeFile(t, root, "a.txt", "main\n")
 	gitRun(t, root, "commit", "-qam", "main")

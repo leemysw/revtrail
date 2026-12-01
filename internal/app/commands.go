@@ -80,6 +80,7 @@ func buildCommands() []command {
 		{"Next Change", "", "", 0, 0, func(a *App) { a.goToChange(1) }},
 		{"Previous Change", "", "", 0, 0, func(a *App) { a.goToChange(-1) }},
 		{"Git: Fetch", "", "", 0, 0, func(a *App) { a.gitFetch() }},
+		{"Git: Unshallow Repository", "", "", 0, 0, func(a *App) { a.gitUnshallow() }},
 		{"Git: Pull", "", "", 0, 0, func(a *App) { a.gitPull() }},
 		{"Git: Push", "Shift+Cmd+", "K", ui.Shift | ui.Cmd, ui.KeyK, func(a *App) { a.reviewPush() }},
 		{"Git: Switch Branch…", "", "", 0, 0, func(a *App) { a.openBranchPicker(a.git.picker.anchor) }},
@@ -109,6 +110,13 @@ func buildCommands() []command {
 		}},
 		{"Git: Manage Remotes…", "", "", 0, 0, func(a *App) { a.openRemotes() }},
 		{"Git: Clone…", "", "", 0, 0, func(a *App) { a.openClone() }},
+		{"Git: New Worktree…", "", "", 0, 0, func(a *App) {
+			if a.git.root != "" {
+				a.promptNewWorktree()
+			}
+		}},
+		{"Git: Show Worktrees", "", "", 0, 0, func(a *App) { a.showGitWorktrees() }},
+		{"Git: Settings…", "", "", 0, 0, func(a *App) { a.openGitSettings() }},
 		{"Git: Rollback…", "", "", 0, 0, func(a *App) { a.rollbackAll() }},
 		{"Git: Commit File…", "", "", 0, 0, func(a *App) { a.commitCurrentFile() }},
 		{"Git: Add File", "", "", 0, 0, func(a *App) { a.addCurrentFile() }},

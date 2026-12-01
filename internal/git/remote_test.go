@@ -29,16 +29,16 @@ func TestTracking(t *testing.T) {
 	write(t, root, "a", "a\n")
 	run("add", "a")
 	run("commit", "-qm", "first")
-	if up, _, _ := Tracking(ctx, root); up != "" {
-		t.Fatalf("upstream without one: %q", up)
+	if snap, err := ReadSnapshot(ctx, root); err != nil || snap.Upstream != "" {
+		t.Fatalf("upstream without one: %q (%v)", snap.Upstream, err)
 	}
 	run("remote", "add", "origin", "https://example.com/r.git")
 	run("update-ref", "refs/remotes/origin/main", "HEAD")
 	run("branch", "--set-upstream-to=origin/main")
 	run("commit", "-qm", "second", "--allow-empty")
-	up, ahead, behind := Tracking(ctx, root)
-	if up != "origin/main" || ahead != 1 || behind != 0 {
-		t.Fatalf("tracking %q ↑%d ↓%d", up, ahead, behind)
+	snap, err := ReadSnapshot(ctx, root)
+	if err != nil || snap.Upstream != "origin/main" || snap.Ahead != 1 || snap.Behind != 0 {
+		t.Fatalf("tracking %q ↑%d ↓%d (%v)", snap.Upstream, snap.Ahead, snap.Behind, err)
 	}
 }
 
@@ -106,7 +106,8 @@ func TestCloneAndAdd(t *testing.T) {
 	if err := Add(ctx, dir, "b"); err != nil {
 		t.Fatal(err)
 	}
-	changes, err := WorktreeStatus(ctx, dir)
+	snap, err := ReadSnapshot(ctx, dir)
+	changes := snap.Changes
 	if err != nil || len(changes) != 1 || changes[0].Path != "b" || changes[0].Status() != 'A' {
 		t.Fatalf("after Add: %+v, %v", changes, err)
 	}
@@ -123,5 +124,89 @@ func TestCloneName(t *testing.T) {
 		if got := CloneName(in); got != want {
 			t.Errorf("CloneName(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestFetchOptionsLSRemoteShallowAndStoreHelper(t *testing.T) {
+	ctx := context.Background()
+	bare := t.TempDir()
+	if _, err := Command(ctx, bare, "init", "-q", "--bare", "-b", "main"); err != nil {
+		t.Fatal(err)
+	}
+	src, runSrc := newRepo(t)
+	write(t, src, "a.txt", "v1\n")
+	runSrc("add", ".")
+	runSrc("commit", "-qm", "c1")
+	write(t, src, "a.txt", "v2\n")
+	runSrc("commit", "-qam", "c2")
+	runSrc("remote", "add", "origin", bare)
+	runSrc("push", "-qu", "origin", "main")
+	runSrc("checkout", "-qb", "stale")
+	runSrc("push", "-qu", "origin", "stale")
+	runSrc("checkout", "-q", "main")
+
+	// Shallow clone via file:// URL so git honors --depth=1 locally.
+	shallowDir := filepath.Join(t.TempDir(), "shallow")
+	if _, err := Command(ctx, filepath.Dir(shallowDir), "clone", "-q", "--depth=1", "--no-single-branch", "file://"+filepath.ToSlash(bare), shallowDir); err != nil {
+		t.Fatal(err)
+	}
+	if !IsShallow(shallowDir) {
+		t.Fatal("IsShallow returned false for shallow clone")
+	}
+	if err := Unshallow(ctx, shallowDir); err != nil {
+		t.Fatalf("Unshallow: %v", err)
+	}
+	if IsShallow(shallowDir) {
+		t.Fatal("IsShallow still true after Unshallow")
+	}
+
+	// Delete remote branch and create a new tag + commit on src.
+	runSrc("push", "-q", "origin", "--delete", "stale")
+	runSrc("commit", "--allow-empty", "-qm", "c3")
+	runSrc("tag", "v9.9.9")
+	runSrc("push", "-q", "origin", "main", "--tags")
+
+	// LSRemoteHeads sees the new remote commit without modifying local refs/remotes/origin/main.
+	localBefore := RefHash(ctx, shallowDir, "refs/remotes/origin/main")
+	heads, err := LSRemoteHeads(ctx, shallowDir, "origin", "main")
+	if err != nil {
+		t.Fatalf("LSRemoteHeads: %v", err)
+	}
+	if heads["refs/heads/main"] == "" || heads["refs/heads/main"] == localBefore {
+		t.Fatalf("LSRemoteHeads = %v, localBefore=%q", heads, localBefore)
+	}
+	if after := RefHash(ctx, shallowDir, "refs/remotes/origin/main"); after != localBefore {
+		t.Fatal("LSRemoteHeads mutated local remote-tracking ref")
+	}
+
+	// Fetch with --no-tags prunes stale branch and omits v9.9.9 tag.
+	res, err := FetchWithOptions(ctx, shallowDir, FetchOptions{TagsMode: FetchTagsNone})
+	if err != nil {
+		t.Fatalf("FetchWithOptions(none): %v", err)
+	}
+	if !slices.Contains(res.Pruned, "origin/stale") {
+		t.Fatalf("Pruned = %v, want origin/stale", res.Pruned)
+	}
+	if RefHash(ctx, shallowDir, "refs/tags/v9.9.9") != "" {
+		t.Fatal("FetchTagsNone still fetched v9.9.9 tag")
+	}
+
+	// Fetch with --tags fetches v9.9.9.
+	if _, err := FetchWithOptions(ctx, shallowDir, FetchOptions{TagsMode: FetchTagsAll}); err != nil {
+		t.Fatalf("FetchWithOptions(all): %v", err)
+	}
+	if RefHash(ctx, shallowDir, "refs/tags/v9.9.9") == "" {
+		t.Fatal("FetchTagsAll did not fetch v9.9.9 tag")
+	}
+
+	// UsesStoreCredentialHelper detects credential.helper=store.
+	if UsesStoreCredentialHelper(ctx, shallowDir) {
+		t.Fatal("UsesStoreCredentialHelper unexpectedly true before config")
+	}
+	if _, err := Command(ctx, shallowDir, "config", "credential.helper", "store"); err != nil {
+		t.Fatal(err)
+	}
+	if !UsesStoreCredentialHelper(ctx, shallowDir) {
+		t.Fatal("UsesStoreCredentialHelper did not detect store")
 	}
 }

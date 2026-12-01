@@ -215,11 +215,15 @@ func (a *App) searchPane(c *ui.Context) {
 }
 
 var gitUpdateModes = []string{"merge", "rebase", "ff-only"}
+var gitIncomingModes = []string{"fetch", "ls-remote", "none"}
+var gitFetchTagsModes = []string{"default", "all", "none"}
 
-// versionControlPane is IntelliJ's Version Control settings: how Update
-// Project updates, whether branch operations cover every root, and the
-// directory mappings, the repositories of this workspace Revtrail manages.
+// versionControlPane is IntelliJ's Version Control -> Git settings: Update
+// Project method, incoming-commit check strategy (Fetch / ls-remote / Off),
+// Fetch tags mode, branch sync across roots, navigator Git colors, and
+// workspace directory mappings.
 func (a *App) versionControlPane(c *ui.Context) {
+	heading(c, locales.GitSettingsUpdateFetch())
 	card(c,
 		func() {
 			labeled(c, locales.GitUpdateMethod(), locales.GitUpdateMethodDetail())
@@ -230,10 +234,45 @@ func (a *App) versionControlPane(c *ui.Context) {
 			}
 		},
 		func() {
+			labeled(c, locales.GitIncomingMode(), locales.GitIncomingModeDetail())
+			mode := slices.Index(gitIncomingModes, a.cfg.IncomingCheckMode())
+			if ui.Segmented(c, &mode, locales.GitIncomingFetch(), locales.GitIncomingLsRemote(), locales.GitIncomingNone()).Label(locales.GitIncomingMode()).Changed() {
+				chosen := gitIncomingModes[mode]
+				a.cfg.GitIncomingMode = chosen
+				a.cfg.GitAutoFetch = chosen != "none"
+				if chosen == "none" {
+					a.git.unfetchedIncoming = false
+				} else {
+					a.git.lastFetch = time.Time{}
+				}
+				a.settingsChanged()
+				if chosen != "none" {
+					a.post.Post(func() { a.maybeFetchGit(time.Now()) })
+				}
+			}
+		},
+		func() {
+			labeled(c, locales.GitFetchTags(), locales.GitFetchTagsDetail())
+			mode := slices.Index(gitFetchTagsModes, a.cfg.FetchTagsMode())
+			if ui.Segmented(c, &mode, locales.GitFetchTagsDefault(), locales.GitFetchTagsAll(), locales.GitFetchTagsNone()).Label(locales.GitFetchTags()).Changed() {
+				a.cfg.GitFetchTags = gitFetchTagsModes[mode]
+				a.settingsChanged()
+			}
+		},
+	)
+	heading(c, locales.GitSettingsBranchesUI())
+	card(c,
+		func() {
 			labeled(c, locales.GitAllRoots(), locales.GitAllRootsDetail())
 			all := !a.cfg.GitPerRootBranches
 			if ui.Switch(c, &all).Label(locales.GitAllRoots()).Changed() {
 				a.cfg.GitPerRootBranches = !all
+				a.settingsChanged()
+			}
+		},
+		func() {
+			labeled(c, locales.MsgGitStatusInTheNavigator(), locales.GitFileNameColors())
+			if ui.Switch(c, &a.cfg.GitStatus).Label(locales.MsgGitStatus()).Changed() {
 				a.settingsChanged()
 			}
 		},
@@ -251,7 +290,16 @@ func (a *App) versionControlPane(c *ui.Context) {
 			if rel, err := filepath.Rel(a.realRoot, root); err == nil && rel != "." {
 				label = rel
 			}
-			labeled(c, label, tildePath(root))
+			detail := tildePath(root)
+			if snap, ok := a.git.repositories[root]; ok {
+				if snap.shallow {
+					detail += " · " + locales.GitShallowBadge()
+				}
+				if snap.configLoaded && len(snap.remotes) == 0 {
+					detail += " · " + locales.GitNoRemoteBadge()
+				}
+			}
+			labeled(c, label, detail)
 			on := !slices.Contains(a.git.excluded, root)
 			if ui.Switch(c, &on).Label(label).Changed() {
 				if on {

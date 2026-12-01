@@ -64,8 +64,8 @@ func TestStashLifecycle(t *testing.T) {
 	if err := StashBranch(ctx, root, "from-stash", "stash@{0}"); err != nil {
 		t.Fatalf("StashBranch: %v", err)
 	}
-	if _, br, _, err := Read(ctx, root); err != nil || br != "from-stash" {
-		t.Fatalf("branch after StashBranch = %q (%v)", br, err)
+	if snap, err := ReadSnapshot(ctx, root); err != nil || snap.Branch != "from-stash" {
+		t.Fatalf("branch after StashBranch = %q (%v)", snap.Branch, err)
 	}
 	if rest, err := Stashes(ctx, root); err != nil || len(rest) != 0 {
 		t.Fatalf("expected empty stash list after StashBranch, got %+v (%v)", rest, err)

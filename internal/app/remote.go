@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"revtrail/internal/git"
@@ -21,22 +23,104 @@ import (
 // Fetch, Pull and Push, as Xcode's Source Control menu, and how far the
 // branch is from the one it tracks, as Peek counts incoming commits.
 
-// syncGit runs a command that talks to a remote in every repository of
-// the workspace, as IntelliJ's Fetch and Update Project cover all roots,
-// one job at a time, saying what it does in the toolbar.
-func (a *App) syncGit(doing, done string, refreshFiles bool, op func(context.Context, string) error) {
-	a.runSyncGit(doing, func() { a.note(done, false) }, false, refreshFiles, op)
-}
-
 // gitFetchInterval is IntelliJ's git.update.incoming.info.time.
 const gitFetchInterval = 20 * time.Minute
 
 func (a *App) maybeFetchGit(now time.Time) {
-	if !a.git.autoFetch || !a.cfg.GitAutoFetch || a.background || a.git.busy || a.git.autoFetching || a.git.loading || !a.hasRemote() ||
+	mode := a.cfg.IncomingCheckMode()
+	if !a.git.autoFetch || mode == "none" || a.background || a.git.busy || a.git.autoFetching || a.git.loading || !a.hasRemote() ||
 		!a.git.lastFetch.IsZero() && now.Sub(a.git.lastFetch) < gitFetchInterval {
 		return
 	}
-	a.runSyncGit(locales.GitFetching(), nil, true, false, git.Fetch)
+	if mode == "ls-remote" {
+		a.runLSRemoteCheck()
+		return
+	}
+	tagsMode := a.cfg.FetchTagsMode()
+	a.runSyncGit(locales.GitFetching(), nil, true, false, func(ctx context.Context, root string) error {
+		_, err := git.FetchWithOptions(ctx, root, git.FetchOptions{TagsMode: tagsMode})
+		return err
+	})
+}
+
+// runLSRemoteCheck mirrors IntelliJ's LS_REMOTE incoming-commit strategy: it
+// asks remotes for tracked branch tips via git ls-remote without downloading
+// packfiles or touching .git/FETCH_HEAD.
+func (a *App) runLSRemoteCheck() {
+	if a.git.root == "" || a.git.busy || a.git.autoFetching {
+		return
+	}
+	type target struct {
+		root     string
+		upstream string
+		remote   string
+		branch   string
+	}
+	var targets []target
+	for _, r := range a.syncRoots() {
+		up := a.git.repositories[r].upstream
+		if r == a.git.root && up == "" {
+			up = a.git.upstream
+		}
+		remote, branch, ok := strings.Cut(up, "/")
+		if !ok || remote == "" || branch == "" {
+			continue
+		}
+		targets = append(targets, target{root: r, upstream: up, remote: remote, branch: branch})
+	}
+	if len(targets) == 0 {
+		return
+	}
+	a.git.autoFetching = true
+	a.git.lastFetch = time.Now()
+	ctx, gen := a.wsCtx, a.gen
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		changed := make(map[string]bool, len(targets))
+		var mu sync.Mutex
+		slots := make(chan struct{}, max(1, min(runtime.NumCPU(), 4)))
+		var wg sync.WaitGroup
+		for _, t := range targets {
+			wg.Go(func() {
+				slots <- struct{}{}
+				defer func() { <-slots }()
+				heads, err := git.LSRemoteHeads(ctx, t.root, t.remote, t.branch)
+				if err != nil {
+					return
+				}
+				remoteHash := heads["refs/heads/"+t.branch]
+				if remoteHash == "" {
+					return
+				}
+				localHash := git.RefHash(ctx, t.root, "refs/remotes/"+t.upstream)
+				if localHash != "" && remoteHash != localHash {
+					mu.Lock()
+					changed[t.root] = true
+					mu.Unlock()
+				}
+			})
+		}
+		wg.Wait()
+		a.post.Post(func() {
+			if a.gen != gen {
+				return
+			}
+			a.git.autoFetching = false
+			for _, t := range targets {
+				if snap, ok := a.git.repositories[t.root]; ok {
+					snap.unfetchedRemote = changed[t.root]
+					a.git.repositories[t.root] = snap
+				}
+			}
+			a.git.unfetchedIncoming = changed[a.git.root]
+			if next := a.git.afterFetch; next != nil {
+				a.git.afterFetch = nil
+				a.git.busy, a.git.syncing = false, ""
+				next()
+			}
+		})
+	}()
 }
 
 // syncRoots are the repositories a fetch or update covers: every root,
@@ -46,6 +130,23 @@ func (a *App) syncRoots() []string {
 		return slices.Clone(a.git.roots)
 	}
 	return []string{a.git.root}
+}
+
+// fetchableRoots drops repositories without configured remotes so multi-root
+// workspaces with local-only repos do not fail or spawn futile fetch calls.
+func (a *App) fetchableRoots() []string {
+	all := a.syncRoots()
+	if len(all) <= 1 {
+		return all
+	}
+	var out []string
+	for _, r := range all {
+		snap, ok := a.git.repositories[r]
+		if !ok || !snap.configLoaded || len(snap.remotes) > 0 || snap.upstream != "" {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // runSyncGit runs op in every root, and done on the UI thread when all
@@ -65,6 +166,10 @@ func (a *App) runSyncGit(doing string, done func(), background, refreshFiles boo
 		a.git.afterFetch = func() { a.runSyncGit(doing, done, false, refreshFiles, op) }
 		return
 	}
+	roots := a.fetchableRoots()
+	if len(roots) == 0 {
+		return
+	}
 	// As IntelliJ's background tasks, a fetch of the app's own keeps no
 	// other Git action waiting.
 	if background {
@@ -73,7 +178,7 @@ func (a *App) runSyncGit(doing string, done func(), background, refreshFiles boo
 		a.git.busy, a.git.syncing = true, doing
 	}
 	a.git.lastFetch = time.Now()
-	ctx, roots, gen := a.wsCtx, a.syncRoots(), a.gen
+	ctx, gen := a.wsCtx, a.gen
 	labels := make([]string, len(roots))
 	for i, r := range roots {
 		labels[i] = a.repoLabel(r)
@@ -84,13 +189,21 @@ func (a *App) runSyncGit(doing string, done func(), background, refreshFiles boo
 			ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
 		}
-		// As IntelliJ's (git.parallel.fetch.threads), manual syncs run up to
-		// twice the cores (max 10); background auto-fetch stays gentler (max 4)
-		// so large multi-repo folders do not saturate CPU or SSH connections.
+		// As IntelliJ's GitFetchSupportImpl.getMaxThreads: manual syncs run up
+		// to twice the cores (max 10), background auto-fetch caps at 4, and
+		// credential.helper=store forces serial execution to avoid lock contention.
 		errs := make([]error, len(roots))
 		maxSlots := min(2*runtime.NumCPU(), 10)
 		if background {
 			maxSlots = max(1, min(runtime.NumCPU(), 4))
+		}
+		if len(roots) > 1 {
+			for _, r := range roots {
+				if git.UsesStoreCredentialHelper(ctx, r) {
+					maxSlots = 1
+					break
+				}
+			}
 		}
 		slots := make(chan struct{}, maxSlots)
 		var wg sync.WaitGroup
@@ -112,6 +225,13 @@ func (a *App) runSyncGit(doing string, done func(), background, refreshFiles boo
 			if a.gen != gen {
 				return
 			}
+			for _, r := range roots {
+				if snap, ok := a.git.repositories[r]; ok && snap.unfetchedRemote {
+					snap.unfetchedRemote = false
+					a.git.repositories[r] = snap
+				}
+			}
+			a.git.unfetchedIncoming = false
 			if background {
 				a.git.autoFetching = false
 				if err != nil {
@@ -149,7 +269,44 @@ func (a *App) runSyncGit(doing string, done func(), background, refreshFiles boo
 	}()
 }
 
-func (a *App) gitFetch() { a.syncGit(locales.GitFetching(), locales.GitFetched(), false, git.Fetch) }
+func (a *App) gitFetch() {
+	if a.git.root != "" && !a.hasRemote() {
+		a.note(locales.GitNoRemotes(), false)
+		return
+	}
+	tagsMode := a.cfg.FetchTagsMode()
+	var pruned atomic.Int64
+	a.runSyncGit(locales.GitFetching(), func() {
+		if n := pruned.Load(); n > 0 {
+			a.note(fmt.Sprintf(locales.GitFetchedPruned(), n), false)
+			return
+		}
+		a.note(locales.GitFetched(), false)
+	}, false, false, func(ctx context.Context, root string) error {
+		res, err := git.FetchWithOptions(ctx, root, git.FetchOptions{TagsMode: tagsMode})
+		if len(res.Pruned) > 0 {
+			pruned.Add(int64(len(res.Pruned)))
+		}
+		return err
+	})
+}
+
+func (a *App) gitUnshallow() {
+	if a.git.root == "" || !a.git.shallow || a.git.busy {
+		return
+	}
+	root := a.git.root
+	a.git.syncing = locales.GitUnshallowing()
+	a.startGitJob(gitJob{
+		done:  locales.GitUnshallowed(),
+		run:   func() error { return git.Unshallow(a.wsCtx, root) },
+		after: func() { a.git.syncing = "" },
+		handled: func(err error) bool {
+			a.git.syncing = ""
+			return false
+		},
+	})
+}
 
 // gitPull brings the branch up to its upstream without a merge commit,
 // as Peek's one-click pull: one that would need a merge says so.

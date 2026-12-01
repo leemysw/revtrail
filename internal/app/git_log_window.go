@@ -87,6 +87,16 @@ func (a *App) showGitLogPanel() {
 	a.term.view, a.term.open, a.term.focused, a.term.focus = panelGitLog, true, false, nil
 }
 
+func (a *App) showGitWorktrees() {
+	a.git.worktreesClosed, a.git.logTab = false, logTabWorktrees
+	a.showGitLogPanel()
+}
+
+func (a *App) openGitSettings() {
+	a.settingsGo("vcs")
+	a.host.OpenSettings()
+}
+
 // The Git tool window's tabs.
 const (
 	logTabLog = iota

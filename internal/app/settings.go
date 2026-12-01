@@ -43,7 +43,7 @@ var settingsPanes = []settingsPane{
 	{"notifications", "Notifications", glyph.Bell, theme.TileOrange, 1, "notify waiting done failed sound dock badge bounce"},
 	{"ai", "AI", glyph.ModelChip, theme.TilePurple, 1, "openai api key model git commit ai 模型 密钥 提交"},
 	{"intelligence", "Code Intelligence", glyph.CodeIntelligence, theme.TileTeal, 1, "gopls tsrs typescript javascript language server go to definition hover trusted folders trust"},
-	{"vcs", "Version Control", glyph.Git, theme.TileGit, 1, "git vcs directory mappings roots repositories update project merge rebase fast-forward branch operations all roots 版本控制 仓库 目录映射 更新 分支"},
+	{"vcs", "Version Control", glyph.Git, theme.TileGit, 1, "git vcs directory mappings roots repositories update project merge rebase fast-forward branch operations all roots fetch tags ls-remote incoming status shallow 版本控制 仓库 目录映射 更新 分支 拉取 标签 后台 状态"},
 	{"search", "Search", glyph.Search, theme.TileOrange, 1, "ripgrep rg find open quickly files"},
 	{"advanced", "Advanced", glyph.Wrench, theme.TileGray, 2, "config reset data folder"},
 	{"shortcuts", "Shortcuts", glyph.Command, theme.TileDarkGray, 2, "keys keyboard"},

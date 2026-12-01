@@ -1324,3 +1324,41 @@ func TestSelectRepositoryKeepsAutoFetchCooldownInMultiRepo(t *testing.T) {
 		t.Fatalf("switching between already-fetched roots reset cooldown: got %v, want %v", h.a.git.lastFetch, firstFetch)
 	}
 }
+
+func TestGitLSRemoteIncomingCheckAndTransientEvents(t *testing.T) {
+	root := gitRepo(t, map[string]string{"a.go": "package a\n"})
+	bare := t.TempDir()
+	gitRun(t, bare, "init", "-q", "--bare")
+	gitRun(t, root, "remote", "add", "origin", bare)
+	gitRun(t, root, "push", "-qu", "origin", "main")
+
+	other := t.TempDir()
+	gitRun(t, other, "clone", "-q", "-b", "main", bare, ".")
+	gitRun(t, other, "commit", "--allow-empty", "-qm", "remote ahead")
+	gitRun(t, other, "push", "-q", "origin", "main")
+
+	h := newHarness(t, root)
+	t.Cleanup(h.a.wsCancel)
+	h.a.cfg.GitIncomingMode = "ls-remote"
+	h.a.git.autoFetch = true
+	h.readGit()
+	h.settle(func() bool { return !h.a.git.loading && !h.a.git.autoFetching })
+
+	// ls-remote marks unfetchedIncoming without downloading objects or changing behind count.
+	if !h.a.git.unfetchedIncoming || h.a.git.behind != 0 {
+		t.Fatalf("ls-remote state: unfetched=%v behind=%d", h.a.git.unfetchedIncoming, h.a.git.behind)
+	}
+
+	// Transient .git/FETCH_HEAD writes alone must not trigger refreshGit.
+	h.a.applyEvents([]mygo.FileEvent{{Path: ".git/FETCH_HEAD", Op: mygo.FileWrite}})
+	if h.a.git.loading {
+		t.Fatal("applyEvents refreshed Git for transient .git/FETCH_HEAD")
+	}
+
+	// Manual Fetch downloads objects, clears unfetchedIncoming, and updates behind count.
+	h.a.gitFetch()
+	h.settle(func() bool { return !h.a.git.busy && !h.a.git.loading })
+	if h.a.git.unfetchedIncoming || h.a.git.behind != 1 {
+		t.Fatalf("after manual fetch: unfetched=%v behind=%d", h.a.git.unfetchedIncoming, h.a.git.behind)
+	}
+}

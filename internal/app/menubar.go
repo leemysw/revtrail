@@ -137,10 +137,15 @@ func (a *App) gitMenu(run func(func())) *mygo.MenuItem {
 		item("Update Project", locales.MenuGitUpdate()),
 		item("Git: Pull", locales.MenuGitPull()),
 		item("Git: Fetch", locales.MenuGitFetch()),
+	}
+	if a.git.shallow {
+		items = append(items, item("Git: Unshallow Repository", locales.MenuGitUnshallow()))
+	}
+	items = append(items,
 		mygo.Separator(),
 		item("Git: Merge…", locales.MenuGitMerge()),
 		item("Git: Rebase…", locales.MenuGitRebase()),
-	}
+	)
 	if op := a.git.op; op != git.OpNormal {
 		items = append(items, item("Git: Resolve Conflicts", locales.MenuGitResolve()),
 			item("Git: Continue Operation", fmt.Sprintf(locales.MenuGitContinue(), op.Label())))
@@ -155,6 +160,9 @@ func (a *App) gitMenu(run func(func())) *mygo.MenuItem {
 		item("Git: New Branch…", locales.BranchNew()),
 		item("Git: New Tag…", locales.GitNewTag()),
 		item("Git: Reset Branch to HEAD…", locales.MenuGitResetHead()),
+		mygo.Separator(),
+		item("Git: New Worktree…", locales.MenuGitNewWorktree()),
+		item("Git: Show Worktrees", locales.MenuGitWorktrees()),
 		mygo.Separator(),
 		item("Git: Show Log", locales.MenuGitShowLog()),
 		&mygo.MenuItem{Label: locales.MenuGitPatch(), Submenu: []*mygo.MenuItem{
@@ -182,5 +190,7 @@ func (a *App) gitMenu(run func(func())) *mygo.MenuItem {
 		mygo.Separator(),
 		item("Git: Manage Remotes…", locales.MenuGitRemotes()),
 		item("Git: Clone…", locales.MenuGitClone()),
+		mygo.Separator(),
+		item("Git: Settings…", locales.MenuGitSettings()),
 	)}
 }

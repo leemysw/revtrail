@@ -1,16 +1,18 @@
 // INPUT: git 可执行文件与仓库根。
-// OUTPUT: Command / Network / run：统一环境的 git 进程；状态解析与 Change；Add。
+// OUTPUT: Command / Network / runOutput：统一环境的 git 进程；TopLevel / ReadSnapshot / ParseStatusV2 / Head 与 Change；Add。
 // POS: 本包唯一启动 git 进程的地方（arch 测试约束）。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
 package git
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -38,25 +40,30 @@ func Network(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	return run(ctx, dir, 5*time.Minute, args)
 }
 
-func run(ctx context.Context, dir string, timeout time.Duration, args []string) ([]byte, error) {
+func runOutput(ctx context.Context, dir string, timeout time.Duration, args []string) (stdout, stderr []byte, err error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := command(ctx, dir, args...)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
+	var errBuf bytes.Buffer
+	cmd.Stderr = &errBuf
 	out, err := cmd.Output()
 	if err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if stdout := strings.TrimSpace(string(out)); stdout != "" {
+		msg := strings.TrimSpace(errBuf.String())
+		if s := strings.TrimSpace(string(out)); s != "" {
 			if msg == "" {
-				msg = stdout
+				msg = s
 			} else {
-				msg += "\n" + stdout
+				msg += "\n" + s
 			}
 		}
-		return out, fmt.Errorf("%w: %s", err, msg)
+		return out, errBuf.Bytes(), fmt.Errorf("%w: %s", err, msg)
 	}
-	return out, nil
+	return out, errBuf.Bytes(), nil
+}
+
+func run(ctx context.Context, dir string, timeout time.Duration, args []string) ([]byte, error) {
+	out, _, err := runOutput(ctx, dir, timeout, args)
+	return out, err
 }
 
 // input runs git in dir with input on its standard input, and returns
@@ -78,8 +85,10 @@ func input(ctx context.Context, dir, input string, args ...string) ([]byte, erro
 // command is git with the environment every call shares. Messages are
 // English so the errors this package recognizes read the same under any
 // locale, and an editor git would open accepts its default text.
+// core.quotepath=false and log.showSignature=false mirror IntelliJ's
+// GitHandler so non-ASCII paths and GPG signatures never break parsing.
 func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	base := []string{"-c", "core.fsmonitor=false"}
+	base := []string{"-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "-c", "log.showSignature=false"}
 	if dir != "" {
 		base = append(base, "-C", dir)
 	}
@@ -91,22 +100,123 @@ func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// Read returns the root of the repository holding dir, its branch (or
-// HEAD's short hash when detached) and its changes, untracked files among
-// them.
-func Read(ctx context.Context, dir string) (root, branch string, changes []Change, err error) {
+// Snapshot is the repository state read in a single git status --porcelain=v2
+// --branch invocation: HEAD, branch, tracking info, and working-tree changes.
+type Snapshot struct {
+	Head     string
+	Branch   string
+	Upstream string
+	Ahead    int
+	Behind   int
+	Changes  []Change
+}
+
+// ReadSnapshot reads HEAD, current branch, upstream tracking counts, and all
+// working-tree / ignored changes in one git process.
+func ReadSnapshot(ctx context.Context, root string) (Snapshot, error) {
+	out, err := Command(ctx, root, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", "--ignored=matching")
+	if err != nil {
+		return Snapshot{}, err
+	}
+	snap := ParseStatusV2(out)
+	for i := range snap.Changes {
+		snap.Changes[i].Root = root
+	}
+	return snap, nil
+}
+
+func v2Code(b byte) byte {
+	if b == '.' {
+		return ' '
+	}
+	return b
+}
+
+// ParseStatusV2 parses the output of git status --porcelain=v2 --branch -z.
+func ParseStatusV2(out []byte) Snapshot {
+	parts := strings.Split(string(out), "\x00")
+	var snap Snapshot
+	var detached bool
+	for i := 0; i < len(parts); i++ {
+		p := parts[i]
+		if len(p) == 0 {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(p, "# branch.oid "):
+			oid := strings.TrimSpace(strings.TrimPrefix(p, "# branch.oid "))
+			if oid != "(initial)" {
+				snap.Head = oid
+			}
+		case strings.HasPrefix(p, "# branch.head "):
+			head := strings.TrimSpace(strings.TrimPrefix(p, "# branch.head "))
+			if head == "(detached)" {
+				detached = true
+			} else {
+				snap.Branch = head
+			}
+		case strings.HasPrefix(p, "# branch.upstream "):
+			snap.Upstream = strings.TrimSpace(strings.TrimPrefix(p, "# branch.upstream "))
+		case strings.HasPrefix(p, "# branch.ab "):
+			if fields := strings.Fields(strings.TrimPrefix(p, "# branch.ab ")); len(fields) == 2 {
+				snap.Ahead, _ = strconv.Atoi(strings.TrimPrefix(fields[0], "+"))
+				snap.Behind, _ = strconv.Atoi(strings.TrimPrefix(fields[1], "-"))
+			}
+		case strings.HasPrefix(p, "1 "):
+			fields := strings.SplitN(p, " ", 9)
+			if len(fields) == 9 && len(fields[1]) == 2 {
+				snap.Changes = append(snap.Changes, Change{
+					Path:  fields[8],
+					Index: v2Code(fields[1][0]),
+					Work:  v2Code(fields[1][1]),
+				})
+			}
+		case strings.HasPrefix(p, "2 "):
+			fields := strings.SplitN(p, " ", 10)
+			if len(fields) == 10 && len(fields[1]) == 2 {
+				ch := Change{
+					Path:  fields[9],
+					Index: v2Code(fields[1][0]),
+					Work:  v2Code(fields[1][1]),
+				}
+				if i+1 < len(parts) {
+					i++
+					ch.OldPath = parts[i]
+				}
+				snap.Changes = append(snap.Changes, ch)
+			}
+		case strings.HasPrefix(p, "u "):
+			fields := strings.SplitN(p, " ", 11)
+			if len(fields) == 11 && len(fields[1]) == 2 {
+				snap.Changes = append(snap.Changes, Change{
+					Path:  fields[10],
+					Index: v2Code(fields[1][0]),
+					Work:  v2Code(fields[1][1]),
+				})
+			}
+		case strings.HasPrefix(p, "? ") && len(p) > 2:
+			snap.Changes = append(snap.Changes, Change{Path: p[2:], Index: '?', Work: '?'})
+		case strings.HasPrefix(p, "! ") && len(p) > 2:
+			snap.Changes = append(snap.Changes, Change{Path: p[2:], Index: '!', Work: '!'})
+		}
+	}
+	if detached && snap.Head != "" {
+		if len(snap.Head) > 7 {
+			snap.Branch = snap.Head[:7]
+		} else {
+			snap.Branch = snap.Head
+		}
+	}
+	return snap
+}
+
+// TopLevel returns the enclosing repository root for dir.
+func TopLevel(ctx context.Context, dir string) (string, error) {
 	out, err := Command(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return "", "", nil, err
+		return "", err
 	}
-	root = filepath.FromSlash(strings.TrimSpace(string(out)))
-	if branch, err = CurrentBranch(ctx, root); err != nil {
-		return "", "", nil, err
-	}
-	if changes, err = WorktreeStatus(ctx, root); err != nil {
-		return "", "", nil, err
-	}
-	return root, branch, changes, nil
+	return filepath.FromSlash(strings.TrimSpace(string(out))), nil
 }
 
 // Add puts paths, relative to root, under version control, as IntelliJ's
@@ -114,29 +224,6 @@ func Read(ctx context.Context, dir string) (root, branch string, changes []Chang
 func Add(ctx context.Context, root string, paths ...string) error {
 	_, err := Command(ctx, root, append([]string{"add", "--"}, paths...)...)
 	return err
-}
-
-// CurrentBranch is the branch HEAD is on, or its short hash when detached.
-func CurrentBranch(ctx context.Context, root string) (string, error) {
-	b, err := Command(ctx, root, "symbolic-ref", "--quiet", "--short", "HEAD")
-	if err != nil {
-		b, err = Command(ctx, root, "rev-parse", "--short", "HEAD")
-	}
-	return strings.TrimSpace(string(b)), err
-}
-
-// WorktreeStatus includes ignored entries as !!; --ignored=matching keeps
-// ignored directories compact while reporting individually ignored files.
-func WorktreeStatus(ctx context.Context, root string) ([]Change, error) {
-	out, err := Command(ctx, root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching")
-	if err != nil {
-		return nil, err
-	}
-	changes := ParseStatus(out)
-	for i := range changes {
-		changes[i].Root = root
-	}
-	return changes, nil
 }
 
 // Head returns the commit HEAD names, or "" in a repository without
@@ -147,27 +234,6 @@ func Head(ctx context.Context, root string) string {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
-}
-
-// ParseStatus parses the output of git status --porcelain=v1 -z.
-func ParseStatus(out []byte) []Change {
-	parts := strings.Split(string(out), "\x00")
-	var changes []Change
-	for i := 0; i < len(parts); i++ {
-		p := parts[i]
-		if len(p) < 4 {
-			continue
-		}
-		ch := Change{Path: p[3:], Index: p[0], Work: p[1]}
-		if p[0] == 'R' || p[0] == 'C' || p[1] == 'R' || p[1] == 'C' {
-			i++
-			if i < len(parts) {
-				ch.OldPath = parts[i]
-			}
-		}
-		changes = append(changes, ch)
-	}
-	return changes
 }
 
 // Status is the one letter a file tree shows for the change: U for

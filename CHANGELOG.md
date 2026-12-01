@@ -4,6 +4,16 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- Aligned Git refresh and fetch with IntelliJ IDEA (`git4idea`): consolidated per-repo status/branch/tracking into a single `git status --porcelain=v2 --branch` call, refreshed only dirty repositories with 150ms watch debouncing and cached remotes, added `--recurse-submodules=no`, `core.quotepath=false`, `log.showSignature=false`, `credential.helper=store` serial protection, and pruned-branch reporting.
+- Added IntelliJ-aligned Git settings under **Settings → Version Control** (3-mode incoming commits check: Fetch / Lightweight `ls-remote` / Off, Fetch tags mode: Default / All / None, and consolidated navigator Git status toggle) and aligned the **Git** menubar with **Unshallow Repository** (for shallow clones), **New Worktree… / Worktrees**, and **Git Settings…**.
+
+### 简体中文
+
+- 全面对齐 IntelliJ IDEA（`git4idea`）的 Git 刷新与 Fetch 机制：使用单条 `git status --porcelain=v2 --branch` 合并状态/分支/跟踪读取，仅局部刷新脏仓库并加入 150ms 监听防抖与远端配置缓存；Fetch 默认带 `--recurse-submodules=no`，统一注入 `core.quotepath=false` 与 `log.showSignature=false`，检测 `credential.helper=store` 时自动串行，并提示清理的失效远程分支数。
+- 对齐「设置 → 版本控制」面板与菜单栏 **Git** 菜单：新增三档待拉取提交检查（自动 Fetch / 轻量 `ls-remote` / 关闭）、拉取标签模式（默认 / 全部 / 不拉取）并将导航器 Git 状态集中到版本控制页；菜单栏补齐浅克隆时的 **拉取完整历史（Unshallow）**、**新建工作树 / 工作树** 与 **Git 设置…**。
+
 ## [1.0.1] - 2026-12-01
 
 ### English

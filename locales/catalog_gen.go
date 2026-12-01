@@ -2750,24 +2750,264 @@ func (msgs Messages) MsgGitStatus() string {
 	return Catalog.Format(msgs.locale, "msgGitStatus", nil)
 }
 
-// GitAutoFetch says "Background Git fetch"
+// GitIncomingMode says "Incoming commits check"
 // in the language the app shows.
-func GitAutoFetch() string { return In(i18n.Locale()).GitAutoFetch() }
+func GitIncomingMode() string { return In(i18n.Locale()).GitIncomingMode() }
 
-// GitAutoFetch says "Background Git fetch"
+// GitIncomingMode says "Incoming commits check"
 // in the language of msgs.
-func (msgs Messages) GitAutoFetch() string {
-	return Catalog.Format(msgs.locale, "gitAutoFetch", nil)
+func (msgs Messages) GitIncomingMode() string {
+	return Catalog.Format(msgs.locale, "gitIncomingMode", nil)
 }
 
-// GitAutoFetchDetail says "Periodically fetch remotes in the background to show incoming commits."
+// GitIncomingModeDetail says "How Revtrail checks remotes in the background every 20 minutes."
 // in the language the app shows.
-func GitAutoFetchDetail() string { return In(i18n.Locale()).GitAutoFetchDetail() }
+func GitIncomingModeDetail() string { return In(i18n.Locale()).GitIncomingModeDetail() }
 
-// GitAutoFetchDetail says "Periodically fetch remotes in the background to show incoming commits."
+// GitIncomingModeDetail says "How Revtrail checks remotes in the background every 20 minutes."
 // in the language of msgs.
-func (msgs Messages) GitAutoFetchDetail() string {
-	return Catalog.Format(msgs.locale, "gitAutoFetchDetail", nil)
+func (msgs Messages) GitIncomingModeDetail() string {
+	return Catalog.Format(msgs.locale, "gitIncomingModeDetail", nil)
+}
+
+// GitIncomingFetch says "Fetch"
+// in the language the app shows.
+func GitIncomingFetch() string { return In(i18n.Locale()).GitIncomingFetch() }
+
+// GitIncomingFetch says "Fetch"
+// in the language of msgs.
+func (msgs Messages) GitIncomingFetch() string {
+	return Catalog.Format(msgs.locale, "gitIncomingFetch", nil)
+}
+
+// GitIncomingLsRemote says "Lightweight"
+// in the language the app shows.
+func GitIncomingLsRemote() string { return In(i18n.Locale()).GitIncomingLsRemote() }
+
+// GitIncomingLsRemote says "Lightweight"
+// in the language of msgs.
+func (msgs Messages) GitIncomingLsRemote() string {
+	return Catalog.Format(msgs.locale, "gitIncomingLsRemote", nil)
+}
+
+// GitIncomingNone says "Off"
+// in the language the app shows.
+func GitIncomingNone() string { return In(i18n.Locale()).GitIncomingNone() }
+
+// GitIncomingNone says "Off"
+// in the language of msgs.
+func (msgs Messages) GitIncomingNone() string {
+	return Catalog.Format(msgs.locale, "gitIncomingNone", nil)
+}
+
+// GitFetchTags says "Fetch tags"
+// in the language the app shows.
+func GitFetchTags() string { return In(i18n.Locale()).GitFetchTags() }
+
+// GitFetchTags says "Fetch tags"
+// in the language of msgs.
+func (msgs Messages) GitFetchTags() string {
+	return Catalog.Format(msgs.locale, "gitFetchTags", nil)
+}
+
+// GitFetchTagsDetail says "Whether git fetch downloads remote tags."
+// in the language the app shows.
+func GitFetchTagsDetail() string { return In(i18n.Locale()).GitFetchTagsDetail() }
+
+// GitFetchTagsDetail says "Whether git fetch downloads remote tags."
+// in the language of msgs.
+func (msgs Messages) GitFetchTagsDetail() string {
+	return Catalog.Format(msgs.locale, "gitFetchTagsDetail", nil)
+}
+
+// GitFetchTagsDefault says "Default"
+// in the language the app shows.
+func GitFetchTagsDefault() string { return In(i18n.Locale()).GitFetchTagsDefault() }
+
+// GitFetchTagsDefault says "Default"
+// in the language of msgs.
+func (msgs Messages) GitFetchTagsDefault() string {
+	return Catalog.Format(msgs.locale, "gitFetchTagsDefault", nil)
+}
+
+// GitFetchTagsAll says "All"
+// in the language the app shows.
+func GitFetchTagsAll() string { return In(i18n.Locale()).GitFetchTagsAll() }
+
+// GitFetchTagsAll says "All"
+// in the language of msgs.
+func (msgs Messages) GitFetchTagsAll() string {
+	return Catalog.Format(msgs.locale, "gitFetchTagsAll", nil)
+}
+
+// GitFetchTagsNone says "None"
+// in the language the app shows.
+func GitFetchTagsNone() string { return In(i18n.Locale()).GitFetchTagsNone() }
+
+// GitFetchTagsNone says "None"
+// in the language of msgs.
+func (msgs Messages) GitFetchTagsNone() string {
+	return Catalog.Format(msgs.locale, "gitFetchTagsNone", nil)
+}
+
+// GitSettingsUpdateFetch says "Update & Fetch"
+// in the language the app shows.
+func GitSettingsUpdateFetch() string { return In(i18n.Locale()).GitSettingsUpdateFetch() }
+
+// GitSettingsUpdateFetch says "Update & Fetch"
+// in the language of msgs.
+func (msgs Messages) GitSettingsUpdateFetch() string {
+	return Catalog.Format(msgs.locale, "gitSettingsUpdateFetch", nil)
+}
+
+// GitSettingsBranchesUI says "Branches & Navigator"
+// in the language the app shows.
+func GitSettingsBranchesUI() string { return In(i18n.Locale()).GitSettingsBranchesUI() }
+
+// GitSettingsBranchesUI says "Branches & Navigator"
+// in the language of msgs.
+func (msgs Messages) GitSettingsBranchesUI() string {
+	return Catalog.Format(msgs.locale, "gitSettingsBranchesUI", nil)
+}
+
+// GitShallowBadge says "shallow"
+// in the language the app shows.
+func GitShallowBadge() string { return In(i18n.Locale()).GitShallowBadge() }
+
+// GitShallowBadge says "shallow"
+// in the language of msgs.
+func (msgs Messages) GitShallowBadge() string {
+	return Catalog.Format(msgs.locale, "gitShallowBadge", nil)
+}
+
+// GitNoRemoteBadge says "no remote"
+// in the language the app shows.
+func GitNoRemoteBadge() string { return In(i18n.Locale()).GitNoRemoteBadge() }
+
+// GitNoRemoteBadge says "no remote"
+// in the language of msgs.
+func (msgs Messages) GitNoRemoteBadge() string {
+	return Catalog.Format(msgs.locale, "gitNoRemoteBadge", nil)
+}
+
+// GitFetchedPruned says "Fetched (pruned %d stale branches)"
+// in the language the app shows.
+func GitFetchedPruned() string { return In(i18n.Locale()).GitFetchedPruned() }
+
+// GitFetchedPruned says "Fetched (pruned %d stale branches)"
+// in the language of msgs.
+func (msgs Messages) GitFetchedPruned() string {
+	return Catalog.Format(msgs.locale, "gitFetchedPruned", nil)
+}
+
+// GitUnfetchedIncoming says "Remote has new commits (not fetched yet)"
+// in the language the app shows.
+func GitUnfetchedIncoming() string { return In(i18n.Locale()).GitUnfetchedIncoming() }
+
+// GitUnfetchedIncoming says "Remote has new commits (not fetched yet)"
+// in the language of msgs.
+func (msgs Messages) GitUnfetchedIncoming() string {
+	return Catalog.Format(msgs.locale, "gitUnfetchedIncoming", nil)
+}
+
+// MenuGitUnshallow says "Unshallow Repository"
+// in the language the app shows.
+func MenuGitUnshallow() string { return In(i18n.Locale()).MenuGitUnshallow() }
+
+// MenuGitUnshallow says "Unshallow Repository"
+// in the language of msgs.
+func (msgs Messages) MenuGitUnshallow() string {
+	return Catalog.Format(msgs.locale, "menuGitUnshallow", nil)
+}
+
+// GitUnshallowing says "Unshallowing…"
+// in the language the app shows.
+func GitUnshallowing() string { return In(i18n.Locale()).GitUnshallowing() }
+
+// GitUnshallowing says "Unshallowing…"
+// in the language of msgs.
+func (msgs Messages) GitUnshallowing() string {
+	return Catalog.Format(msgs.locale, "gitUnshallowing", nil)
+}
+
+// GitUnshallowed says "Repository unshallowed"
+// in the language the app shows.
+func GitUnshallowed() string { return In(i18n.Locale()).GitUnshallowed() }
+
+// GitUnshallowed says "Repository unshallowed"
+// in the language of msgs.
+func (msgs Messages) GitUnshallowed() string {
+	return Catalog.Format(msgs.locale, "gitUnshallowed", nil)
+}
+
+// MenuGitNewWorktree says "New Worktree…"
+// in the language the app shows.
+func MenuGitNewWorktree() string { return In(i18n.Locale()).MenuGitNewWorktree() }
+
+// MenuGitNewWorktree says "New Worktree…"
+// in the language of msgs.
+func (msgs Messages) MenuGitNewWorktree() string {
+	return Catalog.Format(msgs.locale, "menuGitNewWorktree", nil)
+}
+
+// MenuGitWorktrees says "Worktrees"
+// in the language the app shows.
+func MenuGitWorktrees() string { return In(i18n.Locale()).MenuGitWorktrees() }
+
+// MenuGitWorktrees says "Worktrees"
+// in the language of msgs.
+func (msgs Messages) MenuGitWorktrees() string {
+	return Catalog.Format(msgs.locale, "menuGitWorktrees", nil)
+}
+
+// MenuGitSettings says "Git Settings…"
+// in the language the app shows.
+func MenuGitSettings() string { return In(i18n.Locale()).MenuGitSettings() }
+
+// MenuGitSettings says "Git Settings…"
+// in the language of msgs.
+func (msgs Messages) MenuGitSettings() string {
+	return Catalog.Format(msgs.locale, "menuGitSettings", nil)
+}
+
+// CommandGitUnshallow says "Git: Unshallow Repository"
+// in the language the app shows.
+func CommandGitUnshallow() string { return In(i18n.Locale()).CommandGitUnshallow() }
+
+// CommandGitUnshallow says "Git: Unshallow Repository"
+// in the language of msgs.
+func (msgs Messages) CommandGitUnshallow() string {
+	return Catalog.Format(msgs.locale, "commandGitUnshallow", nil)
+}
+
+// CommandGitNewWorktree says "Git: New Worktree…"
+// in the language the app shows.
+func CommandGitNewWorktree() string { return In(i18n.Locale()).CommandGitNewWorktree() }
+
+// CommandGitNewWorktree says "Git: New Worktree…"
+// in the language of msgs.
+func (msgs Messages) CommandGitNewWorktree() string {
+	return Catalog.Format(msgs.locale, "commandGitNewWorktree", nil)
+}
+
+// CommandGitWorktrees says "Git: Show Worktrees"
+// in the language the app shows.
+func CommandGitWorktrees() string { return In(i18n.Locale()).CommandGitWorktrees() }
+
+// CommandGitWorktrees says "Git: Show Worktrees"
+// in the language of msgs.
+func (msgs Messages) CommandGitWorktrees() string {
+	return Catalog.Format(msgs.locale, "commandGitWorktrees", nil)
+}
+
+// CommandGitSettings says "Git: Settings…"
+// in the language the app shows.
+func CommandGitSettings() string { return In(i18n.Locale()).CommandGitSettings() }
+
+// CommandGitSettings says "Git: Settings…"
+// in the language of msgs.
+func (msgs Messages) CommandGitSettings() string {
+	return Catalog.Format(msgs.locale, "commandGitSettings", nil)
 }
 
 // MsgHiddenNames says "Hidden names"
