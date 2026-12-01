@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/egoist/mygo/ui/editor"
 	"revtrail/internal/langserver"
 	"revtrail/internal/lsp"
 )
@@ -39,7 +38,7 @@ func StartClangd(logf func(string, ...any)) langserver.Starter {
 	return starterFor(FindClangd, logf)
 }
 
-func NewClangdServer(root string, onState func(langserver.State, error), onDiagnostics func(*langserver.Server, string, editor.Snapshot, []lsp.Diagnostic, string), logf func(string, ...any)) *langserver.Server {
+func NewClangdServer(root string, onState func(langserver.State, error), onDiagnostics func(*langserver.Server, string, langserver.Snapshot, []lsp.Diagnostic, string), logf func(string, ...any)) *langserver.Server {
 	return newRecoveringServer("clangd", root, StartClangd(logf), ClangLanguage, ErrNoClangd, FindClangd, onState, onDiagnostics, logf)
 }
 
@@ -56,6 +55,6 @@ func FindCMakeServer(root string) (string, error) {
 	return findExecutable(root, "REVTRAIL_CMAKE_LANGUAGE_SERVER", "cmake-language-server", ErrNoCMakeServer, nil)
 }
 
-func NewCMakeServer(root string, onState func(langserver.State, error), onDiagnostics func(*langserver.Server, string, editor.Snapshot, []lsp.Diagnostic, string), logf func(string, ...any)) *langserver.Server {
+func NewCMakeServer(root string, onState func(langserver.State, error), onDiagnostics func(*langserver.Server, string, langserver.Snapshot, []lsp.Diagnostic, string), logf func(string, ...any)) *langserver.Server {
 	return newRecoveringServer("cmake-language-server", root, starterFor(FindCMakeServer, logf), CMakeLanguage, ErrNoCMakeServer, FindCMakeServer, onState, onDiagnostics, logf)
 }

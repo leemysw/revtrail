@@ -57,6 +57,19 @@ func modalHint(c *ui.Context, msg string) {
 	ui.Box(c).Grow(1).Center().Children(func() { ui.Text(c, msg).TextColor(theme.Of(c).Muted) })
 }
 
+// confirmAction opens a standard two-button confirmation dialog (okLabel + Cancel).
+func (a *App) confirmAction(title, message, detail, okLabel string, run func()) {
+	a.actionConfirm = &confirmation{
+		title:   title,
+		message: message,
+		detail:  detail,
+		actions: []action{
+			{okLabel, func() { a.actionConfirm = nil; run() }},
+			{locales.Cancel(), func() { a.actionConfirm = nil }},
+		},
+	}
+}
+
 type gitChoiceOption struct {
 	value, label, desc string
 }

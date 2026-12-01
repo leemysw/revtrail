@@ -1,34 +1,38 @@
-// INPUT: git 改动类型。
-// OUTPUT: Workspace、Bookmark、Layout、Tab、DiffTab 等会话结构。
+// INPUT: 工作区会话各字段。
+// OUTPUT: Workspace、GitBlockSelection、Bookmark、Layout、Tab、DiffTab 等会话结构。
 // POS: 工作区会话的存储格式。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
 package config
 
-import "revtrail/internal/git"
+// GitBlockSelection remembers which diff blocks of a file are included in a commit.
+type GitBlockSelection struct {
+	Digest string
+	Mask   string
+}
 
 // Workspace stores only navigation and presentation state; file contents
 // remain on disk and are loaded through the normal document pipeline.
 type Workspace struct {
-	GitBlocks          map[string]git.BlockSelection `json:"gitBlocks,omitempty"`
-	GitRoot            string                        `json:"gitRoot,omitempty"`
-	GitExcludedRoots   []string                      `json:"gitExcludedRoots,omitempty"` // detected repositories the workspace leaves out, as IntelliJ's directory mappings
-	GitInclusion       map[string]bool               `json:"gitInclusion,omitempty"`
-	FindDirectories    []string                      `json:"findDirectories,omitempty"`
-	FindScopes         map[string]FindScope          `json:"findScopes,omitempty"`
-	GitSignOff         bool                          `json:"gitSignOff,omitempty"`
-	GitCheckWhitespace bool                          `json:"gitCheckWhitespace,omitempty"`
-	GitCheckGoFormat   bool                          `json:"gitCheckGoFormat,omitempty"`
-	Layout             *Layout                       `json:"layout,omitempty"`
-	SidebarHidden      bool                          `json:"sidebarHidden,omitempty"`
-	Navigator          int                           `json:"navigator,omitempty"`
-	GitCommitSplit     float32                       `json:"gitCommitSplit,omitempty"`
-	GitGroupDirectory  bool                          `json:"gitGroupDirectory,omitempty"`
-	GitShowIgnored     bool                          `json:"gitShowIgnored,omitempty"`
-	GitFavorites       map[string]bool               `json:"gitFavorites,omitempty"` // full ref → marked (true) or unmarked (false) as favorite; main and master are by default
-	WindowWidth        int                           `json:"windowWidth,omitempty"`
-	WindowHeight       int                           `json:"windowHeight,omitempty"`
-	Bookmarks          []Bookmark                    `json:"bookmarks,omitempty"`
+	GitBlocks          map[string]GitBlockSelection `json:"gitBlocks,omitempty"`
+	GitRoot            string                       `json:"gitRoot,omitempty"`
+	GitExcludedRoots   []string                     `json:"gitExcludedRoots,omitempty"` // detected repositories the workspace leaves out, as IntelliJ's directory mappings
+	GitInclusion       map[string]bool              `json:"gitInclusion,omitempty"`
+	FindDirectories    []string                     `json:"findDirectories,omitempty"`
+	FindScopes         map[string]FindScope         `json:"findScopes,omitempty"`
+	GitSignOff         bool                         `json:"gitSignOff,omitempty"`
+	GitCheckWhitespace bool                         `json:"gitCheckWhitespace,omitempty"`
+	GitCheckGoFormat   bool                         `json:"gitCheckGoFormat,omitempty"`
+	Layout             *Layout                      `json:"layout,omitempty"`
+	SidebarHidden      bool                         `json:"sidebarHidden,omitempty"`
+	Navigator          int                          `json:"navigator,omitempty"`
+	GitCommitSplit     float32                      `json:"gitCommitSplit,omitempty"`
+	GitGroupDirectory  bool                         `json:"gitGroupDirectory,omitempty"`
+	GitShowIgnored     bool                         `json:"gitShowIgnored,omitempty"`
+	GitFavorites       map[string]bool              `json:"gitFavorites,omitempty"` // full ref → marked (true) or unmarked (false) as favorite; main and master are by default
+	WindowWidth        int                          `json:"windowWidth,omitempty"`
+	WindowHeight       int                          `json:"windowHeight,omitempty"`
+	Bookmarks          []Bookmark                   `json:"bookmarks,omitempty"`
 }
 
 // Bookmark is a bookmarked line, from 0, of a file named relative to the

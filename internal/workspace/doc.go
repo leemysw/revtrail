@@ -5,7 +5,8 @@
 // 成员清单：
 //   - paths.go：CanonicalRoot、Within、DocPath、RelPath。
 //   - workspace.go：ReadDir、Sort、Classify：按需列目录、统一排序、文件分类。
-//   - *_test.go：行为测试（2 个文件）。
+//   - treefilter.go：BuildFilterTree：项目树按查询词筛选出命中文件及其目录树。
+//   - *_test.go：行为测试（3 个文件）。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package workspace

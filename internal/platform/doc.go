@@ -8,6 +8,7 @@
 //   - double_shift_other.go：InstallDoubleShift 的空实现（其他平台由 App 的按键处理）。
 //   - menu_width_darwin.go：InstallPopupMenuWidth：原生弹出菜单的最小宽度。
 //   - menu_width_other.go：InstallPopupMenuWidth 的空实现。
+//   - project_tabs_darwin.go：macOS 项目窗口原生标签组与红绿灯位置的 AppKit 桥接。
 //   - *_test.go：行为测试（1 个文件）。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md

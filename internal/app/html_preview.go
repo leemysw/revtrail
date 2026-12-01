@@ -69,12 +69,7 @@ func (a *App) htmlPreview(c *ui.Context, g *group, d *doc) {
 		hv.loaded, hv.version = true, v
 	}
 	view := ui.WebView(c.Key(d.path), hv.web).Grow(1).FillWidth().Label(locales.HtmlPreview())
-	if a.focusGroupTarget == g && g.markdownModes[d.path] == markdownRendered {
-		hv.web.Focus()
-	}
-	if a.focusGroupTarget == nil && view.FocusWithin() && a.focus != g {
-		a.focus = g
-	}
+	a.syncPreviewFocus(g, d.path, view, hv.web.Focus)
 }
 
 // closeHTMLPreview lets the web view of a document's preview go.

@@ -1,4 +1,4 @@
-// INPUT: treefilter 包与文件列表。
+// INPUT: workspace 包与文件列表。
 // OUTPUT: 项目树筛选状态与同步。
 // POS: Filter Files 的界面层。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
@@ -11,7 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"revtrail/internal/treefilter"
+	"revtrail/internal/workspace"
 )
 
 // treeFilter is the file tree's filter, as Xcode's navigator filter: the
@@ -62,7 +62,7 @@ func (a *App) syncFilter() {
 	}
 	f.forQuery = q
 	files := slices.DeleteFunc(slices.Clone(a.quick.files), a.hiddenPath)
-	f.tree, f.roots, f.matches = treefilter.BuildTree(a.root, files, q)
+	f.tree, f.roots, f.matches = workspace.BuildFilterTree(a.root, files, q)
 	if !f.saved {
 		f.saved = true
 		f.savedOpen = slices.Collect(a.tree.Open.All())

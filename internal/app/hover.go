@@ -293,11 +293,9 @@ func (a *App) parameterInfo() {
 		return
 	}
 	a.caretCard(locales.MsgNoParameterInfo(), func(ctx context.Context, c langserver.Client, uri string, at lsp.Position, _ string) (func(*ui.Context), error) {
-		cl, ok := c.(interface {
-			SignatureHelp(context.Context, string, lsp.Position) (*lsp.Signature, error)
-		})
+		cl, ok := c.(langserver.SignatureHelpClient)
 		if !ok {
-			return nil, errUnsupported
+			return nil, lsp.ErrUnsupported
 		}
 		s, err := cl.SignatureHelp(ctx, uri, at)
 		if err != nil || s == nil {

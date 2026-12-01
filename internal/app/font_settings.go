@@ -84,18 +84,16 @@ func (a *App) fontPopover(c *ui.Context) {
 		c.Root().Background(theme.Of(c).Popover)
 	}
 	services := c.Services()
-	if s.fontFamilies == nil && s.fontLoading == nil {
-		s.fontLoading = make(chan []ui.FontFamily, 1)
-		ch := s.fontLoading
-		go func() { ch <- ui.FontFamilies(); services.Invalidate() }()
-	}
-	if s.fontLoading != nil {
-		select {
-		case families := <-s.fontLoading:
-			s.fontFamilies = families
-			s.fontLoading = nil
-		default:
-		}
+	if s.fontFamilies == nil && !s.fontLoading {
+		s.fontLoading = true
+		go func() {
+			families := ui.FontFamilies()
+			a.post.Post(func() {
+				a.settings.fontFamilies = families
+				a.settings.fontLoading = false
+				services.Invalidate()
+			})
+		}()
 	}
 	family, fallback := a.fontChoice(s.fontTarget)
 	ui.Column(c).Fill().Padding(8).Gap(6).Children(func() {
@@ -103,7 +101,7 @@ func (a *App) fontPopover(c *ui.Context) {
 		ui.Segmented(c, &s.fontFilter, locales.MsgMonospaced(), locales.MsgAllFonts()).Label(locales.MsgFontFilter()).FillWidth()
 		ui.Scroll(c).FillWidth().Grow(1).Children(func() {
 			ui.Column(c).FillWidth().Gap(1).Children(func() {
-				if s.fontLoading != nil {
+				if s.fontLoading {
 					ui.Text(c, locales.MsgLoadingFonts()).TextColor(theme.Of(c).Muted).Padding(8)
 					return
 				}

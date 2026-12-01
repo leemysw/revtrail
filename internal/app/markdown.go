@@ -146,12 +146,7 @@ func (a *App) markdownView(c *ui.Context, g *group, d *doc) {
 		d.markdownText, d.markdownVersion, d.markdownCached = d.buf.String(), v, true
 	}
 	scroll := ui.Scroll(c.Key(d.path)).Grow(1).FillWidth().Focusable().TrackScroll(&ps.scroll)
-	if a.focusGroupTarget == g && g.markdownModes[d.path] == markdownRendered {
-		scroll.Focus()
-	}
-	if a.focusGroupTarget == nil && scroll.FocusWithin() && a.focus != g {
-		a.focus = g
-	}
+	a.syncPreviewFocus(g, d.path, scroll, func() { scroll.Focus() })
 	scroll.Children(func() {
 		page := ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(markdownPadTop, 40, 64, 40)
 		ps.page = page.LayoutBounds()

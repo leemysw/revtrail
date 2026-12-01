@@ -11,8 +11,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-
-	"github.com/egoist/mygo/ui/editor"
 )
 
 // BlockSelection is tied to the reviewed patch. Changed lines must be reviewed
@@ -22,11 +20,130 @@ type BlockSelection struct {
 	Mask   string // one '1' or '0' per consecutive run of changed lines
 }
 
+type textHunk struct {
+	NewStart int
+	NewLines int
+	Lines    []string
+}
+
+type textPatch struct {
+	OldName string
+	NewName string
+	Hunks   []textHunk
+}
+
+func parsePatchPath(header, prefix string) string {
+	s := strings.TrimPrefix(header, prefix)
+	if idx := strings.IndexByte(s, '\t'); idx >= 0 {
+		s = s[:idx]
+	}
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		if u, err := strconv.Unquote(s); err == nil {
+			s = u
+		}
+	}
+	if s == "/dev/null" {
+		return ""
+	}
+	if strings.HasPrefix(s, "a/") || strings.HasPrefix(s, "b/") {
+		return s[2:]
+	}
+	return s
+}
+
+func parseHunkHeader(line string) (newStart, newLines int, ok bool) {
+	if !strings.HasPrefix(line, "@@ ") {
+		return 0, 0, false
+	}
+	rest := strings.TrimPrefix(line, "@@ ")
+	end := strings.Index(rest, " @@")
+	if end < 0 {
+		return 0, 0, false
+	}
+	fields := strings.Fields(rest[:end])
+	if len(fields) < 2 || !strings.HasPrefix(fields[1], "+") {
+		return 0, 0, false
+	}
+	part := strings.TrimPrefix(fields[1], "+")
+	startStr, countStr, hasCount := strings.Cut(part, ",")
+	start, err := strconv.Atoi(startStr)
+	if err != nil {
+		return 0, 0, false
+	}
+	count := 1
+	if hasCount {
+		count, err = strconv.Atoi(countStr)
+		if err != nil {
+			return 0, 0, false
+		}
+	}
+	return start, count, true
+}
+
+// parseUnifiedPatch parses git's unified diff output for block-level staging
+// and rollback without depending on the editor UI package.
+func parseUnifiedPatch(raw string) ([]textPatch, error) {
+	var files []textPatch
+	var cur *textPatch
+	var hunk *textHunk
+	flushHunk := func() {
+		if cur != nil && hunk != nil {
+			cur.Hunks = append(cur.Hunks, *hunk)
+			hunk = nil
+		}
+	}
+	flushFile := func() {
+		flushHunk()
+		if cur != nil {
+			files = append(files, *cur)
+			cur = nil
+		}
+	}
+	raw = strings.TrimSuffix(raw, "\n")
+	if raw == "" {
+		return nil, nil
+	}
+	for _, line := range strings.Split(raw, "\n") {
+		switch {
+		case strings.HasPrefix(line, "diff --git "):
+			flushFile()
+			cur = &textPatch{}
+		case strings.HasPrefix(line, "--- "):
+			if cur == nil {
+				cur = &textPatch{}
+			} else if len(cur.Hunks) > 0 || hunk != nil {
+				flushFile()
+				cur = &textPatch{}
+			}
+			cur.OldName = parsePatchPath(line, "--- ")
+		case strings.HasPrefix(line, "+++ "):
+			if cur == nil {
+				cur = &textPatch{}
+			}
+			cur.NewName = parsePatchPath(line, "+++ ")
+		case strings.HasPrefix(line, "@@ "):
+			if cur == nil {
+				cur = &textPatch{}
+			}
+			flushHunk()
+			ns, nl, ok := parseHunkHeader(line)
+			if !ok {
+				return nil, fmt.Errorf("malformed diff hunk header")
+			}
+			hunk = &textHunk{NewStart: ns, NewLines: nl}
+		case hunk != nil && len(line) > 0 && (line[0] == ' ' || line[0] == '+' || line[0] == '-' || line[0] == '\\'):
+			hunk.Lines = append(hunk.Lines, line)
+		}
+	}
+	flushFile()
+	return files, nil
+}
+
 func PatchDigest(raw []byte) string { return fmt.Sprintf("%x", sha256.Sum256(raw)) }
 
 // blockText reconstructs one version of a full-context working diff. Retain
 // the new lines of checked blocks and the old lines of unchecked blocks.
-func blockText(p editor.FilePatch, mask string) (string, error) {
+func blockText(p textPatch, mask string) (string, error) {
 	var b strings.Builder
 	n := 0
 	for _, h := range p.Hunks {
@@ -78,7 +195,7 @@ func (i commitIndex) includeBlocks(ctx context.Context, ch Change) error {
 	if PatchDigest(raw) != ch.Blocks.Digest {
 		return fmt.Errorf("%s: diff changed; reopen it and review the blocks", ch.Path)
 	}
-	patches, err := editor.ParsePatch(string(raw))
+	patches, err := parseUnifiedPatch(string(raw))
 	if err != nil {
 		return err
 	}
@@ -115,7 +232,7 @@ func RollbackBlock(ctx context.Context, root, name, digest string, index int) er
 	if PatchDigest(raw) != digest {
 		return fmt.Errorf("%s: diff changed; reopen it before rolling back", name)
 	}
-	files, err := editor.ParsePatch(string(raw))
+	files, err := parseUnifiedPatch(string(raw))
 	if err != nil {
 		return err
 	}
@@ -157,10 +274,6 @@ func RollbackBlock(ctx context.Context, root, name, digest string, index int) er
 		oldStart = 0
 	}
 	header := fmt.Sprintf("--- %s\n+++ %s\n@@ -%d,%d +%d,%d @@\n", strconv.Quote("a/"+name), strconv.Quote("b/"+name), oldStart, oldCount, h.NewStart, h.NewLines)
-	cmd := command(ctx, root, "apply", "--reverse", "--whitespace=nowarn", "-")
-	cmd.Stdin = strings.NewReader(header + strings.Join(lines, "\n") + "\n")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
-	}
-	return nil
+	_, err = input(ctx, root, header+strings.Join(lines, "\n")+"\n", "apply", "--reverse", "--whitespace=nowarn", "-")
+	return err
 }

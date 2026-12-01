@@ -64,7 +64,29 @@ func (a *App) captureSession() {
 	if a.cfg.Workspaces == nil {
 		a.cfg.Workspaces = make(map[string]config.Workspace)
 	}
-	a.cfg.Workspaces[a.root] = config.Workspace{GitRoot: a.git.requestedRoot, GitExcludedRoots: a.git.excluded, GitInclusion: maps.Clone(a.git.included), GitBlocks: maps.Clone(a.git.blocks), FindDirectories: a.find.recentDirs, FindScopes: a.find.savedScopes, Layout: snapshot(a.layout), SidebarHidden: a.sidebarOff, Navigator: a.navigator, GitCommitSplit: a.git.commitSplit, GitSignOff: a.git.signOff, GitCheckWhitespace: a.git.checkWhitespace, GitCheckGoFormat: a.git.checkGoFormat, GitGroupDirectory: a.git.groupByDirectory, GitShowIgnored: a.git.showIgnored, GitFavorites: maps.Clone(a.git.favorites), WindowWidth: a.windowWidth, WindowHeight: a.windowHeight, Bookmarks: a.savedBookmarks()}
+	a.cfg.Workspaces[a.root] = config.Workspace{GitRoot: a.git.requestedRoot, GitExcludedRoots: a.git.excluded, GitInclusion: maps.Clone(a.git.included), GitBlocks: encodeGitBlocks(a.git.blocks), FindDirectories: a.find.recentDirs, FindScopes: a.find.savedScopes, Layout: snapshot(a.layout), SidebarHidden: a.sidebarOff, Navigator: a.navigator, GitCommitSplit: a.git.commitSplit, GitSignOff: a.git.signOff, GitCheckWhitespace: a.git.checkWhitespace, GitCheckGoFormat: a.git.checkGoFormat, GitGroupDirectory: a.git.groupByDirectory, GitShowIgnored: a.git.showIgnored, GitFavorites: maps.Clone(a.git.favorites), WindowWidth: a.windowWidth, WindowHeight: a.windowHeight, Bookmarks: a.savedBookmarks()}
+}
+
+func encodeGitBlocks(in map[string]git.BlockSelection) map[string]config.GitBlockSelection {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]config.GitBlockSelection, len(in))
+	for k, v := range in {
+		out[k] = config.GitBlockSelection{Digest: v.Digest, Mask: v.Mask}
+	}
+	return out
+}
+
+func decodeGitBlocks(in map[string]config.GitBlockSelection) map[string]git.BlockSelection {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]git.BlockSelection, len(in))
+	for k, v := range in {
+		out[k] = git.BlockSelection{Digest: v.Digest, Mask: v.Mask}
+	}
+	return out
 }
 
 // savedBookmarks are the bookmarks with their paths relative to the
@@ -103,7 +125,7 @@ func (a *App) restoreSession() {
 	}
 	a.git.requestedRoot, a.git.excluded = s.GitRoot, s.GitExcludedRoots
 	a.git.included = maps.Clone(s.GitInclusion)
-	a.git.blocks = maps.Clone(s.GitBlocks)
+	a.git.blocks = decodeGitBlocks(s.GitBlocks)
 	a.git.signOff, a.git.checkWhitespace, a.git.checkGoFormat = s.GitSignOff, s.GitCheckWhitespace, s.GitCheckGoFormat
 	a.git.commitSplit, a.git.groupByDirectory, a.git.showIgnored = s.GitCommitSplit, s.GitGroupDirectory, s.GitShowIgnored
 	a.git.favorites = maps.Clone(s.GitFavorites)

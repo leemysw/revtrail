@@ -31,7 +31,9 @@ func isImagePath(path string) bool {
 	return false
 }
 
-func readImage(path string) (*ui.Bitmap, error) {
+const maxImagePixels = 64_000_000
+
+func readCheckedImageBytes(path, verb string) ([]byte, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -42,14 +44,22 @@ func readImage(path string) (*ui.Bitmap, error) {
 		return nil, err
 	}
 	if len(data) > workspace.MaxSize {
-		return nil, fmt.Errorf("image is too large to preview")
+		return nil, fmt.Errorf("image is too large to %s", verb)
 	}
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("cannot decode image: %w", err)
 	}
-	if config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > 64_000_000 {
-		return nil, fmt.Errorf("image dimensions are too large to preview")
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxImagePixels {
+		return nil, fmt.Errorf("image dimensions are too large to %s", verb)
+	}
+	return data, nil
+}
+
+func readImage(path string) (*ui.Bitmap, error) {
+	data, err := readCheckedImageBytes(path, "preview")
+	if err != nil {
+		return nil, err
 	}
 	bitmap, err := ui.DecodeBitmap(data)
 	if err != nil {
@@ -89,24 +99,9 @@ func (a *App) copyPreviewImage(path string) {
 }
 
 func imagePNG(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	data, err := readCheckedImageBytes(path, "copy")
 	if err != nil {
 		return nil, err
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, workspace.MaxSize+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > workspace.MaxSize {
-		return nil, fmt.Errorf("image is too large to copy")
-	}
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	if config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > 64_000_000 {
-		return nil, fmt.Errorf("image dimensions are too large to copy")
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -119,6 +114,15 @@ func imagePNG(path string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+func (a *App) syncPreviewFocus(g *group, path string, el ui.Element, focus func()) {
+	if a.focusGroupTarget == g && g.markdownModes[path] == markdownRendered {
+		focus()
+	}
+	if a.focusGroupTarget == nil && el.FocusWithin() && a.focus != g {
+		a.focus = g
+	}
+}
+
 // svgPreview draws an SVG file's text as an image, as IntelliJ's preview,
 // following the edits; text that does not parse says so.
 func (a *App) svgPreview(c *ui.Context, g *group, d *doc) {
@@ -128,12 +132,7 @@ func (a *App) svgPreview(c *ui.Context, g *group, d *doc) {
 	}
 	pane := ui.Column(c.Key(d.path)).Grow(1).FillWidth().MinHeight(0).Padding(20).Gap(10).AlignItems(ui.Center).
 		Focusable().FocusRing(false).Label(locales.MsgImagePreviewArea())
-	if a.focusGroupTarget == g && g.markdownModes[d.path] == markdownRendered {
-		pane.Focus()
-	}
-	if a.focusGroupTarget == nil && pane.FocusWithin() && a.focus != g {
-		a.focus = g
-	}
+	a.syncPreviewFocus(g, d.path, pane, func() { pane.Focus() })
 	pane.Children(func() {
 		ui.Box(c).Grow(1).FillWidth().MinHeight(0).Center().Children(func() {
 			if d.svgErr != nil || d.svg == nil {

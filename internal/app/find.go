@@ -446,9 +446,7 @@ func (a *App) searchSymbols(query string) {
 				c, err := m.Get(ctx)
 				var out []quickSymbol
 				if err == nil {
-					if client, ok := c.(interface {
-						WorkspaceSymbols(context.Context, string) ([]lsp.WorkspaceSymbol, error)
-					}); ok {
+					if client, ok := c.(langserver.WorkspaceSymbolClient); ok {
 						var symbols []lsp.WorkspaceSymbol
 						symbols, err = client.WorkspaceSymbols(ctx, query)
 						for _, s := range symbols {

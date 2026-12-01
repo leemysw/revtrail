@@ -19,6 +19,7 @@ import (
 	"revtrail/internal/glyph"
 	"revtrail/internal/theme"
 	"revtrail/internal/widget"
+	"revtrail/internal/workspace"
 	"revtrail/locales"
 )
 
@@ -62,7 +63,7 @@ func (a *App) repoRelativePath(absPath string) (repoRoot, relPath string, ok boo
 	bestRaw := ""
 	for _, r := range a.git.roots {
 		rc := canonical(r)
-		if clean == rc || strings.HasPrefix(clean, rc+string(filepath.Separator)) {
+		if workspace.Within(rc, clean) {
 			if len(rc) > len(bestRoot) {
 				bestRoot = rc
 				bestRaw = r
@@ -71,7 +72,7 @@ func (a *App) repoRelativePath(absPath string) (repoRoot, relPath string, ok boo
 	}
 	if bestRoot == "" && a.git.root != "" {
 		rc := canonical(a.git.root)
-		if clean == rc || strings.HasPrefix(clean, rc+string(filepath.Separator)) {
+		if workspace.Within(rc, clean) {
 			bestRoot = rc
 			bestRaw = a.git.root
 		}

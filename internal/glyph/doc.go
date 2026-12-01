@@ -4,6 +4,7 @@
 //
 // 成员清单：
 //   - svgs.go：全部界面图标：icons/intellij 里 IntelliJ 的图标（Apache 2.0）与 IntelliJ 没有的自绘图标。
+//   - appicon.go：AppIcon：内嵌的应用图标（原 internal/assets）。
 //   - symbols.go：Draw：在方框里按指定颜色画图标。
 //   - fileicons.go：File / DrawFolder / FileSVG：按文件名与明暗主题画文件图标（IntelliJ 文件类型图标优先于 Pierre 的灰色图标），文件夹画 IntelliJ 的线框图标。
 //   - fileicons_gen.go：go run ./scripts/fileicons 生成的图标表，勿手改。
