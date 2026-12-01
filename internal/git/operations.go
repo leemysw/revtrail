@@ -302,8 +302,14 @@ func UndoCommit(ctx context.Context, root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := ResetBranch(ctx, root, "soft", "HEAD~1"); err != nil {
-		return "", err
+	if _, err := Command(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD~1"); err == nil {
+		if err := ResetBranch(ctx, root, "soft", "HEAD~1"); err != nil {
+			return "", err
+		}
+	} else {
+		if _, err := Command(ctx, root, "update-ref", "-d", "HEAD"); err != nil {
+			return "", err
+		}
 	}
 	return strings.TrimSpace(string(message)), nil
 }

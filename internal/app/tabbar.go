@@ -185,15 +185,14 @@ func (a *App) diffActions(c *ui.Context, g *group) {
 
 func (a *App) fileActions(c *ui.Context, g *group) {
 	p := g.active
-	g.relatedBounds = g.relatedHandle.Bounds(c)
 	relatedMenu := func(menu *ui.Menu) {
 		if menu.Item("Callers").Chosen() {
 			a.focus = g
-			a.findUsagesAt(true, ui.Point{X: g.relatedBounds.X, Y: g.relatedBounds.Y + g.relatedBounds.H}, true)
+			a.findUsages(true)
 		}
 		if menu.Item("References").Chosen() {
 			a.focus = g
-			a.findUsagesAt(false, ui.Point{X: g.relatedBounds.X, Y: g.relatedBounds.Y + g.relatedBounds.H}, true)
+			a.findUsages(false)
 		}
 	}
 	modes := []struct {
@@ -229,7 +228,7 @@ func (a *App) fileActions(c *ui.Context, g *group) {
 		ui.Box(c).Size(1, 16).Margin(0, 4).Shrink(0).Background(theme.Of(c).Separator)
 	}
 	label := locales.EditorActions()
-	more := ui.ButtonBase(c.Key("editor-actions")).Label(label).Tooltip(label).Size(28, 28).Radius(4).Center().Shrink(0).KeepFocus().Bind(&g.relatedHandle)
+	more := ui.ButtonBase(c.Key("editor-actions")).Label(label).Tooltip(label).Size(28, 28).Radius(4).Center().Shrink(0).KeepFocus()
 	if more.Hovered() || more.Pressed() {
 		more.Background(theme.Of(c).Pill)
 	}

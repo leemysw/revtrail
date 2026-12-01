@@ -507,7 +507,7 @@ func (a *App) logWindowCommits(c *ui.Context, v *gitLogWindow) {
 			})
 		}
 		if v.filter.Text != "" || v.filter.Author != "" || v.filter.Since != "" || v.filter.Paths != "" {
-			ui.Text(c, logText("gitLogFilteredGraph")).TextColor(theme.Of(c).Muted).Padding(4, 12).FillWidth()
+			ui.Text(c, locales.GitLogFilteredGraph()).TextColor(theme.Of(c).Muted).Padding(4, 12).FillWidth()
 		}
 		switch {
 		case v.err != "":
@@ -537,7 +537,7 @@ func (a *App) logWindowCommits(c *ui.Context, v *gitLogWindow) {
 				columns.hash = 0
 			}
 			graphVisible := v.filter.Text == "" && v.filter.Author == "" && v.filter.Since == "" && v.filter.Paths == ""
-			ui.ScrollHorizontal(c).Grow(1).FillWidth().TrackScroll(&v.horizontal).Label(logText("gitLogTable")).Children(func() {
+			ui.ScrollHorizontal(c).Grow(1).FillWidth().TrackScroll(&v.horizontal).Label(locales.GitLogTable()).Children(func() {
 				ui.Column(c).Width(max(width, columns.minimumWidth())).Shrink(0).FillHeight().Padding(0, 4).Children(func() {
 					ui.List(c, &v.list, len(v.commits), func(i int) {
 						if i == len(v.commits)-1 && !v.done && !v.loading {
@@ -704,7 +704,7 @@ func (a *App) userMenu(v *gitLogWindow, m *ui.Menu) {
 	}
 	m.Separator()
 	if m.Item(locales.GitLogSelectUser()).Chosen() {
-		a.ask(&gitPrompt{title: locales.GitWindowUser(), placeholder: logText("gitLogAuthor"), submitLabel: locales.GitLogApply(), value: v.filter.Author, optional: true,
+		a.ask(&gitPrompt{title: locales.GitWindowUser(), placeholder: locales.GitLogAuthor(), submitLabel: locales.GitLogApply(), value: v.filter.Author, optional: true,
 			submit: func(name string, _ bool) { v.filter.Author = strings.TrimSpace(name) }})
 	}
 }

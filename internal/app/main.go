@@ -153,6 +153,7 @@ func Main() {
 		}
 		activate := func(p *projectWindow) {
 			active = p
+			p.app.clearNotificationBadges()
 			setForeground(p)
 			if varSetMenu != nil {
 				varSetMenu()

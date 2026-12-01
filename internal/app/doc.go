@@ -99,6 +99,7 @@
 //   - terminal_selection.go：把当前选区同步给终端里的 AI 代理。
 //   - external_terminal.go：在系统终端（Terminal / iTerm 等）中打开目录。
 //   - tasks.go：Go 构建 / 测试任务的运行、停止与输出视图。
+//   - notifications.go：桌面通知、提示音、Dock 徽章与弹跳。
 //   - log_panel.go：底部 Output 面板的日志视图。
 //   - tools.go：findRipgrep / findGopls 与设置里安装、移除托管工具的后台任务；安装本身在 internal/tools。
 //   - install.go：安装 / 移除 Revtrail 自己托管的 tsrs。
@@ -109,7 +110,7 @@
 //   - font_settings.go：字体选择弹窗与预览。
 //   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
 //   - toolbar.go：顶部工具栏（项目徽标、设置）、状态栏（路径、光标、行分隔符、编码、缩进）、项目选择器与活动指示。
-//   - *_test.go：行为测试（39 个文件）；harness_test.go 是界面测试夹具。
+//   - *_test.go：行为测试（40 个文件）；harness_test.go 是界面测试夹具。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package app

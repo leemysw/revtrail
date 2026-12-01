@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -25,7 +26,29 @@ type command struct {
 	run             func(*App)
 }
 
+var (
+	commandsMu    sync.Mutex
+	cachedCmds    [2][]command
+	cachedCmdInit [2]bool
+)
+
 func commands() []command {
+	slot := 0
+	if isMac {
+		slot = 1
+	}
+	commandsMu.Lock()
+	defer commandsMu.Unlock()
+	if cachedCmdInit[slot] {
+		return cachedCmds[slot]
+	}
+	cmds := buildCommands()
+	cachedCmds[slot] = cmds
+	cachedCmdInit[slot] = true
+	return cmds
+}
+
+func buildCommands() []command {
 	cmds := []command{
 		{"New File", "Cmd+", "N", ui.Cmd, ui.KeyN, func(a *App) { a.newFile() }},
 		{"Find Action", "Cmd+Shift+", "A", ui.Cmd | ui.Shift, ui.KeyA, func(a *App) { a.openPalette() }},
@@ -36,9 +59,9 @@ func commands() []command {
 		{"Search Everywhere", "", "", 0, 0, func(a *App) { a.searchEverywhere() }},
 		{"Go to File", "Cmd+Shift+", "O", ui.Cmd | ui.Shift, ui.KeyO, func(a *App) { a.openQuickly() }},
 		{"Recent Files", "Cmd+", "E", ui.Cmd, ui.KeyE, func(a *App) { a.openRecentFiles() }},
-		{"Show Problems", "Cmd+Shift+", "M", ui.Cmd | ui.Shift, ui.KeyM, func(a *App) { a.sidebarOff, a.navigator = false, navProblems }},
-		{"Next Problem", "", "F8", 0, ui.KeyF8, func(a *App) { a.goToProblem(1) }},
-		{"Previous Problem", "Shift+", "F8", ui.Shift, ui.KeyF8, func(a *App) { a.goToProblem(-1) }},
+		{"Show Problems", "", "", 0, 0, func(a *App) { a.sidebarOff, a.navigator = false, navProblems }},
+		{"Next Problem", "", "", 0, 0, func(a *App) { a.goToProblem(1) }},
+		{"Previous Problem", "", "", 0, 0, func(a *App) { a.goToProblem(-1) }},
 		{"Go to Line", "Ctrl+", "G", ui.Ctrl, ui.KeyG, func(a *App) {
 			if a.activeEditor() != nil {
 				a.openQuickPanel(":")
@@ -46,11 +69,11 @@ func commands() []command {
 		}},
 		{"File Structure", "Cmd+", "F12", ui.Cmd, ui.KeyF12, func(a *App) { a.openQuickPanel("@") }},
 		{"Go to Symbol", "Alt+Cmd+", "O", ui.Alt | ui.Cmd, ui.KeyO, func(a *App) { a.openQuickPanel("#") }},
-		{"Toggle Preview", "Cmd+", "I", ui.Cmd, ui.KeyI, func(a *App) { a.togglePreview(a.focus) }},
+		{"Toggle Preview", "", "", 0, 0, func(a *App) { a.togglePreview(a.focus) }},
 		{"Find in Files", "Cmd+Shift+", "F", ui.Cmd | ui.Shift, ui.KeyF, func(a *App) {
 			a.openFindPopup()
 		}},
-		{"Show Git", "Cmd+", "K", ui.Cmd, ui.KeyK, func(a *App) { a.showCommitNavigator() }},
+		{"Show Git", "", "", 0, 0, func(a *App) { a.showCommitNavigator() }},
 		{"Git: Resolve Conflicts", "", "", 0, 0, func(a *App) { a.showMergeConflicts() }},
 		{"Git: Show Log", "", "", 0, 0, func(a *App) { a.showGitLogPanel() }},
 		{"Toggle Inline Diff", "", "", 0, 0, func(a *App) { a.toggleDiffLayout() }},
@@ -95,7 +118,7 @@ func commands() []command {
 			a.filter.speed = treeSearch{}
 			a.sidebarOff, a.navigator, a.filter.focus = false, navFiles, true
 		}},
-		{"Show or Hide the Navigator", "Cmd+", "B", ui.Cmd, ui.KeyB, func(a *App) {
+		{"Show or Hide the Navigator", "", "", 0, 0, func(a *App) {
 			// As IntelliJ's Project tool window key: it shows the project
 			// view, and hides it when it is showing.
 			if a.sidebarOff || a.navigator != navFiles {
@@ -104,10 +127,10 @@ func commands() []command {
 				a.sidebarOff = true
 			}
 		}},
-		{"Go Back", "Ctrl+", "-", ui.Ctrl, ui.KeyMinus, func(a *App) { a.goBack() }},
-		{"Go Forward", "Ctrl+Shift+", "-", ui.Ctrl | ui.Shift, ui.KeyMinus, func(a *App) { a.goForward() }},
+		{"Go Back", "", "", 0, 0, func(a *App) { a.goBack() }},
+		{"Go Forward", "", "", 0, 0, func(a *App) { a.goForward() }},
 		{"Focus Next Editor", "", "F6", 0, ui.KeyF6, func(a *App) { a.cycleEditorGroup(1) }},
-		{"Focus Previous Editor", "Shift+", "F6", ui.Shift, ui.KeyF6, func(a *App) { a.cycleEditorGroup(-1) }},
+		{"Focus Previous Editor", "", "", 0, 0, func(a *App) { a.cycleEditorGroup(-1) }},
 		{"Move Tab to Next Editor", "", "", 0, 0, func(a *App) { a.moveTabToNextEditor() }},
 		{"Next Tab", "Ctrl+", "Tab", ui.Ctrl, ui.KeyTab, func(a *App) { a.cycleTab(1) }},
 		{"Previous Tab", "Ctrl+Shift+", "Tab", ui.Ctrl | ui.Shift, ui.KeyTab, func(a *App) { a.cycleTab(-1) }},
@@ -128,8 +151,8 @@ func commands() []command {
 		{"Close All Tabs", "", "", 0, 0, func(a *App) { a.closeTabs(a.focus, a.focus.active, closeAllTabs) }},
 		{"Close All but Pinned", "", "", 0, 0, func(a *App) { a.closeTabs(a.focus, a.focus.active, closeUnpinnedTabs) }},
 		{"Pin Tab", "", "", 0, 0, func(a *App) { a.togglePin(a.focus, a.focus.active) }},
-		{"Add Editor on Right", "Cmd+", "D", ui.Cmd, ui.KeyD, func(a *App) { a.splitActive(sideRight) }},
-		{"Add Editor Below", "Cmd+Shift+", "D", ui.Cmd | ui.Shift, ui.KeyD, func(a *App) { a.splitActive(sideBottom) }},
+		{"Add Editor on Right", "", "", 0, 0, func(a *App) { a.splitActive(sideRight) }},
+		{"Add Editor Below", "", "", 0, 0, func(a *App) { a.splitActive(sideBottom) }},
 		{"Show or Hide the Terminal", "Alt+", "F12", ui.Alt, ui.KeyF12, func(a *App) {
 			if a.term.open && a.term.focused {
 				a.hideTerminal()
@@ -143,7 +166,7 @@ func commands() []command {
 		{"Tasks: Stop", "", "", 0, 0, func(a *App) { a.stopGoTask() }},
 		{"Show Output", "", "", 0, 0, func(a *App) { a.term.open = true; a.term.view = panelOutput; a.term.focus = nil }},
 		{"New Terminal", "Ctrl+Shift+", "`", ui.Ctrl | ui.Shift, ui.KeyBackquote, func(a *App) { a.newTerminalTab() }},
-		{"Open in External Terminal", "Cmd+Shift+", "C", ui.Cmd | ui.Shift, ui.KeyC, func(a *App) { a.openExternalTerminal() }},
+		{"Open in External Terminal", "", "", 0, 0, func(a *App) { a.openExternalTerminal() }},
 		{"Settings", "Cmd+", ",", ui.Cmd, ui.KeyComma, func(a *App) {
 			a.host.OpenSettings()
 		}},
@@ -161,7 +184,7 @@ func commands() []command {
 				st.Run(editor.Find)
 			}
 		}},
-		command{"Find Usages", "Shift+", "F12", ui.Shift, ui.KeyF12, func(a *App) { a.findUsages(false) }},
+		command{"Find Usages", "", "", 0, 0, func(a *App) { a.findUsages(false) }},
 		command{"Find Callers", "", "", 0, 0, func(a *App) { a.findUsages(true) }},
 		command{"Show Context Actions", "", "", 0, 0, func(a *App) { a.showContextActions() }},
 		command{"Reformat Code", "", "", 0, 0, func(a *App) { a.reformatCode() }},
@@ -171,7 +194,7 @@ func commands() []command {
 		command{"Extract Variable…", "", "", 0, 0, func(a *App) { a.extractVariable() }},
 		command{"Extract Method…", "", "", 0, 0, func(a *App) { a.extractMethod() }},
 		command{"Inline…", "", "", 0, 0, func(a *App) { a.inlineSymbol() }},
-		command{"Go to Definition", "", "F12", 0, 0, func(a *App) {
+		command{"Go to Definition", "", "", 0, 0, func(a *App) {
 			if st := a.activeEditor(); st != nil && st.OnDefinition != nil {
 				st.OnDefinition(st.Buffer.Offset(st.CursorPos()))
 			}
@@ -190,7 +213,7 @@ func commands() []command {
 		if n == 9 {
 			label = "Select Last Tab"
 		}
-		cmds = append(cmds, command{label, "Cmd+", fmt.Sprint(n), ui.Cmd, ui.Key1 + ui.Key(n-1), func(a *App) { a.activateTabNumber(n) }})
+		cmds = append(cmds, command{label, "", "", 0, 0, func(a *App) { a.activateTabNumber(n) }})
 	}
 	cmds = append(cmds,
 		command{"Copy Path", "", "", 0, 0, func(a *App) { a.copyActivePath() }},
@@ -198,7 +221,6 @@ func commands() []command {
 		command{"Update Project", "", "", 0, 0, func(a *App) { a.reviewUpdate() }},
 	)
 	return applyKeymap(cmds)
-
 }
 
 // commandNames are the commands' labels, as the palette lists them.

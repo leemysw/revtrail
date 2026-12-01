@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -45,10 +46,19 @@ type markdownPreview struct {
 	synced            bool
 }
 
+const (
+	mdHTMLCacheLimit     = 256
+	mdImageCacheLimit    = 64
+	mdImageRetryCooldown = 30 * time.Second
+)
+
+var mdImageSlots = make(chan struct{}, 6)
+
 type markdownImage struct {
-	src     ui.ImageSource
-	err     error
-	loading bool
+	src      ui.ImageSource
+	err      error
+	loading  bool
+	failedAt time.Time
 }
 
 func (d *doc) mdPreview() *markdownPreview {
@@ -148,6 +158,9 @@ func (a *App) markdownHTML(c *ui.Context, d *doc, src, key string) bool {
 	ps := d.mdPreview()
 	nodes, ok := ps.html[src]
 	if !ok {
+		if len(ps.html) >= mdHTMLCacheLimit {
+			clear(ps.html)
+		}
 		body := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
 		nodes, _ = html.ParseFragment(strings.NewReader(src), body)
 		ps.html[src] = nodes
@@ -540,14 +553,47 @@ func (a *App) markdownImageRow(c *ui.Context, d *doc, imgs []htmlImage, align ui
 func (a *App) markdownImageView(c *ui.Context, d *doc, im htmlImage) ui.Element {
 	ps := d.mdPreview()
 	e := ps.images[im.src]
-	if e == nil {
-		e = &markdownImage{loading: true}
-		ps.images[im.src] = e
+	needLoad := e == nil
+	if e != nil && !e.loading && e.src == nil && e.err != nil && time.Since(e.failedAt) >= mdImageRetryCooldown {
+		needLoad = true
+	}
+	if needLoad {
+		if e == nil {
+			if len(ps.images) >= mdImageCacheLimit {
+				for k, v := range ps.images {
+					if !v.loading {
+						delete(ps.images, k)
+						break
+					}
+				}
+			}
+			e = &markdownImage{}
+			ps.images[im.src] = e
+		}
+		e.loading = true
+		e.failedAt = time.Time{}
 		load := d.markdownOptions.LoadImage
 		src := im.src
+		ctx := a.wsCtx
 		go func() {
+			select {
+			case mdImageSlots <- struct{}{}:
+				defer func() { <-mdImageSlots }()
+			case <-ctx.Done():
+				a.post.Post(func() { e.loading = false; e.failedAt = time.Now() })
+				return
+			}
+			if ctx.Err() != nil {
+				a.post.Post(func() { e.loading = false; e.failedAt = time.Now() })
+				return
+			}
 			img, err := load(src)
-			a.post.Post(func() { e.src, e.err, e.loading = img, err, false })
+			a.post.Post(func() {
+				e.src, e.err, e.loading = img, err, false
+				if err != nil {
+					e.failedAt = time.Now()
+				}
+			})
 		}()
 	}
 	box := ui.ButtonBase(c).Shrink(1).MinWidth(0).Label(im.alt)

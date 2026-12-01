@@ -411,13 +411,7 @@ func (a *App) saveUntitled(d *doc, done func(bool)) {
 			}
 			snap := d.buf.Snapshot()
 			go func() {
-				f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0666)
-				if err == nil {
-					_, err = snap.WriteTo(f)
-					if e := f.Close(); err == nil {
-						err = e
-					}
-				}
+				err := writeFileAtomic(path, []byte(snap.String()), 0644)
 				a.post.Post(func() {
 					if a.gen != gen || a.docs[d.path] != d {
 						return
@@ -425,6 +419,11 @@ func (a *App) saveUntitled(d *doc, done func(bool)) {
 					d.saving = false
 					if err != nil {
 						a.note(locales.MsgCouldNotSaveFile()+err.Error(), true)
+						done(false)
+						return
+					}
+					if a.docs[path] != nil {
+						a.note(locales.MsgThatFileIsAlreadyOpen(), true)
 						done(false)
 						return
 					}

@@ -85,6 +85,7 @@ type App struct {
 	watchErr   error
 	watching   bool
 	ignored    *git.Ignored // what git ignores in the workspace, dimmed in the tree and not watched
+	ignoredSeq uint64       // drops stale rereadIgnored completions
 	git        gitState
 
 	// Documents, by path, and the editor groups showing them.
@@ -153,10 +154,13 @@ type App struct {
 	saveTimer        *time.Timer // a settings save waiting for changes to stop
 	restoringSession bool
 	theme            *ui.Theme
-	modifiers        ui.Modifiers // keyboard modifiers held this frame
 	edTheme          *editor.Theme
 	themeDark        bool
 	themeAccent      ui.Color
+	avatarClock      uint64
+	notifyBadge      int
+	notifyBounceID   int
+	notifySend       func(kind notifyKind, title, body string, sound, badge, bounce bool)
 }
 
 const (
@@ -169,11 +173,15 @@ const (
 
 // dirState is a directory of the tree: unread until opened.
 type dirState struct {
-	entries []workspace.Entry
-	loading bool
-	loaded  bool
-	err     error
-	seq     int
+	entries      []workspace.Entry
+	byPath       map[string]workspace.Entry
+	visible      []string
+	visibleReady bool
+	hiddenKey    string
+	loading      bool
+	loaded       bool
+	err          error
+	seq          int
 }
 
 // doc is an open document, one per path, shared by the groups showing
@@ -279,7 +287,6 @@ func newApp(cfg *config.Config) *App {
 		post:     platform.SchedulerFunc(func(fn func()) { fn() }),
 		host:     platform.NoDesktop{},
 		startLSP: languages.StartGopls,
-		logf:     log.Printf,
 		treeRow:  -1,
 		sidebarW: 260,
 	}
@@ -521,6 +528,11 @@ func (a *App) loadDir(dir string) {
 				return
 			}
 			d.entries, d.err, d.loaded = es, nil, true
+			d.byPath = make(map[string]workspace.Entry, len(es))
+			for _, e := range es {
+				d.byPath[e.Path] = e
+			}
+			d.visible, d.visibleReady = nil, false
 		})
 	}()
 }
@@ -564,16 +576,53 @@ func (a *App) children(p string) []string {
 }
 
 func (a *App) entryPaths(d *dirState) []string {
+	hiddenKey := ""
+	if a.cfg != nil {
+		hiddenKey = a.cfg.HiddenNames
+	}
+	if d.visibleReady && d.hiddenKey == hiddenKey {
+		return d.visible[:len(d.visible):len(d.visible)]
+	}
+	hiddenSet := parseHiddenNames(hiddenKey)
 	out := make([]string, 0, len(d.entries))
 	for _, e := range d.entries {
-		if !a.hiddenPath(e.Path) {
+		if !a.hiddenPathWith(e.Path, hiddenSet) {
 			out = append(out, e.Path)
 		}
 	}
-	return out
+	d.visible = out
+	d.hiddenKey = hiddenKey
+	d.visibleReady = true
+	return d.visible[:len(d.visible):len(d.visible)]
+}
+
+func parseHiddenNames(raw string) map[string]struct{} {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	set := map[string]struct{}{}
+	for _, name := range strings.Split(raw, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			set[name] = struct{}{}
+		}
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	return set
 }
 
 func (a *App) hiddenPath(p string) bool {
+	if a.cfg == nil {
+		return false
+	}
+	return a.hiddenPathWith(p, parseHiddenNames(a.cfg.HiddenNames))
+}
+
+func (a *App) hiddenPathWith(p string, hiddenSet map[string]struct{}) bool {
+	if len(hiddenSet) == 0 {
+		return false
+	}
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(a.root, p)
 	}
@@ -581,14 +630,9 @@ func (a *App) hiddenPath(p string) bool {
 	if err != nil {
 		return false
 	}
-	if a.cfg == nil {
-		return false
-	}
 	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
-		for _, name := range strings.Split(a.cfg.HiddenNames, ",") {
-			if name = strings.TrimSpace(name); name != "" && part == name {
-				return true
-			}
+		if _, ok := hiddenSet[part]; ok {
+			return true
 		}
 	}
 	return false
@@ -609,6 +653,10 @@ func (a *App) entry(p string) (workspace.Entry, bool) {
 	d := a.dirs[filepath.Dir(p)]
 	if d == nil {
 		return workspace.Entry{}, false
+	}
+	if d.byPath != nil {
+		e, ok := d.byPath[p]
+		return e, ok
 	}
 	for _, e := range d.entries {
 		if e.Path == p {
@@ -966,7 +1014,7 @@ func (a *App) newEditor(g *group, d *doc) *editor.State {
 	st.OnDefinition = func(offset int) { a.goToDefinition(g, d, offset) }
 	st.ContextMenu = func(menu *ui.Menu) { a.editorMenu(menu, g, d, st) }
 	st.OnHover = func(r editor.HoverRequest) { a.hoverAt(d, st, r) }
-	st.RenderHover = a.renderHover
+	st.RenderHover = func(c *ui.Context, panel ui.Element, h *editor.HoverCard) { a.renderHover(c, st, panel, h) }
 	return st
 }
 
@@ -1445,14 +1493,6 @@ func (a *App) findUsages(callers bool) {
 	if g == nil {
 		return
 	}
-	a.findUsagesAt(callers, g.caretAnchor, true)
-}
-
-func (a *App) findUsagesAt(callers bool, anchor ui.Point, validAnchor bool) {
-	g := a.focus
-	if g == nil {
-		return
-	}
 	d := a.docs[g.active]
 	st := g.eds[g.active]
 	if d == nil || d.buf == nil || st == nil {
@@ -1465,7 +1505,7 @@ func (a *App) findUsagesAt(callers bool, anchor ui.Point, validAnchor bool) {
 	}
 	if !a.cfg.IsTrusted(a.root) {
 		a.trustAsk = true
-		a.afterTrust = func() { a.findUsagesAt(callers, anchor, validAnchor) }
+		a.afterTrust = func() { a.findUsages(callers) }
 		return
 	}
 	a.term.maximized = false
@@ -1530,8 +1570,10 @@ func (a *App) findUsagesAt(callers bool, anchor ui.Point, validAnchor bool) {
 			if len(targets) == 0 {
 				if skipped > 0 {
 					a.note(locales.MsgResultsAreNotInLocalFiles(), false)
+				} else if callers {
+					a.note(locales.MsgNoCallersFound(), false)
 				} else {
-					a.note("No "+name+locales.MsgFound(), false)
+					a.note(locales.MsgNoReferencesFound(), false)
 				}
 				return
 			}

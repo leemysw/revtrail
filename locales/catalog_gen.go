@@ -6300,16 +6300,6 @@ func (msgs Messages) MsgNoTextDiffAvailableFor() string {
 	return Catalog.Format(msgs.locale, "msgNoTextDiffAvailableFor", nil)
 }
 
-// MsgDiff says " diff: "
-// in the language the app shows.
-func MsgDiff() string { return In(i18n.Locale()).MsgDiff() }
-
-// MsgDiff says " diff: "
-// in the language of msgs.
-func (msgs Messages) MsgDiff() string {
-	return Catalog.Format(msgs.locale, "msgDiff", nil)
-}
-
 // MsgName says " name"
 // in the language the app shows.
 func MsgName() string { return In(i18n.Locale()).MsgName() }
@@ -6420,16 +6410,6 @@ func (msgs Messages) MsgRemove() string {
 	return Catalog.Format(msgs.locale, "msgRemove", nil)
 }
 
-// MsgFound says " found."
-// in the language the app shows.
-func MsgFound() string { return In(i18n.Locale()).MsgFound() }
-
-// MsgFound says " found."
-// in the language of msgs.
-func (msgs Messages) MsgFound() string {
-	return Catalog.Format(msgs.locale, "msgFound", nil)
-}
-
 // MsgIncludeGoCmd says "Include: *.go, cmd/**"
 // in the language the app shows.
 func MsgIncludeGoCmd() string { return In(i18n.Locale()).MsgIncludeGoCmd() }
@@ -6450,14 +6430,24 @@ func (msgs Messages) MsgExcludeTestGo() string {
 	return Catalog.Format(msgs.locale, "msgExcludeTestGo", nil)
 }
 
-// MsgLineD says "Line %d"
+// MsgNoReferencesFound says "No references found."
 // in the language the app shows.
-func MsgLineD() string { return In(i18n.Locale()).MsgLineD() }
+func MsgNoReferencesFound() string { return In(i18n.Locale()).MsgNoReferencesFound() }
 
-// MsgLineD says "Line %d"
+// MsgNoReferencesFound says "No references found."
 // in the language of msgs.
-func (msgs Messages) MsgLineD() string {
-	return Catalog.Format(msgs.locale, "msgLineD", nil)
+func (msgs Messages) MsgNoReferencesFound() string {
+	return Catalog.Format(msgs.locale, "msgNoReferencesFound", nil)
+}
+
+// MsgNoCallersFound says "No callers found."
+// in the language the app shows.
+func MsgNoCallersFound() string { return In(i18n.Locale()).MsgNoCallersFound() }
+
+// MsgNoCallersFound says "No callers found."
+// in the language of msgs.
+func (msgs Messages) MsgNoCallersFound() string {
+	return Catalog.Format(msgs.locale, "msgNoCallersFound", nil)
 }
 
 // MsgStarting says "Starting "

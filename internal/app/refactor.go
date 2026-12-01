@@ -591,6 +591,9 @@ func editorEdits(text string, edits []lsp.TextEdit, enc string) ([]editor.Edit, 
 		if p.Line+1 < len(starts) {
 			end = starts[p.Line+1] - 1
 		}
+		if end > starts[p.Line] && text[end-1] == '\r' {
+			end--
+		}
 		line := text[starts[p.Line]:end]
 		return starts[p.Line] + min(len(line), lsp.ColumnFromLSP(line, p.Character, enc))
 	}

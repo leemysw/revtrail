@@ -87,7 +87,6 @@ func (a *App) view(c *ui.Context) {
 	}
 	a.syncIdleSaveSettings()
 	a.applyAppearance(c)
-	a.modifiers = c.Modifiers()
 	c.SetTheme(a.theme)
 	a.services = c.Services()
 	vibrant := c.Vibrancy()

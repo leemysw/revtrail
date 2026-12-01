@@ -36,23 +36,33 @@ func (k Kind) Args() []string {
 // Output retains the newest bytes and can be read while a task writes.
 type Output struct {
 	mu        sync.Mutex
-	text      string
+	buf       []byte
+	version   uint64
+	validVer  uint64
+	validText string
 	truncated bool
 	Changed   func()
 }
 
 func (o *Output) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
 	o.mu.Lock()
 	if len(p) >= MaxOutput {
-		o.text = string(p[len(p)-MaxOutput:])
+		o.buf = append(o.buf[:0], p[len(p)-MaxOutput:]...)
 		o.truncated = true
 	} else {
-		o.text += string(p)
-		if len(o.text) > MaxOutput {
-			o.text = o.text[len(o.text)-MaxOutput:]
+		need := len(o.buf) + len(p)
+		if need > MaxOutput {
+			drop := need - MaxOutput
+			copy(o.buf, o.buf[drop:])
+			o.buf = o.buf[:len(o.buf)-drop]
 			o.truncated = true
 		}
+		o.buf = append(o.buf, p...)
 	}
+	o.version++
 	o.mu.Unlock()
 	if o.Changed != nil {
 		o.Changed()
@@ -60,10 +70,21 @@ func (o *Output) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// Version increases whenever new bytes are written.
+func (o *Output) Version() uint64 {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.version
+}
+
 func (o *Output) Snapshot() (text string, truncated bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return strings.ToValidUTF8(o.text, "�"), o.truncated
+	if o.validVer != o.version || (o.version == 0 && o.validText != "") {
+		o.validText = strings.ToValidUTF8(string(o.buf), "\uFFFD")
+		o.validVer = o.version
+	}
+	return o.validText, o.truncated
 }
 
 // Run invokes Go directly. Cancellation terminates the task's process tree.

@@ -72,7 +72,6 @@ type settingsState struct {
 	query               string
 	back, forward       []string
 	fontTarget          fontTarget
-	fontOpen            bool
 	fontButton          ui.Handle
 	fontQuery           string
 	fontFilter          int
@@ -96,7 +95,6 @@ func (a *App) settingsGo(pane string) {
 	if pane == s.pane {
 		return
 	}
-	s.fontOpen = false
 	s.back = append(s.back, s.pane)
 	s.forward = nil
 	s.pane = pane
@@ -781,6 +779,9 @@ func (a *App) notificationsPane(c *ui.Context) {
 		func() {
 			labeled(c, locales.MsgDockBadge(), locales.MsgShowABadgeOnTheAppIcon())
 			if ui.Switch(c, &a.cfg.DockBadge).Label(locales.MsgDockBadge()).Changed() {
+				if !a.cfg.DockBadge {
+					a.clearNotificationBadges()
+				}
 				a.settingsChanged()
 			}
 		},
@@ -1054,7 +1055,7 @@ func (a *App) versionControlPane(c *ui.Context) {
 func (a *App) shortcutsPane(c *ui.Context) {
 	rows := []struct{ what, mods, key string }{}
 	for _, cmd := range commands() {
-		rows = append(rows, struct{ what, mods, key string }{cmd.name, cmd.mods, cmd.key})
+		rows = append(rows, struct{ what, mods, key string }{commandLabel(cmd.name), cmd.mods, cmd.key})
 	}
 	var fns []func()
 	for _, r := range rows {
@@ -1326,6 +1327,7 @@ func (a *App) terminalPane(c *ui.Context) {
 			ui.Text(c, fmt.Sprintf("%g", v)).TextColor(theme.Of(c).Muted)
 			if ui.Stepper(c, &v, 1, 10, 1).Label(locales.MsgWheelScroll()).Changed() {
 				a.cfg.TermScrollDiscrete = v
+				a.applyTerminalPrefs()
 				a.settingsChanged()
 			}
 		},
@@ -1338,6 +1340,7 @@ func (a *App) terminalPane(c *ui.Context) {
 			ui.Text(c, fmt.Sprintf("%g", v)).TextColor(theme.Of(c).Muted)
 			if ui.Stepper(c, &v, 0.25, 3, 0.25).Label(locales.MsgTrackpadScroll()).Changed() {
 				a.cfg.TermScrollPrecision = v
+				a.applyTerminalPrefs()
 				a.settingsChanged()
 			}
 		},
@@ -1376,8 +1379,7 @@ func (a *App) terminalPane(c *ui.Context) {
 				})
 			}
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				if ui.TextInput(c, &a.settings.envDraft).Label(locales.MsgEnvironmentVariable()).Placeholder("KEY=value").Width(200).Changed() {
-				}
+				ui.TextInput(c, &a.settings.envDraft).Label(locales.MsgEnvironmentVariable()).Placeholder("KEY=value").Width(200)
 				if ui.Button(c, locales.MsgAdd()).Clicked() {
 					if kv := strings.TrimSpace(a.settings.envDraft); strings.Contains(kv, "=") {
 						a.cfg.TermEnv = append(slices.Clone(a.cfg.TermEnv), kv)

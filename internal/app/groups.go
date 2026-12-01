@@ -40,15 +40,22 @@ type group struct {
 	diffs                map[string]*gitDiffTab
 	tabSel               int
 	focusHandle          ui.Handle
-	relatedHandle        ui.Handle
-	relatedBounds        ui.Rect
 	pointerAnchor        ui.Point
-	pointerInEditor      bool
 	// changeBars are the Git change bars the editor shows, in the window,
 	// and changeBarPress is whether a press on one is being taken.
-	changeBars     []changeBar
-	changeBarPress bool
-	caretAnchor    ui.Point
+	changeBars         []changeBar
+	changeBarPress     bool
+	caretAnchor        ui.Point
+	charWidthFont      string
+	charWidthSize      float32
+	charWidth          float32
+	caretMeasurePath   string
+	caretMeasureVer    uint64
+	caretMeasurePos    editor.Pos
+	caretMeasureFont   string
+	caretMeasureSize   float32
+	caretMeasureWidth  float32
+	caretMeasureCached bool
 }
 
 // goTo is a place to show in a document: a position of the buffer, or
@@ -355,6 +362,14 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 		}
 		to.addTab(path, at)
 		delete(from.diffs, path)
+		pinned := from.pinned[path]
+		delete(from.pinned, path)
+		if pinned {
+			if to.pinned == nil {
+				to.pinned = map[string]bool{}
+			}
+			to.pinned[path] = true
+		}
 		from.order = slices.DeleteFunc(from.order, func(p string) bool { return p == path })
 		from.mru = slices.DeleteFunc(from.mru, func(p string) bool { return p == path })
 		if from.active == path {
@@ -370,6 +385,7 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 		return
 	}
 	ed := from.eds[path]
+	pinned := from.pinned[path]
 	previewMarkdown := from.markdownModes[path]
 	previewHex := from.hexPreview[path]
 	hexList := from.hexLists[path]
@@ -380,6 +396,12 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 		ed = to.eds[path] // it shows there already: keep that one
 	}
 	to.addTab(path, at)
+	if pinned {
+		if to.pinned == nil {
+			to.pinned = map[string]bool{}
+		}
+		to.pinned[path] = true
+	}
 	if !alreadyOpen {
 		to.markdownModes[path] = previewMarkdown
 	}
@@ -400,6 +422,9 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 			to.hexControls = map[string]*hexControl{}
 		}
 		to.hexControls[path] = hexCtl
+	} else if alreadyOpen && hexCtl != nil && hexCtl.cancel != nil {
+		hexCtl.cancel()
+		hexCtl.cancel = nil
 	}
 	if ed != nil {
 		to.eds[path] = ed
@@ -410,6 +435,7 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 	// Close it in from without letting the document go.
 	from.order = slices.DeleteFunc(from.order, func(p string) bool { return p == path })
 	from.mru = slices.DeleteFunc(from.mru, func(p string) bool { return p == path })
+	delete(from.pinned, path)
 	delete(from.eds, path)
 	delete(from.pending, path)
 	delete(from.markdownModes, path)

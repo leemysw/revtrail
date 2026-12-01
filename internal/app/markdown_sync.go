@@ -59,7 +59,6 @@ func (ps *markdownPreview) track(lines int) []previewMark {
 		}
 		out = append(out, m)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].line < out[j].line })
 	end := previewMark{line: float32(lines), y: ps.page.H - 64}
 	if n := len(out); n == 0 || end.line > out[n-1].line && end.y >= out[n-1].y {
 		out = append(out, end)

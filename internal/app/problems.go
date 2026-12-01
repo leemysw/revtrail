@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -33,8 +32,6 @@ type problemLocation struct {
 	diagnostic editor.Diagnostic
 	ordinal    int
 }
-
-func problemText(key string) string { return locales.Catalog.Format(i18n.Locale(), key, nil) }
 
 func (a *App) problemLocations() []problemLocation {
 	var rows []problemLocation
@@ -86,33 +83,33 @@ func (a *App) openProblem(p problemLocation) {
 
 func (a *App) problemsNavigator(c *ui.Context) {
 	ui.Column(c).FillWidth().Padding(8, 10).Gap(6).Children(func() {
-		ui.Text(c, problemText("problemsList")).Bold()
-		ui.SearchField(c, &a.problems.query).Label(problemText("filterProblems")).Placeholder(problemText("filterProblems")).FillWidth()
-		ui.Text(c, problemText("problemsOpenFiles")).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted).FillWidth()
+		ui.Text(c, locales.ProblemsList()).Bold()
+		ui.SearchField(c, &a.problems.query).Label(locales.FilterProblems()).Placeholder(locales.FilterProblems()).FillWidth()
+		ui.Text(c, locales.ProblemsOpenFiles()).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted).FillWidth()
 	})
 	rows := a.problemLocations()
 	if len(rows) == 0 {
-		text := problemText("noProblemsOpenFiles")
+		text := locales.NoProblemsOpenFiles()
 		if strings.TrimSpace(a.problems.query) != "" {
-			text = problemText("noMatchingProblems")
+			text = locales.NoMatchingProblems()
 		}
 		ui.Text(c, text).TextColor(theme.Of(c).Muted).Padding(10, 12).FillWidth()
 		return
 	}
-	ui.List(c, &a.problems.list, len(rows)).ItemKey(func(i int) any { return rows[i] }).Grow(1).FillWidth().Label(problemText("problemsList")).Rows(func(item ui.ListRow) {
+	ui.List(c, &a.problems.list, len(rows)).ItemKey(func(i int) any { return rows[i] }).Grow(1).FillWidth().Label(locales.ProblemsList()).Rows(func(item ui.ListRow) {
 		c := item.Context
 		p := rows[item.Index]
 		d := a.docs[p.path]
 		pos := d.buf.Pos(p.diagnostic.Start)
-		label := problemText("problemError")
+		label := locales.ProblemError()
 		color := theme.Of(c).Err
 		switch p.diagnostic.Severity {
 		case editor.SeverityWarning:
-			label, color = problemText("problemWarning"), theme.Of(c).Muted
+			label, color = locales.ProblemWarning(), theme.Of(c).Muted
 		case editor.SeverityInfo:
-			label, color = problemText("problemInfo"), theme.Of(c).Muted
+			label, color = locales.ProblemInfo(), theme.Of(c).Muted
 		case editor.SeverityHint:
-			label, color = problemText("problemHint"), theme.Of(c).Dim
+			label, color = locales.ProblemHint(), theme.Of(c).Dim
 		}
 		location := fmt.Sprintf("%s:%d:%d", workspace.RelPath(a.root, p.path), pos.Line+1, pos.Col+1)
 		row := ui.ButtonBase(c).FillWidth().Padding(7, 10).Label(label + ": " + p.diagnostic.Message + " — " + location).Tooltip(p.diagnostic.Message).AlignItems(ui.Start)

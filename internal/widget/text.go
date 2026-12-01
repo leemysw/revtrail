@@ -68,8 +68,8 @@ func HighlightTextStyle(c *ui.Context, name string, hits []int, off int, fontSiz
 
 func ShortErr(err error) string {
 	s := err.Error()
-	if len(s) > 80 {
-		s = s[:77] + "…"
+	if r := []rune(s); len(r) > 80 {
+		return string(r[:79]) + "…"
 	}
 	return s
 }

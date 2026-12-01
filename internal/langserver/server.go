@@ -69,14 +69,18 @@ type Options struct {
 type Server struct {
 	o Options
 
-	mu       sync.Mutex
-	state    State
-	err      error
-	client   Client
-	starting chan struct{}
-	docs     map[string]*document // by URI
-	closed   bool
-	attempt  int // counts starts, so a late exit of an old server is ignored
+	stopCtx    context.Context
+	stopCancel context.CancelFunc
+
+	mu         sync.Mutex
+	state      State
+	err        error
+	client     Client
+	starting   chan struct{}
+	docs       map[string]*document // by URI
+	pullCancel map[string]context.CancelFunc
+	closed     bool
+	attempt    int // counts starts, so a late exit of an old server is ignored
 
 	// out sends the documents' notifications, in order, on a goroutine
 	// of its own: a write that blocks on a busy server never holds mu.
@@ -94,7 +98,15 @@ func New(o Options) *Server {
 	if o.Language == nil {
 		o.Language = func(string) string { return "go" }
 	}
-	s := &Server{o: o, docs: map[string]*document{}, out: newOutbox()}
+	stopCtx, stopCancel := context.WithCancel(context.Background())
+	s := &Server{
+		o:          o,
+		stopCtx:    stopCtx,
+		stopCancel: stopCancel,
+		docs:       map[string]*document{},
+		pullCancel: map[string]context.CancelFunc{},
+		out:        newOutbox(),
+	}
 	go s.out.loop()
 	return s
 }
@@ -106,8 +118,7 @@ func (s *Server) Status() (State, error) {
 	return s.state, s.err
 }
 
-func (s *Server) setState(st State, err error) {
-	s.state, s.err = st, err
+func (s *Server) notifyState(st State, err error) {
 	if s.o.OnState != nil {
 		s.o.OnState(st, err)
 	}
@@ -125,6 +136,7 @@ func (s *Server) get(ctx context.Context, recover bool) (Client, error) {
 		s.mu.Unlock()
 		return nil, context.Canceled
 	}
+	notifyStarting := false
 	switch s.state {
 	case Ready:
 		c := s.client
@@ -145,11 +157,15 @@ func (s *Server) get(ctx context.Context, recover bool) (Client, error) {
 	case Off:
 		s.starting = make(chan struct{})
 		s.attempt++
-		s.setState(Starting, nil)
+		s.state, s.err = Starting, nil
+		notifyStarting = true
 		go s.run(s.starting, s.attempt)
 	}
 	wait := s.starting
 	s.mu.Unlock()
+	if notifyStarting {
+		s.notifyState(Starting, nil)
+	}
 	select {
 	case <-wait:
 		return s.get(ctx, recover)
@@ -161,35 +177,46 @@ func (s *Server) get(ctx context.Context, recover bool) (Client, error) {
 // retryIf forgets the failure err, if it is still the server's.
 func (s *Server) retryIf(err error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	changed := false
 	if s.state == Failed && s.err == err {
-		s.setState(Off, nil)
+		s.state, s.err = Off, nil
+		changed = true
+	}
+	s.mu.Unlock()
+	if changed {
+		s.notifyState(Off, nil)
 	}
 }
 
 func (s *Server) run(done chan struct{}, attempt int) {
 	defer close(done)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(s.stopCtx, 2*time.Minute)
 	defer cancel()
 	c, err := s.o.Start(ctx, s.o.Root, func(err error) { s.exited(attempt, err) })
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed {
+		s.mu.Unlock()
 		if c != nil {
 			go c.Shutdown(3 * time.Second)
 		}
 		return
 	}
 	if err != nil {
-		s.setState(Failed, err)
+		s.state, s.err = Failed, err
+		s.mu.Unlock()
+		s.notifyState(Failed, err)
 		return
 	}
 	if s.state == Failed {
+		s.mu.Unlock()
 		return // it exited as soon as it started
 	}
 	if !c.HasDefinition() {
+		errDef := errors.New("the language server does not support Go to Definition")
+		s.state, s.err = Failed, errDef
+		s.mu.Unlock()
 		go c.Shutdown(3 * time.Second)
-		s.setState(Failed, errors.New("the language server does not support Go to Definition"))
+		s.notifyState(Failed, errDef)
 		return
 	}
 	s.client = c
@@ -199,26 +226,36 @@ func (s *Server) run(done chan struct{}, attempt int) {
 		dc.SetDiagnosticsHandler(func(uri string, version *int, ds []lsp.Diagnostic) { s.published(c, uri, version, ds) })
 	}
 	s.docs = map[string]*document{}
-	s.setState(Ready, nil)
+	s.state, s.err = Ready, nil
+	s.mu.Unlock()
+	s.notifyState(Ready, nil)
 }
 
 func (s *Server) exited(attempt int, err error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed || attempt != s.attempt {
+		s.mu.Unlock()
 		return
 	}
 	s.client = nil
 	s.docs = map[string]*document{}
-	s.setState(Failed, fmt.Errorf("%s stopped: %w", s.o.Name, err))
+	stopErr := fmt.Errorf("%s stopped: %w", s.o.Name, err)
+	s.state, s.err = Failed, stopErr
+	s.mu.Unlock()
+	s.notifyState(Failed, stopErr)
 }
 
 // Retry forgets a failure, so the next request starts the server again.
 func (s *Server) Retry() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	changed := false
 	if s.state == Failed {
-		s.setState(Off, nil)
+		s.state, s.err = Off, nil
+		changed = true
+	}
+	s.mu.Unlock()
+	if changed {
+		s.notifyState(Off, nil)
 	}
 }
 
@@ -227,6 +264,10 @@ func (s *Server) Retry() {
 // The bookkeeping is under mu; the text goes out on the outbox.
 func (s *Server) Sync(ctx context.Context, c Client, docURI string, snap editor.Snapshot) error {
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return context.Canceled
+	}
 	if c != s.client {
 		s.mu.Unlock()
 		return fmt.Errorf("%s restarted", s.o.Name)
@@ -253,23 +294,34 @@ func (s *Server) queueSync(c Client, docURI string, snap editor.Snapshot) <-chan
 		s.docs[docURI] = d
 		path, _ := uri.ToPath(docURI)
 		language := s.o.Language(path)
-		s.out.push(func() {
+		s.out.push(func(aborted bool) {
+			if aborted {
+				s.rollbackOpen(c, docURI, d)
+				done <- context.Canceled
+				return
+			}
 			err := c.DidOpen(docURI, language, 1, snap.String())
+			if err != nil {
+				s.rollbackOpen(c, docURI, d)
+				s.logf("document open failed: %v", err)
+			}
 			done <- err
 			if err == nil {
 				s.pull(c, docURI, snap)
-			} else {
-				s.logf("document open failed: %v", err)
 			}
 		})
-	case d.bufVersion == snap.Version():
+	case snap.Version() <= d.bufVersion:
 		done <- nil
 	default:
 		d.version++
 		d.bufVersion = snap.Version()
 		d.snap = snap
 		v := d.version
-		s.out.push(func() {
+		s.out.push(func(aborted bool) {
+			if aborted {
+				done <- context.Canceled
+				return
+			}
 			err := c.DidChange(docURI, v, snap.String())
 			done <- err
 			if err == nil {
@@ -280,6 +332,14 @@ func (s *Server) queueSync(c Client, docURI string, snap editor.Snapshot) <-chan
 		})
 	}
 	return done
+}
+
+func (s *Server) rollbackOpen(c Client, docURI string, d *document) {
+	s.mu.Lock()
+	if s.client == c && s.docs[docURI] == d {
+		delete(s.docs, docURI)
+	}
+	s.mu.Unlock()
 }
 
 func (s *Server) logf(format string, args ...any) {
@@ -311,12 +371,25 @@ func (s *Server) pull(c Client, docURI string, snap editor.Snapshot) {
 	if !ok {
 		return
 	}
+	ctx, cancel := context.WithTimeout(s.stopCtx, 20*time.Second)
+	s.mu.Lock()
+	if s.closed || c != s.client {
+		s.mu.Unlock()
+		cancel()
+		return
+	}
+	if prev := s.pullCancel[docURI]; prev != nil {
+		prev()
+	}
+	s.pullCancel[docURI] = cancel
+	s.mu.Unlock()
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		ds, full, err := dc.Diagnostics(ctx, docURI)
 		if err != nil {
-			s.logf("diagnostics failed: %v", err)
+			if ctx.Err() == nil {
+				s.logf("diagnostics failed: %v", err)
+			}
 			return
 		}
 		if !full {
@@ -336,7 +409,7 @@ func (s *Server) pull(c Client, docURI string, snap editor.Snapshot) {
 func (s *Server) Changed(docURI string, snap editor.Snapshot) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, open := s.docs[docURI]; open && s.client != nil {
+	if _, open := s.docs[docURI]; open && s.client != nil && !s.closed {
 		s.queueSync(s.client, docURI, snap)
 	}
 }
@@ -345,21 +418,39 @@ func (s *Server) Changed(docURI string, snap editor.Snapshot) {
 func (s *Server) Close(docURI string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if prev := s.pullCancel[docURI]; prev != nil {
+		prev()
+		delete(s.pullCancel, docURI)
+	}
 	if _, ok := s.docs[docURI]; ok && s.client != nil {
 		delete(s.docs, docURI)
 		c := s.client
-		s.out.push(func() { c.DidClose(docURI) })
+		s.out.push(func(aborted bool) {
+			if !aborted {
+				c.DidClose(docURI)
+			}
+		})
+	}
+}
+
+func (s *Server) cancelPullsLocked() {
+	for uri, cancel := range s.pullCancel {
+		cancel()
+		delete(s.pullCancel, uri)
 	}
 }
 
 // Stop shuts the server down, in the background; the Server is done.
 func (s *Server) Stop() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.closed = true
+	s.cancelPullsLocked()
+	c := s.client
+	s.client = nil
+	s.mu.Unlock()
+	s.stopCancel()
 	s.out.stop()
-	if c := s.client; c != nil {
-		s.client = nil
+	if c != nil {
 		go c.Shutdown(3 * time.Second)
 	}
 }
@@ -368,10 +459,12 @@ func (s *Server) Stop() {
 func (s *Server) StopWait(timeout time.Duration) {
 	s.mu.Lock()
 	s.closed = true
-	s.out.stop()
+	s.cancelPullsLocked()
 	c := s.client
 	s.client = nil
 	s.mu.Unlock()
+	s.stopCancel()
+	s.out.stop()
 	if c != nil {
 		c.Shutdown(timeout)
 	}
@@ -380,19 +473,25 @@ func (s *Server) StopWait(timeout time.Duration) {
 // outbox runs functions one after the other on its goroutine, in the
 // order they were pushed; pushing never blocks.
 type outbox struct {
-	mu   sync.Mutex
-	q    []func()
-	wake chan struct{}
-	quit chan struct{}
-	once sync.Once
+	mu     sync.Mutex
+	q      []func(bool)
+	closed bool
+	wake   chan struct{}
+	quit   chan struct{}
+	once   sync.Once
 }
 
 func newOutbox() *outbox {
 	return &outbox{wake: make(chan struct{}, 1), quit: make(chan struct{})}
 }
 
-func (o *outbox) push(fn func()) {
+func (o *outbox) push(fn func(bool)) {
 	o.mu.Lock()
+	if o.closed {
+		o.mu.Unlock()
+		fn(true)
+		return
+	}
 	o.q = append(o.q, fn)
 	o.mu.Unlock()
 	select {
@@ -407,21 +506,38 @@ func (o *outbox) loop() {
 		q := o.q
 		o.q = nil
 		o.mu.Unlock()
-		for _, fn := range q {
+		for i, fn := range q {
 			select {
 			case <-o.quit:
+				for _, rem := range q[i:] {
+					rem(true)
+				}
 				return
 			default:
 			}
-			fn()
+			fn(false)
 		}
 		select {
 		case <-o.wake:
 		case <-o.quit:
+			o.mu.Lock()
+			rem := o.q
+			o.q = nil
+			o.mu.Unlock()
+			for _, fn := range rem {
+				fn(true)
+			}
 			return
 		}
 	}
 }
 
-// stop ends the loop; what is still queued is dropped.
-func (o *outbox) stop() { o.once.Do(func() { close(o.quit) }) }
+// stop ends the loop and aborts any queued work so callers waiting on it wake up.
+func (o *outbox) stop() {
+	o.once.Do(func() {
+		o.mu.Lock()
+		o.closed = true
+		o.mu.Unlock()
+		close(o.quit)
+	})
+}

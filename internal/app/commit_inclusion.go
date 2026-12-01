@@ -43,15 +43,15 @@ func (g *gitState) includedChanges() []git.Change {
 }
 
 func (g *gitState) syncInclusion(changes []git.Change) {
-	if len(g.included) == 0 {
-		return
-	}
-	current := make(map[string]bool)
 	for name := range g.blocks {
 		if !slices.ContainsFunc(changes, func(ch git.Change) bool { return changeID(ch) == name && ch.Status() != '!' }) {
 			delete(g.blocks, name)
 		}
 	}
+	if len(g.included) == 0 {
+		return
+	}
+	current := make(map[string]bool)
 	for _, ch := range changes {
 		if v, ok := g.included[changeID(ch)]; ok {
 			current[changeID(ch)] = v

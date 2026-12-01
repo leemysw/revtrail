@@ -111,3 +111,46 @@ func TestDiffFilesWithoutDirAndSeparateStderr(t *testing.T) {
 		t.Fatalf("unexpected stdout=%q err=%v", out, err)
 	}
 }
+
+func TestDiscardStagedRenameAndUndoInitialCommit(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	mustGit := func(args ...string) {
+		t.Helper()
+		if out, err := Command(ctx, root, args...); err != nil {
+			t.Fatalf("git %v: %v (%s)", args, err, out)
+		}
+	}
+	mustGit("init", "-q")
+	mustGit("config", "commit.gpgsign", "false")
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustGit("add", "a.txt")
+	mustGit("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "initial")
+
+	// Stage a rename and discard it.
+	mustGit("mv", "a.txt", "b.txt")
+	changes, err := WorktreeStatus(ctx, root)
+	if err != nil || len(changes) != 1 || changes[0].Index != 'R' {
+		t.Fatalf("staged rename status = %+v err=%v", changes, err)
+	}
+	if err := DiscardTrackedChange(ctx, root, changes[0]); err != nil {
+		t.Fatalf("DiscardTrackedChange staged rename: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "a.txt")); err != nil {
+		t.Fatalf("a.txt not restored: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "b.txt")); !os.IsNotExist(err) {
+		t.Fatalf("b.txt still exists: %v", err)
+	}
+
+	// Undo the sole initial root commit.
+	msg, err := UndoCommit(ctx, root)
+	if err != nil || msg != "initial" {
+		t.Fatalf("UndoCommit initial = %q, %v", msg, err)
+	}
+	if h := Head(ctx, root); h != "" {
+		t.Fatalf("HEAD still exists after undoing initial commit: %q", h)
+	}
+}

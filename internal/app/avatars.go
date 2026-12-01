@@ -7,6 +7,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -18,13 +19,20 @@ import (
 	"revtrail/internal/theme"
 )
 
-// Authors' pictures, read off the UI thread once per address and kept
-// for the app's life; initials show until one comes, and where there is
-// none.
+// Authors' pictures, read off the UI thread once per address and kept in a
+// bounded LRU cache; initials show until one comes, and where there is none.
+
+const (
+	avatarCacheLimit    = 256
+	avatarRetryCooldown = time.Minute
+)
 
 type avatarEntry struct {
-	bitmap  *ui.Bitmap
-	loading bool
+	bitmap    *ui.Bitmap
+	loading   bool
+	permanent bool // ErrNone: no picture exists, do not keep retrying
+	failedAt  time.Time
+	used      uint64
 }
 
 var (
@@ -34,6 +42,23 @@ var (
 
 // avatarFetch is avatar.Fetch in the app; tests take the network away.
 var avatarFetch = avatar.Fetch
+
+func (a *App) evictOldestAvatar() {
+	var oldestKey string
+	var oldestUsed uint64
+	first := true
+	for k, v := range a.avatars {
+		if v.loading {
+			continue
+		}
+		if first || v.used < oldestUsed {
+			oldestKey, oldestUsed, first = k, v.used, false
+		}
+	}
+	if !first {
+		delete(a.avatars, oldestKey)
+	}
+}
 
 // avatarOf is the picture of email, or nil while it is read or when
 // there is none.
@@ -45,11 +70,28 @@ func (a *App) avatarOf(email string) *ui.Bitmap {
 	if a.avatars == nil {
 		a.avatars = map[string]*avatarEntry{}
 	}
+	a.avatarClock++
 	if e := a.avatars[key]; e != nil {
-		return e.bitmap
+		e.used = a.avatarClock
+		if e.bitmap != nil || e.loading || e.permanent || time.Since(e.failedAt) < avatarRetryCooldown {
+			return e.bitmap
+		}
+		// Retry after a transient network error cooled down.
+		e.loading = true
+		e.failedAt = time.Time{}
+		a.fetchAvatar(e, key)
+		return nil
 	}
-	e := &avatarEntry{loading: true}
+	if len(a.avatars) >= avatarCacheLimit {
+		a.evictOldestAvatar()
+	}
+	e := &avatarEntry{loading: true, used: a.avatarClock}
 	a.avatars[key] = e
+	a.fetchAvatar(e, key)
+	return nil
+}
+
+func (a *App) fetchAvatar(e *avatarEntry, key string) {
 	urls := avatar.URLs(key, hostName(a.git.web) == "GitHub", 128)
 	go func() {
 		avatarSlots <- struct{}{}
@@ -61,11 +103,17 @@ func (a *App) avatarOf(email string) *ui.Bitmap {
 		if err == nil {
 			bmp, _ = ui.DecodeBitmap(data)
 		}
+		permanent := errors.Is(err, avatar.ErrNone)
+		failed := err != nil && !permanent
 		a.post.Post(func() {
 			e.loading, e.bitmap = false, bmp
+			if permanent {
+				e.permanent = true
+			} else if failed {
+				e.failedAt = time.Now()
+			}
 		})
 	}()
-	return nil
 }
 
 // personAvatar is the picture of someone, size DIPs across, as Peek's:

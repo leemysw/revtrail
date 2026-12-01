@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/git"
+	"revtrail/locales"
 )
 
 func TestGitLogTableColumnsFilterAndNavigation(t *testing.T) {
@@ -55,7 +56,7 @@ func TestGitLogTableColumnsFilterAndNavigation(t *testing.T) {
 	}
 	h.tt.Key(0, ui.KeyEnter)
 	h.settleLog(v)
-	if !h.tt.HasText(logText("gitLogFilteredGraph")) || h.tt.HasText("Graph "+v.commits[0].Short) {
+	if !h.tt.HasText(locales.GitLogFilteredGraph()) || h.tt.HasText("Graph "+v.commits[0].Short) {
 		t.Fatal("filtered list still presents complete topology")
 	}
 	if err := h.tt.Click("Add B on the side"); err != nil {
@@ -70,7 +71,7 @@ func TestGitLogTableColumnsFilterAndNavigation(t *testing.T) {
 	// Clear through the model because the click moved keyboard focus to the row.
 	v.filter.Text = ""
 	h.settleLog(v)
-	if h.tt.HasText(logText("gitLogFilteredGraph")) || !h.tt.HasText("Graph "+head.Short) {
+	if h.tt.HasText(locales.GitLogFilteredGraph()) || !h.tt.HasText("Graph "+head.Short) {
 		t.Fatal("clearing filter did not restore graph")
 	}
 	h.tt = ui.NewTester(h.a.view, 600, 700)

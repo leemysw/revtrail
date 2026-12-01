@@ -100,20 +100,37 @@ func (a *App) submitRename(q *renamePrompt) {
 }
 
 func (a *App) renamed(old, dst string) {
-	for _, entries := range [][]nav.Entry{a.hist.Back, a.hist.Forward} {
+	rewrite := func(p string) (string, bool) {
+		if !workspace.Within(old, p) {
+			return p, false
+		}
+		rel, _ := filepath.Rel(old, p)
+		return filepath.Join(dst, rel), true
+	}
+	for _, entries := range [][]nav.Entry{a.hist.Back, a.hist.Forward, a.bookmarks, a.visited.List, a.edits.List} {
 		for i := range entries {
-			if workspace.Within(old, entries[i].Path) {
-				rel, _ := filepath.Rel(old, entries[i].Path)
-				entries[i].Path = filepath.Join(dst, rel)
+			if next, ok := rewrite(entries[i].Path); ok {
+				entries[i].Path = next
 			}
 		}
 	}
-	for path, d := range a.docs {
-		if !workspace.Within(old, path) {
+	for i, p := range a.recent {
+		if next, ok := rewrite(p); ok {
+			a.recent[i] = next
+		}
+	}
+	var moved []string
+	for path := range a.docs {
+		if workspace.Within(old, path) {
+			moved = append(moved, path)
+		}
+	}
+	for _, path := range moved {
+		d := a.docs[path]
+		if d == nil {
 			continue
 		}
-		rel, _ := filepath.Rel(old, path)
-		next := filepath.Join(dst, rel)
+		next, _ := rewrite(path)
 		if m := a.serverFor(path); m != nil {
 			m.Close(d.uri)
 		}

@@ -124,6 +124,9 @@ func (a *App) applyEvents(evs []mygo.FileEvent) {
 			old := filepath.Join(a.root, filepath.FromSlash(ev.OldPath))
 			dirs[filepath.Dir(old)] = true
 			a.removed(old)
+			if d := a.docs[p]; d != nil {
+				a.reloadDoc(d)
+			}
 		case mygo.FileRemove:
 			a.removed(p)
 		case mygo.FileCreate, mygo.FileWrite:
@@ -237,11 +240,12 @@ var readIgnored = func(ctx context.Context, root string) *git.Ignored {
 // for the tree; the watch keeps what it was started with until the
 // workspace opens again.
 func (a *App) rereadIgnored() {
-	root, ctx, gen := a.root, a.wsCtx, a.gen
+	a.ignoredSeq++
+	root, ctx, gen, seq := a.root, a.wsCtx, a.gen, a.ignoredSeq
 	go func() {
 		ig := readIgnored(ctx, root)
 		a.post.Post(func() {
-			if a.gen == gen {
+			if a.gen == gen && a.ignoredSeq == seq {
 				a.ignored = ig
 			}
 		})
