@@ -21,6 +21,7 @@ import (
 	"revtrail/internal/lsp"
 	"revtrail/internal/nav"
 	"revtrail/internal/syntax"
+	"revtrail/internal/tools"
 	"revtrail/internal/uri"
 	"revtrail/internal/workspace"
 	"revtrail/locales"
@@ -280,6 +281,8 @@ func (a *App) serverFor(path string) *langserver.Server {
 		return a.langs[langGo].server
 	case languages.TypeScriptLanguage(path) != "":
 		return a.langs[langTS].server
+	case languages.PythonLanguage(path) != "":
+		return a.langs[langPython].server
 	case languages.CMakeLanguage(path) != "":
 		return a.langs[langCMake].server
 	case languages.ClangLanguage(path) != "":
@@ -324,6 +327,28 @@ func (a *App) resetTypeScriptServer() {
 		a.serverStateCallback(langTS, "tsrs", a.gen, sl.epoch),
 		a.diagnosticsHandler(a.gen),
 		a.serverLog("tsrs"),
+	)
+}
+
+func (a *App) resetPythonServer() {
+	sl := &a.langs[langPython]
+	if sl.server != nil {
+		sl.server.Stop()
+		sl.server = nil
+	}
+	sl.epoch++
+	sl.state, sl.err = langserver.Off, nil
+	if a.root == "" {
+		return
+	}
+	tyPath := tools.TyPath()
+	sl.server = languages.NewPythonServer(
+		a.root,
+		languages.StartTy(a.serverLog("ty"), tyPath),
+		a.serverStateCallback(langPython, "ty", a.gen, sl.epoch),
+		a.diagnosticsHandler(a.gen),
+		a.serverLog("ty"),
+		tyPath,
 	)
 }
 

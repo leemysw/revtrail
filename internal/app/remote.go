@@ -256,7 +256,7 @@ func (a *App) runSyncGit(doing string, done func(), background, refreshFiles boo
 					}
 					a.showMergeConflicts()
 				default:
-					a.note(locales.MsgGit()+gitErrLine(err), true)
+					a.noteGitError(err)
 				}
 			} else {
 				done()
@@ -323,11 +323,17 @@ func (a *App) gitUpdateMode() string {
 	return a.cfg.GitUpdateMode
 }
 
-// tracked are the repositories whose HEAD tracks a branch to pull.
+// tracked are the repositories whose HEAD tracks an existing remote branch to pull.
 func (a *App) tracked() []string {
 	var roots []string
 	for _, r := range a.syncRoots() {
-		if r == a.git.root && a.git.upstream != "" || r != a.git.root && a.git.repositories[r].upstream != "" {
+		if r == a.git.root {
+			if a.git.upstream != "" && !a.git.upstreamGone {
+				roots = append(roots, r)
+			}
+			continue
+		}
+		if snap := a.git.repositories[r]; snap.upstream != "" && !snap.upstreamGone {
 			roots = append(roots, r)
 		}
 	}

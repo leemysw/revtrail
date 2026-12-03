@@ -365,6 +365,8 @@ func (a *App) activeLang() (langKind, string) {
 		switch {
 		case languages.TypeScriptLanguage(p) != "":
 			return langTS, "tsrs"
+		case languages.PythonLanguage(p) != "":
+			return langPython, "ty"
 		case languages.ClangLanguage(p) != "":
 			return langClang, "clangd"
 		case languages.CMakeLanguage(p) != "":

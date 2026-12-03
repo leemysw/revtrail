@@ -65,6 +65,7 @@
 | --- | --- |
 | **Go** | `gopls`（支持应用内托管安装） |
 | **TypeScript / JavaScript** | `tsrs`（支持应用内托管安装） |
+| **Python** | `ty`（支持应用内托管安装） |
 | **C / C++ / Objective-C** | `clangd` |
 | **CMake** | `cmake-language-server` |
 

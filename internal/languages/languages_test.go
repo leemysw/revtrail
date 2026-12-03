@@ -101,3 +101,50 @@ func TestManagedTypeScriptPaths(t *testing.T) {
 		t.Fatal("a folder without the server is reported as installed")
 	}
 }
+
+func TestPythonLanguageAndFindTy(t *testing.T) {
+	for name, want := range map[string]string{
+		"main.py":   "python",
+		"types.pyi": "python",
+		"APP.PY":    "python",
+		"a.go":      "",
+		"a.ts":      "",
+	} {
+		if got := PythonLanguage(name); got != want {
+			t.Errorf("PythonLanguage(%q) = %q, want %q", name, got, want)
+		}
+	}
+
+	root := t.TempDir()
+	bin := t.TempDir()
+	ext := ""
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	// Never execute a ty inside the workspace.
+	if err := os.WriteFile(filepath.Join(root, "ty"+ext), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REVTRAIL_TY", "")
+	t.Setenv("PATH", root)
+	if got, err := FindTy(root); err == nil {
+		t.Fatalf("FindTy used workspace binary %q", got)
+	}
+
+	// Managed copy wins over PATH; $REVTRAIL_TY wins over managed.
+	managed := filepath.Join(bin, "managed-ty"+ext)
+	if err := os.WriteFile(managed, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := FindTy(root, managed); err != nil || got != managed {
+		t.Fatalf("FindTy(managed) = %q, %v; want %q", got, err, managed)
+	}
+	envBin := filepath.Join(bin, "env-ty"+ext)
+	if err := os.WriteFile(envBin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REVTRAIL_TY", envBin)
+	if got, err := FindTy(root, managed); err != nil || got != envBin {
+		t.Fatalf("FindTy(env) = %q, %v; want %q", got, err, envBin)
+	}
+}

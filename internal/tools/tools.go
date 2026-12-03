@@ -1,11 +1,15 @@
 // INPUT: appdir 的工具目录。
-// OUTPUT: 工具版本号、InstallTimeout、Remove 与下载、校验、路径等共用部分。
-// POS: 托管工具的共用基础；具体工具在 ripgrep.go / gopls.go。
+// OUTPUT: 工具版本号、InstallTimeout、Remove 与下载、校验、压缩包解包、路径等共用部分。
+// POS: 托管工具的共用基础；具体工具在 ripgrep.go / gopls.go / ty.go。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
 package tools
 
 import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -33,15 +37,19 @@ import (
 const (
 	ripgrepVersion = "15.2.0"
 	goplsVersion   = "v0.24.0"
+	tyVersion      = "1.0.0"
 )
 
 // downloadLimit keeps a download out of memory's way when a server answers
-// with something other than a release.
+// with something other than a release. extractLimit caps extracted binaries.
 // InstallTimeout is how long an installation may take: a download, or a
 // build of gopls by the Go toolchain.
 const InstallTimeout = 10 * time.Minute
 
-const downloadLimit = 64 << 20
+const (
+	downloadLimit = 64 << 20
+	extractLimit  = 128 << 20
+)
 
 func dir() string {
 	dir, err := appdir.ConfigPath("tools")
@@ -104,7 +112,7 @@ func fetch(ctx context.Context, url string, limit int64) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("download failed: %s", resp.Status)
 	}
-	b, err := readLimited(io.LimitReader(resp.Body, limit+1))
+	b, err := readLimited(io.LimitReader(resp.Body, limit+1), limit)
 	if err != nil {
 		return nil, fmt.Errorf("download failed: %s", short(err))
 	}
@@ -114,16 +122,83 @@ func fetch(ctx context.Context, url string, limit int64) ([]byte, error) {
 	return b, nil
 }
 
-// readLimited reads r, refusing a member of an archive that is too big.
-func readLimited(r io.Reader) ([]byte, error) {
-	b, err := io.ReadAll(io.LimitReader(r, downloadLimit+1))
+// readLimited reads r, refusing an archive member larger than limit.
+func readLimited(r io.Reader, limit int64) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(b) > downloadLimit {
+	if int64(len(b)) > limit {
 		return nil, errors.New("the download is larger than expected")
 	}
 	return b, nil
+}
+
+// platformAsset returns the release target suffix for this OS and architecture
+// shared by Rust GitHub releases such as ripgrep and ty.
+func platformAsset(toolName string) (string, error) {
+	arch := map[string]string{
+		"arm64": "aarch64",
+		"amd64": "x86_64",
+	}[runtime.GOARCH]
+	switch runtime.GOOS {
+	case "darwin":
+		if arch != "" {
+			return arch + "-apple-darwin.tar.gz", nil
+		}
+	case "linux":
+		if arch != "" {
+			// Static builds, which run on any distribution.
+			return arch + "-unknown-linux-musl.tar.gz", nil
+		}
+	case "windows":
+		if arch != "" {
+			return arch + "-pc-windows-msvc.zip", nil
+		}
+	}
+	return "", fmt.Errorf("no %s release for %s on %s", toolName, runtime.GOARCH, runtime.GOOS)
+}
+
+// extractBinary takes the named executable out of a .zip or .tar.gz release archive.
+func extractBinary(archive []byte, asset, binName, toolName string) ([]byte, error) {
+	want := exe(binName)
+	if strings.HasSuffix(asset, ".zip") {
+		zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+		if err != nil {
+			return nil, errors.New("the download is not a ZIP archive")
+		}
+		for _, f := range zr.File {
+			if filepath.Base(f.Name) != want {
+				continue
+			}
+			rc, err := f.Open()
+			if err != nil {
+				return nil, err
+			}
+			defer rc.Close()
+			return readLimited(rc, extractLimit)
+		}
+		return nil, fmt.Errorf("the download did not contain %s", toolName)
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		return nil, errors.New("the download is not a compressed archive")
+	}
+	defer zr.Close()
+	tr := tar.NewReader(zr)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, errors.New("the download is not a tar archive")
+		}
+		if h.Typeflag == tar.TypeReg && filepath.Base(h.Name) == want {
+			return readLimited(tr, extractLimit)
+		}
+	}
+	return nil, fmt.Errorf("the download did not contain %s", toolName)
 }
 
 // verifyChecksum compares a download with the release's "<sha256>  <name>"

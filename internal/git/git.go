@@ -103,12 +103,13 @@ func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 // Snapshot is the repository state read in a single git status --porcelain=v2
 // --branch invocation: HEAD, branch, tracking info, and working-tree changes.
 type Snapshot struct {
-	Head     string
-	Branch   string
-	Upstream string
-	Ahead    int
-	Behind   int
-	Changes  []Change
+	Head         string
+	Branch       string
+	Upstream     string
+	UpstreamGone bool
+	Ahead        int
+	Behind       int
+	Changes      []Change
 }
 
 // ReadSnapshot reads HEAD, current branch, upstream tracking counts, and all
@@ -136,7 +137,7 @@ func v2Code(b byte) byte {
 func ParseStatusV2(out []byte) Snapshot {
 	parts := strings.Split(string(out), "\x00")
 	var snap Snapshot
-	var detached bool
+	var detached, hasAB bool
 	for i := 0; i < len(parts); i++ {
 		p := parts[i]
 		if len(p) == 0 {
@@ -158,6 +159,7 @@ func ParseStatusV2(out []byte) Snapshot {
 		case strings.HasPrefix(p, "# branch.upstream "):
 			snap.Upstream = strings.TrimSpace(strings.TrimPrefix(p, "# branch.upstream "))
 		case strings.HasPrefix(p, "# branch.ab "):
+			hasAB = true
 			if fields := strings.Fields(strings.TrimPrefix(p, "# branch.ab ")); len(fields) == 2 {
 				snap.Ahead, _ = strconv.Atoi(strings.TrimPrefix(fields[0], "+"))
 				snap.Behind, _ = strconv.Atoi(strings.TrimPrefix(fields[1], "-"))
@@ -199,6 +201,9 @@ func ParseStatusV2(out []byte) Snapshot {
 		case strings.HasPrefix(p, "! ") && len(p) > 2:
 			snap.Changes = append(snap.Changes, Change{Path: p[2:], Index: '!', Work: '!'})
 		}
+	}
+	if snap.Upstream != "" && !hasAB && snap.Head != "" {
+		snap.UpstreamGone = true
 	}
 	if detached && snap.Head != "" {
 		if len(snap.Head) > 7 {

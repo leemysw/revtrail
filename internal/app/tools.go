@@ -1,5 +1,5 @@
 // INPUT: internal/tools 的托管安装、search / languages 的查找。
-// OUTPUT: findRipgrep / findGopls，以及设置里安装、移除托管工具的后台任务与回调。
+// OUTPUT: findRipgrep / findGopls / findTy，以及设置里安装、移除托管工具的后台任务与回调。
 // POS: 托管工具在 App 里的接线；安装本身在 internal/tools。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -115,4 +115,43 @@ func (a *App) removeManagedGopls(services ui.Services) {
 // the copy Revtrail installed.
 func findGopls(root string) (string, error) {
 	return languages.FindGopls(root, tools.GoplsPath())
+}
+
+func (a *App) installManagedTy(services ui.Services) {
+	a.runInstallJob("ty", services, func(ctx context.Context) error {
+		return tools.InstallTy(ctx, tools.TyDir())
+	}, func() {
+		if a.serverJobErr == "" {
+			a.retryServer(langPython)
+		}
+	})
+}
+
+func (a *App) removeManagedTy(services ui.Services) {
+	if a.serverJob {
+		return
+	}
+	sl := &a.langs[langPython]
+	old := sl.server
+	sl.epoch++
+	sl.server = nil
+	sl.state, sl.err = langserver.Off, nil
+	gen := a.gen
+	dest := tools.TyDir()
+	a.runInstallJob("ty", services, func(context.Context) error {
+		if old != nil {
+			old.StopWait(2 * time.Second)
+		}
+		return tools.Remove(dest)
+	}, func() {
+		if a.gen == gen {
+			a.resetPythonServer()
+		}
+	})
+}
+
+// findTy finds the ty Revtrail runs: $REVTRAIL_TY, then Revtrail's managed copy,
+// then PATH.
+func findTy(root string) (string, error) {
+	return languages.FindTy(root, tools.TyPath())
 }

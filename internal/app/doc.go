@@ -98,7 +98,7 @@
 //   - tasks.go：Go 构建 / 测试任务的运行、停止与输出视图。
 //   - notifications.go：桌面通知、提示音、Dock 徽章与弹跳。
 //   - log_panel.go：底部 Output 面板的日志视图。
-//   - tools.go：findRipgrep / findGopls 与设置里安装、移除托管工具的后台任务；安装本身在 internal/tools。
+//   - tools.go：findRipgrep / findGopls / findTy 与设置里安装、移除托管工具的后台任务；安装本身在 internal/tools。
 //   - install.go：安装 / 移除 Revtrail 自己托管的 tsrs。
 //
 // 设置与外观：

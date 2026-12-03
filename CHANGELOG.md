@@ -4,6 +4,18 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [1.0.3] - 2026-12-03
+
+### English
+
+- Added Python language intelligence powered by Astral's `ty` (`1.0.0`), with one-click managed installation/removal in **Settings → Code Intelligence** (or via `$REVTRAIL_TY` / `PATH`).
+- Skipped repositories whose tracked remote branch is `[gone]` during multi-repo Update Project, stripped raw `exit status` prefixes from Git error notices, added clear reporting for deleted upstream branches, and attached a **Show Output** action to Git errors.
+
+### 简体中文
+
+- 新增基于 Astral `ty`（`1.0.0`）的 Python 语言智能支持（`.py` / `.pyi`），支持在「设置 → 代码智能」中一键托管安装与移除（也可通过 `$REVTRAIL_TY` 或 `PATH` 指定）。
+- 多仓库执行 Update Project 时自动跳过远端跟踪分支已删除（`[gone]`）的仓库；清理 Git 错误提示里的 `exit status` 原始前缀，识别远端分支已删除错误，并在错误通知旁提供「查看输出」按钮以查看完整报错。
+
 ## [1.0.2] - 2026-12-02
 
 ### English

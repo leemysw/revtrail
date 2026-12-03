@@ -2910,6 +2910,16 @@ func (msgs Messages) GitUnfetchedIncoming() string {
 	return Catalog.Format(msgs.locale, "gitUnfetchedIncoming", nil)
 }
 
+// GitUpstreamGone says "tracked remote branch was deleted on remote"
+// in the language the app shows.
+func GitUpstreamGone() string { return In(i18n.Locale()).GitUpstreamGone() }
+
+// GitUpstreamGone says "tracked remote branch was deleted on remote"
+// in the language of msgs.
+func (msgs Messages) GitUpstreamGone() string {
+	return Catalog.Format(msgs.locale, "gitUpstreamGone", nil)
+}
+
 // MenuGitUnshallow says "Unshallow Repository"
 // in the language the app shows.
 func MenuGitUnshallow() string { return In(i18n.Locale()).MenuGitUnshallow() }
@@ -3688,6 +3698,26 @@ func MsgRemoveManagedTypeScriptServer() string {
 // in the language of msgs.
 func (msgs Messages) MsgRemoveManagedTypeScriptServer() string {
 	return Catalog.Format(msgs.locale, "msgRemoveManagedTypeScriptServer", nil)
+}
+
+// MsgInstallTy says "Install ty"
+// in the language the app shows.
+func MsgInstallTy() string { return In(i18n.Locale()).MsgInstallTy() }
+
+// MsgInstallTy says "Install ty"
+// in the language of msgs.
+func (msgs Messages) MsgInstallTy() string {
+	return Catalog.Format(msgs.locale, "msgInstallTy", nil)
+}
+
+// MsgRemoveManagedTy says "Remove managed ty"
+// in the language the app shows.
+func MsgRemoveManagedTy() string { return In(i18n.Locale()).MsgRemoveManagedTy() }
+
+// MsgRemoveManagedTy says "Remove managed ty"
+// in the language of msgs.
+func (msgs Messages) MsgRemoveManagedTy() string {
+	return Catalog.Format(msgs.locale, "msgRemoveManagedTy", nil)
 }
 
 // MsgRemoveTrustedFolder says "Remove trusted folder "

@@ -28,13 +28,13 @@ revtrail/
     ├── platform/            #   App 对原生桌面的端口（窗口、对话框、剪贴板、废纸篓、UI 线程）、AppKit 补丁与测试替身
     ├── config/              #   config.json：设置、信任、最近项目、工作区会话
     ├── git/                 #   git 命令的全部读写；git 进程只在 git.go 启动
-    ├── languages/           #   gopls、tsrs、clangd、cmake 语言服务器的查找、启动与托管安装
+    ├── languages/           #   gopls、tsrs、ty、clangd、cmake 语言服务器的查找、启动与托管安装
     ├── langserver/          #   单个语言服务器的生命周期、文档同步与诊断
     ├── lsp/                 #   LSP 客户端与 JSON-RPC、重构请求、位置编码换算
     ├── search/              #   ripgrep 文本搜索、文件列举与模糊排序
     ├── terminalide/         #   把编辑器选区共享给终端里的 Claude Code / Codex
     ├── tasks/               #   go build / go test 任务
-    ├── tools/               #   托管 ripgrep / gopls 的下载、构建与移除
+    ├── tools/               #   托管 ripgrep / gopls / ty 的下载、构建与移除
     ├── workspace/           #   目录列举、排序、路径规范化、文件分类与项目树筛选
     ├── theme/               #   调色板与 ui / 编辑器主题（唯一硬编码颜色处）
     ├── glyph/               #   界面图标：IntelliJ 新界面图标（取自 GoLand）、自绘 SVG、应用图标、文件图标主题

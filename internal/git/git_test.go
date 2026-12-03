@@ -197,4 +197,11 @@ func TestParseStatusV2(t *testing.T) {
 	if detached.Branch != "abcdef1" {
 		t.Fatalf("detached branch = %q, want abcdef1", detached.Branch)
 	}
+	gone := ParseStatusV2([]byte("# branch.oid abcdef1234567890\x00# branch.head feat\x00# branch.upstream origin/feat\x00"))
+	if !gone.UpstreamGone || gone.Upstream != "origin/feat" {
+		t.Fatalf("gone upstream = %+v, want UpstreamGone=true", gone)
+	}
+	if snap.UpstreamGone {
+		t.Fatal("active upstream with # branch.ab marked UpstreamGone")
+	}
 }

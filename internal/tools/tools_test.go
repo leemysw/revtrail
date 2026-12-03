@@ -168,7 +168,7 @@ func TestRipgrepArchivesExtractExpectedBinary(t *testing.T) {
 	for _, asset := range []string{"fixture.tar.gz", "fixture.zip"} {
 		t.Run(asset, func(t *testing.T) {
 			data := ripgrepArchive(t, asset)
-			got, err := ripgrepBinary(data, asset)
+			got, err := extractBinary(data, asset, "rg", "ripgrep")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -179,9 +179,99 @@ func TestRipgrepArchivesExtractExpectedBinary(t *testing.T) {
 			if string(got) != want {
 				t.Fatalf("binary %q, want %q", got, want)
 			}
-			if _, err := ripgrepBinary(data[:len(data)/2], asset); err == nil {
+			if _, err := extractBinary(data[:len(data)/2], asset, "rg", "ripgrep"); err == nil {
 				t.Fatal("accepted truncated archive")
 			}
 		})
+	}
+}
+
+func tyArchive(t *testing.T, asset string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if strings.HasSuffix(asset, ".zip") {
+		zw := zip.NewWriter(&buf)
+		header := &zip.FileHeader{Name: "ty-" + strings.TrimSuffix(asset, ".zip") + "/" + exe("ty")}
+		header.SetMode(0755)
+		file, err := zw.CreateHeader(header)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = file.Write([]byte("ty fixture")); err != nil {
+			t.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	body := []byte("#!/bin/sh\necho ty\n")
+	dir := "ty-" + strings.TrimSuffix(asset, ".tar.gz")
+	if err := tw.WriteHeader(&tar.Header{Name: dir + "/", Typeflag: tar.TypeDir, Mode: 0755}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: dir + "/" + exe("ty"), Typeflag: tar.TypeReg, Mode: 0755, Size: int64(len(body))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(body); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestInstallTy(t *testing.T) {
+	asset, err := tyAsset()
+	if err != nil {
+		t.Skip(err)
+	}
+	archive := tyArchive(t, asset)
+	sum := sha256.Sum256(archive)
+	name := "ty-" + asset
+
+	var badChecksum bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch filepath.Base(r.URL.Path) {
+		case name:
+			w.Write(archive)
+		case name + ".sha256":
+			if badChecksum {
+				w.Write([]byte(strings.Repeat("0", 64) + "  " + name + "\n"))
+				return
+			}
+			w.Write([]byte(hex.EncodeToString(sum[:]) + "  " + name + "\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	prev := TyReleaseURL
+	TyReleaseURL = srv.URL
+	t.Cleanup(func() { TyReleaseURL = prev })
+
+	dest := filepath.Join(t.TempDir(), "tools", "ty")
+	badChecksum = true
+	if err := InstallTy(context.Background(), dest); err == nil {
+		t.Fatal("accepted mismatched sha256 checksum")
+	}
+	if pathExists(dest) {
+		t.Fatal("failed install left destination behind")
+	}
+	badChecksum = false
+	if err := InstallTy(context.Background(), dest); err != nil {
+		t.Fatalf("InstallTy: %v", err)
+	}
+	if !regularFile(filepath.Join(dest, exe("ty"))) {
+		t.Fatal("ty binary was not installed")
+	}
+	if err := InstallTy(context.Background(), dest); err == nil {
+		t.Fatal("overwrote existing ty installation")
 	}
 }

@@ -48,6 +48,9 @@ var (
 	// ErrPaused is an operation's error when it stopped, without
 	// conflicts, for a step left to the user: an interactive rebase's edit.
 	ErrPaused = errors.New("operation paused")
+	// ErrUpstreamGone is returned when pull/update targets a tracked remote
+	// branch that no longer exists on the remote.
+	ErrUpstreamGone = errors.New("tracked remote branch no longer exists")
 )
 
 // LocalChanges is what an operation does with local changes it would
@@ -99,6 +102,10 @@ func operation(ctx context.Context, root string, timeout time.Duration, args ...
 	if err != nil {
 		msg := err.Error()
 		switch {
+		case strings.Contains(msg, "no such ref was fetched"),
+			strings.Contains(msg, "couldn't find remote ref"),
+			strings.Contains(msg, "Your configuration specifies to merge with the ref"):
+			return fmt.Errorf("%w: %v", ErrUpstreamGone, err)
 		case strings.Contains(msg, "untracked working tree files would be"):
 			return err
 		case strings.Contains(msg, "would be overwritten by"),

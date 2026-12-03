@@ -32,6 +32,7 @@ func (a *App) intelligencePane(c *ui.Context) {
 	ui.Text(c, locales.IntelligenceDescription()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(0, 4, 4, 4)
 	goPath, goErr := findGopls(a.root)
 	tsPath, tsErr := languages.FindTypeScript(a.root)
+	pyPath, pyErr := findTy(a.root)
 	clangPath, clangErr := languages.FindClangd(a.root)
 	cmakePath, cmakeErr := languages.FindCMakeServer(a.root)
 	ui.Column(c).FillWidth().Radius(12).Background(theme.Of(c).Card).Padding(0, 14).Children(func() {
@@ -48,6 +49,13 @@ func (a *App) intelligencePane(c *ui.Context) {
 			managed: languages.ManagedTypeScriptExists(), install: a.installManagedTypeScript, remove: a.removeManagedTypeScript,
 			installLabel: locales.MsgInstallTypeScriptJavaScript(), removeLabel: locales.MsgRemoveManagedTypeScriptServer(),
 			hint: "npm install -g tsrs@0.20.1-ts7.1.0-beta",
+		})
+		ui.Box(c).Height(1).FillWidth().Background(theme.Of(c).Separator)
+		a.toolRow(c.Key("python"), toolRow{
+			id: "ty", language: "Python", server: "ty",
+			path: pyPath, findErr: pyErr, state: a.langs[langPython].state, serverErr: a.langs[langPython].err, retry: func() { a.retryServer(langPython) },
+			managed: tools.TyExists(), install: a.installManagedTy, remove: a.removeManagedTy,
+			installLabel: locales.MsgInstallTy(), removeLabel: locales.MsgRemoveManagedTy(), hint: tools.TyInstallCommand(),
 		})
 		ui.Box(c).Height(1).FillWidth().Background(theme.Of(c).Separator)
 		a.toolRow(c.Key("clangd"), toolRow{id: "clangd", language: "C / C++ / Objective-C", server: "clangd", path: clangPath, findErr: clangErr, state: a.langs[langClang].state, serverErr: a.langs[langClang].err, retry: func() { a.retryServer(langClang) }, hint: "https://clangd.llvm.org/installation"})

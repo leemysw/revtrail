@@ -8,6 +8,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -155,7 +156,7 @@ func (a *App) gitJobDone(j gitJob, err error) {
 		a.note(locales.GitStoppedConflicts(), true)
 		a.showMergeConflicts()
 	case err != nil:
-		a.note(locales.MsgGit()+gitErrLine(err), true)
+		a.noteGitError(err)
 		return
 	default:
 		if j.done != "" {
@@ -170,19 +171,37 @@ func (a *App) gitJobDone(j gitJob, err error) {
 	}
 }
 
-// gitErrLine is the part of a git error worth a line: its fatal or error
-// message, else its first line.
+var exitStatusPrefix = regexp.MustCompile(`(^|:\s*)exit status \d+:\s*`)
+
+func (a *App) noteGitError(err error) {
+	a.logf("git: %v", err)
+	a.noteErrorActions(locales.MsgGit()+gitErrLine(err), action{
+		locales.CommandShowOutput(),
+		func() { a.term.open = true; a.term.view = panelOutput; a.term.focus = nil },
+	})
+}
+
+// gitErrLine is the part of a git error worth a line: a classified reason or
+// its fatal/error message without raw Go "exit status N:" wrappers.
 func gitErrLine(err error) string {
 	s := err.Error()
+	repoPrefix := ""
+	first, _, _ := strings.Cut(s, "\n")
+	if head, rest, ok := strings.Cut(first, ": "); ok && !strings.HasPrefix(head, "exit status ") && !strings.Contains(head, " ") &&
+		(strings.HasPrefix(rest, "exit status ") || strings.HasPrefix(rest, git.ErrUpstreamGone.Error())) {
+		repoPrefix = head + ": "
+	}
+	if errors.Is(err, git.ErrUpstreamGone) || strings.Contains(s, "no such ref was fetched") || strings.Contains(s, "Your configuration specifies to merge with the ref") {
+		return repoPrefix + locales.GitUpstreamGone()
+	}
 	for line := range strings.SplitSeq(s, "\n") {
 		for _, prefix := range []string{"error: ", "fatal: "} {
 			if _, msg, ok := strings.Cut(line, prefix); ok {
-				return strings.TrimSpace(msg)
+				return repoPrefix + strings.TrimSpace(msg)
 			}
 		}
 	}
-	first, _, _ := strings.Cut(s, "\n")
-	return first
+	return strings.TrimSpace(exitStatusPrefix.ReplaceAllString(first, "$1"))
 }
 
 func (a *App) checkoutBranch(b git.Branch) {

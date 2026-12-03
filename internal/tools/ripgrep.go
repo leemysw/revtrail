@@ -6,18 +6,10 @@
 package tools
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"bytes"
-	"compress/gzip"
 	"context"
 	"errors"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strings"
 
 	"revtrail/internal/shellpath"
 )
@@ -31,29 +23,7 @@ func RipgrepDir() string  { return under("ripgrep") }
 func RipgrepPath() string { return under("ripgrep", exe("rg")) }
 func RipgrepExists() bool { return pathExists(RipgrepDir()) }
 
-// ripgrepAsset is the name of ripgrep's release asset for this platform.
-func ripgrepAsset() (string, error) {
-	arch := map[string]string{
-		"arm64": "aarch64",
-		"amd64": "x86_64",
-	}[runtime.GOARCH]
-	switch runtime.GOOS {
-	case "darwin":
-		if arch != "" {
-			return arch + "-apple-darwin.tar.gz", nil
-		}
-	case "linux":
-		if arch != "" {
-			// Static builds, which run on any distribution.
-			return arch + "-unknown-linux-musl.tar.gz", nil
-		}
-	case "windows":
-		if arch != "" {
-			return arch + "-pc-windows-msvc.zip", nil
-		}
-	}
-	return "", fmt.Errorf("no ripgrep release for %s on %s", runtime.GOARCH, runtime.GOOS)
-}
+func ripgrepAsset() (string, error) { return platformAsset("ripgrep") }
 
 // InstallRipgrep downloads ripgrep's release for this platform, checks it
 // against the release's checksum, and stages it before it is exposed.
@@ -85,7 +55,7 @@ func InstallRipgrep(ctx context.Context, dest string) error {
 	if err := verifyChecksum(archive, sum); err != nil {
 		return err
 	}
-	binary, err := ripgrepBinary(archive, asset)
+	binary, err := extractBinary(archive, asset, "rg", "ripgrep")
 	if err != nil {
 		return err
 	}
@@ -101,46 +71,4 @@ func InstallRipgrep(ctx context.Context, dest string) error {
 		return err
 	}
 	return os.Rename(stage, dest)
-}
-
-// ripgrepBinary takes rg out of the release archive.
-func ripgrepBinary(archive []byte, asset string) ([]byte, error) {
-	want := exe("rg")
-	if strings.HasSuffix(asset, ".zip") {
-		zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
-		if err != nil {
-			return nil, errors.New("the download is not a ZIP archive")
-		}
-		for _, f := range zr.File {
-			if filepath.Base(f.Name) != want {
-				continue
-			}
-			rc, err := f.Open()
-			if err != nil {
-				return nil, err
-			}
-			defer rc.Close()
-			return readLimited(rc)
-		}
-		return nil, errors.New("the download did not contain ripgrep")
-	}
-	zr, err := gzip.NewReader(bytes.NewReader(archive))
-	if err != nil {
-		return nil, errors.New("the download is not a compressed archive")
-	}
-	defer zr.Close()
-	tr := tar.NewReader(zr)
-	for {
-		h, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, errors.New("the download is not a tar archive")
-		}
-		if h.Typeflag == tar.TypeReg && filepath.Base(h.Name) == want {
-			return readLimited(tr)
-		}
-	}
-	return nil, errors.New("the download did not contain ripgrep")
 }

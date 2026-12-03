@@ -45,6 +45,7 @@ type langKind uint8
 const (
 	langGo langKind = iota
 	langTS
+	langPython
 	langClang
 	langCMake
 	langCount
@@ -316,6 +317,11 @@ func (a *App) noteActions(msg string, actions ...action) {
 	a.noticeActions = actions
 }
 
+func (a *App) noteErrorActions(msg string, actions ...action) {
+	a.note(msg, true)
+	a.noticeActions = actions
+}
+
 // activePath is the focused group's active document.
 func (a *App) activePath() string {
 	if isDiffTab(a.focus.active) {
@@ -385,6 +391,7 @@ func (a *App) openWorkspace(dir string) {
 	a.wsCtx, a.wsCancel = context.WithCancel(context.Background())
 	a.resetGoServer()
 	a.resetTypeScriptServer()
+	a.resetPythonServer()
 	gen := a.gen
 	diag := a.diagnosticsHandler(gen)
 	a.langs[langClang].server = languages.NewClangdServer(root, a.serverStateCallback(langClang, "clangd", gen, a.langs[langClang].epoch), diag, a.serverLog("clangd"))

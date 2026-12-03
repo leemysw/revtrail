@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
+	"revtrail/internal/config"
 	"revtrail/internal/git"
 	"revtrail/locales"
 )
@@ -1360,5 +1363,27 @@ func TestGitLSRemoteIncomingCheckAndTransientEvents(t *testing.T) {
 	h.settle(func() bool { return !h.a.git.busy && !h.a.git.loading })
 	if h.a.git.unfetchedIncoming || h.a.git.behind != 1 {
 		t.Fatalf("after manual fetch: unfetched=%v behind=%d", h.a.git.unfetchedIncoming, h.a.git.behind)
+	}
+}
+
+func TestGitErrLineAndGoneUpstreamSkippedInTracked(t *testing.T) {
+	goneErr := fmt.Errorf("nexus-agent-sdk-go: %w: exit status 1: Your configuration specifies to merge with the ref 'refs/heads/feat' from the remote, but no such ref was fetched.", git.ErrUpstreamGone)
+	if got := gitErrLine(goneErr); got != "nexus-agent-sdk-go: "+locales.GitUpstreamGone() {
+		t.Fatalf("gitErrLine(gone) = %q", got)
+	}
+	rawExit := errors.New("repo-a: exit status 128: Could not resolve host")
+	if got := gitErrLine(rawExit); got != "repo-a: Could not resolve host" {
+		t.Fatalf("gitErrLine(exit) = %q", got)
+	}
+	a := newApp(&config.Config{})
+	a.git.roots = []string{"/r/ok", "/r/gone"}
+	a.git.root = "/r/ok"
+	a.git.upstream = "origin/main"
+	a.git.repositories = map[string]worktreeSnapshot{
+		"/r/ok":   {upstream: "origin/main"},
+		"/r/gone": {upstream: "origin/deleted-pr", upstreamGone: true},
+	}
+	if got := a.tracked(); !slices.Equal(got, []string{"/r/ok"}) {
+		t.Fatalf("tracked() = %v, want [/r/ok]", got)
 	}
 }

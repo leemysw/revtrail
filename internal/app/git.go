@@ -88,6 +88,7 @@ type gitState struct {
 	// upstream is the branch HEAD's tracks, and ahead and behind how
 	// far apart they are; remotes are the repository's, origin first.
 	upstream          string
+	upstreamGone      bool
 	ahead, behind     int
 	remotes           []string
 	web               string // the web page of the repository, or ""
@@ -116,6 +117,7 @@ type worktreeSnapshot struct {
 	basePaths       map[string]string // original HEAD path for renames/copies, empty for additions
 	branch          string            // the branch HEAD is on, or its short hash
 	upstream        string            // the branch its HEAD tracks, as Update Project pulls
+	upstreamGone    bool              // tracked remote branch was deleted / pruned on remote
 	ahead, behind   int
 	changes         []git.Change
 	ignored         []git.Change
@@ -139,7 +141,7 @@ func (a *App) selectRepository(root string) {
 	}
 	g.requestedRoot = root
 	g.root, g.head, g.branch, g.upstream, g.refs, g.web, g.commitError = "", "", "", "", "", "", ""
-	g.shallow, g.unfetchedIncoming = false, false
+	g.shallow, g.unfetchedIncoming, g.upstreamGone = false, false, false
 	g.op = git.OpNormal
 	g.prompt = nil
 	g.choice = nil
@@ -401,6 +403,7 @@ func (a *App) startGitRefresh() {
 			head, headMessage, upstream, web, refs string
 			refsErr                                error
 			ahead, behind                          int
+			upstreamGone                           bool
 			shallow, unfetchedIncoming             bool
 			op                                     git.RepoOp
 			remotes                                []string
@@ -422,7 +425,7 @@ func (a *App) startGitRefresh() {
 					ignored = append(ignored, prev.ignored...)
 				}
 				if repo == r {
-					upstream, ahead, behind = prev.upstream, prev.ahead, prev.behind
+					upstream, upstreamGone, ahead, behind = prev.upstream, prev.upstreamGone, prev.ahead, prev.behind
 					remotes, web, shallow, unfetchedIncoming = prev.remotes, prev.web, prev.shallow, prev.unfetchedRemote
 				}
 				if counting && len(prev.changes) > 0 {
@@ -444,6 +447,7 @@ func (a *App) startGitRefresh() {
 				head:            statusSnap.Head,
 				branch:          statusSnap.Branch,
 				upstream:        statusSnap.Upstream,
+				upstreamGone:    statusSnap.UpstreamGone,
 				ahead:           statusSnap.Ahead,
 				behind:          statusSnap.Behind,
 				files:           make(map[string]byte, len(statusSnap.Changes)),
@@ -474,7 +478,7 @@ func (a *App) startGitRefresh() {
 			}
 			if repo == r {
 				b = snapshot.branch
-				upstream, ahead, behind = snapshot.upstream, snapshot.ahead, snapshot.behind
+				upstream, upstreamGone, ahead, behind = snapshot.upstream, snapshot.upstreamGone, snapshot.ahead, snapshot.behind
 				remotes, web, shallow, unfetchedIncoming = snapshot.remotes, snapshot.web, snapshot.shallow, snapshot.unfetchedRemote
 			}
 			files := snapshot.files
@@ -572,7 +576,7 @@ func (a *App) startGitRefresh() {
 			a.git.root, a.git.branch, a.git.changes, a.git.head, a.git.op = r, b, changes, head, op
 			a.git.shallow, a.git.unfetchedIncoming = shallow, unfetchedIncoming
 			a.git.ignored = ignored
-			a.git.upstream, a.git.ahead, a.git.behind = upstream, ahead, behind
+			a.git.upstream, a.git.upstreamGone, a.git.ahead, a.git.behind = upstream, upstreamGone, ahead, behind
 			if counting || len(changes) == 0 {
 				a.git.counts = counts
 			}
