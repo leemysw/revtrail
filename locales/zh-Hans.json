@@ -1155,5 +1155,9 @@
   "mdOpenLink": "打开链接",
   "mdCopyLink": "复制链接",
   "mdWords": "%d 词",
-  "mdWordStatsTip": "%d 词 · %d 字符（%d 中日韩字符）"
+  "mdWordStatsTip": "%d 词 · %d 字符（%d 中日韩字符）",
+  "msgJavaScriptIntelligence": "JavaScript 代码智能",
+  "msgJavaScriptIntelligenceDetail": "在 .js、.jsx、.mjs 与 .cjs 文件中使用 tsrs 提供定义跳转、查找用法、悬浮文档与诊断。默认关闭：JavaScript 文件只做语法高亮。",
+  "msgJavaScriptIntelligenceIsOff": "JavaScript 代码智能未开启，请在「设置 → 代码智能」中开启。",
+  "msgUseTsrsForJavaScript": "使用 tsrs 解析 JavaScript"
 }

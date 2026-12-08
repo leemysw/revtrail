@@ -363,7 +363,7 @@ func (a *App) activeLang() (langKind, string) {
 	if a.focus != nil {
 		p := a.activePath()
 		switch {
-		case languages.TypeScriptLanguage(p) != "":
+		case languages.TypeScriptLanguage(p) != "" && (a.cfg.JavaScript || !languages.JavaScript(p)):
 			return langTS, "tsrs"
 		case languages.PythonLanguage(p) != "":
 			return langPython, "ty"

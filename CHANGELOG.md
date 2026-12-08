@@ -4,6 +4,14 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- JavaScript code intelligence (definitions, usages, hover and diagnostics from `tsrs`) is now a switch in **Settings → Code Intelligence**, off by default; until it is on, JavaScript files get syntax highlighting only and never start the language server.
+
+### 简体中文
+
+- JavaScript 代码智能（由 `tsrs` 提供的定义跳转、查找用法、悬浮文档与诊断）改为「设置 → 代码智能」中的开关，默认关闭；关闭时 JavaScript 文件只做语法高亮，不会启动语言服务器。
+
 ## [1.0.3] - 2026-12-03
 
 ### English

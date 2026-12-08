@@ -1,5 +1,5 @@
 // INPUT: 语言服务器、托管工具、Git 仓库列表、搜索与快捷键配置。
-// OUTPUT: 设置窗口的代码智能、搜索、版本控制、快捷键、高级与关于面板。
+// OUTPUT: 设置窗口的代码智能（含 JavaScript 开关）、搜索、版本控制、快捷键、高级与关于面板。
 // POS: 从 settings.go 按面板拆出的工具与系统信息页。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -61,6 +61,12 @@ func (a *App) intelligencePane(c *ui.Context) {
 		a.toolRow(c.Key("clangd"), toolRow{id: "clangd", language: "C / C++ / Objective-C", server: "clangd", path: clangPath, findErr: clangErr, state: a.langs[langClang].state, serverErr: a.langs[langClang].err, retry: func() { a.retryServer(langClang) }, hint: "https://clangd.llvm.org/installation"})
 		ui.Box(c).Height(1).FillWidth().Background(theme.Of(c).Separator)
 		a.toolRow(c.Key("cmake"), toolRow{id: "cmake", language: "CMake", server: "cmake-language-server", path: cmakePath, findErr: cmakeErr, state: a.langs[langCMake].state, serverErr: a.langs[langCMake].err, retry: func() { a.retryServer(langCMake) }, hint: "pip install cmake-language-server"})
+	})
+	card(c, func() {
+		labeled(c, locales.MsgJavaScriptIntelligence(), locales.MsgJavaScriptIntelligenceDetail())
+		if ui.Switch(c, &a.cfg.JavaScript).Label(locales.MsgUseTsrsForJavaScript()).Changed() {
+			a.settingsChanged()
+		}
 	})
 	heading(c, locales.TrustedFolders())
 	ui.Text(c, locales.TrustedDescription()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(0, 4, 4, 4)

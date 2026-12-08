@@ -1155,5 +1155,9 @@
   "mdOpenLink": "Open Link",
   "mdCopyLink": "Copy Link",
   "mdWords": "%d words",
-  "mdWordStatsTip": "%d words · %d characters (%d CJK)"
+  "mdWordStatsTip": "%d words · %d characters (%d CJK)",
+  "msgJavaScriptIntelligence": "JavaScript code intelligence",
+  "msgJavaScriptIntelligenceDetail": "Use tsrs for definitions, usages, hover and diagnostics in .js, .jsx, .mjs and .cjs files. Off by default: JavaScript files get syntax highlighting only.",
+  "msgJavaScriptIntelligenceIsOff": "JavaScript code intelligence is off. Turn it on in Settings → Code Intelligence.",
+  "msgUseTsrsForJavaScript": "Use tsrs for JavaScript"
 }

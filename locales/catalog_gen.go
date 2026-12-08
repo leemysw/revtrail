@@ -11667,3 +11667,47 @@ func MdWordStatsTip() string { return In(i18n.Locale()).MdWordStatsTip() }
 func (msgs Messages) MdWordStatsTip() string {
 	return Catalog.Format(msgs.locale, "mdWordStatsTip", nil)
 }
+
+// MsgJavaScriptIntelligence says "JavaScript code intelligence"
+// in the language the app shows.
+func MsgJavaScriptIntelligence() string { return In(i18n.Locale()).MsgJavaScriptIntelligence() }
+
+// MsgJavaScriptIntelligence says "JavaScript code intelligence"
+// in the language of msgs.
+func (msgs Messages) MsgJavaScriptIntelligence() string {
+	return Catalog.Format(msgs.locale, "msgJavaScriptIntelligence", nil)
+}
+
+// MsgJavaScriptIntelligenceDetail says "Use tsrs for definitions, usages, hover and diagnostics in .js, .jsx, .mjs and .cjs files. Off by default: JavaScript…"
+// in the language the app shows.
+func MsgJavaScriptIntelligenceDetail() string {
+	return In(i18n.Locale()).MsgJavaScriptIntelligenceDetail()
+}
+
+// MsgJavaScriptIntelligenceDetail says "Use tsrs for definitions, usages, hover and diagnostics in .js, .jsx, .mjs and .cjs files. Off by default: JavaScript…"
+// in the language of msgs.
+func (msgs Messages) MsgJavaScriptIntelligenceDetail() string {
+	return Catalog.Format(msgs.locale, "msgJavaScriptIntelligenceDetail", nil)
+}
+
+// MsgJavaScriptIntelligenceIsOff says "JavaScript code intelligence is off. Turn it on in Settings → Code Intelligence."
+// in the language the app shows.
+func MsgJavaScriptIntelligenceIsOff() string {
+	return In(i18n.Locale()).MsgJavaScriptIntelligenceIsOff()
+}
+
+// MsgJavaScriptIntelligenceIsOff says "JavaScript code intelligence is off. Turn it on in Settings → Code Intelligence."
+// in the language of msgs.
+func (msgs Messages) MsgJavaScriptIntelligenceIsOff() string {
+	return Catalog.Format(msgs.locale, "msgJavaScriptIntelligenceIsOff", nil)
+}
+
+// MsgUseTsrsForJavaScript says "Use tsrs for JavaScript"
+// in the language the app shows.
+func MsgUseTsrsForJavaScript() string { return In(i18n.Locale()).MsgUseTsrsForJavaScript() }
+
+// MsgUseTsrsForJavaScript says "Use tsrs for JavaScript"
+// in the language of msgs.
+func (msgs Messages) MsgUseTsrsForJavaScript() string {
+	return Catalog.Format(msgs.locale, "msgUseTsrsForJavaScript", nil)
+}

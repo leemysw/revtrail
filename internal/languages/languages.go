@@ -1,5 +1,5 @@
 // INPUT: REVTRAIL_GOPLS、REVTRAIL_TYPESCRIPT_LANGUAGE_SERVER、PATH 与 Go bin 目录。
-// OUTPUT: gopls / tsrs 的查找与启动、可恢复的 Server。
+// OUTPUT: gopls / tsrs 的查找与启动、可恢复的 Server，以及 JavaScript 文件的识别。
 // POS: 各语言服务器的登记处；新增语言在这里加。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -155,6 +155,16 @@ var ErrNoTypeScriptServer = errors.New("tsrs is not installed")
 func NewTypeScriptServer(root string, start langserver.Starter, onState func(langserver.State, error),
 	onDiagnostics func(*langserver.Server, string, langserver.Snapshot, []lsp.Diagnostic, string), logf func(string, ...any)) *langserver.Server {
 	return newRecoveringServer("tsrs", root, start, TypeScriptLanguage, ErrNoTypeScriptServer, FindTypeScript, onState, onDiagnostics, logf)
+}
+
+// JavaScript reports whether tsrs would read path as JavaScript, which
+// Revtrail leaves to it only once Settings turns JavaScript on.
+func JavaScript(path string) bool {
+	switch TypeScriptLanguage(path) {
+	case "javascript", "javascriptreact":
+		return true
+	}
+	return false
 }
 
 func TypeScriptLanguage(path string) string {

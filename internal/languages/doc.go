@@ -7,7 +7,7 @@
 //   - cmd_other.go：非 Windows 平台的子进程窗口配置空实现。
 //   - cmd_windows.go：Windows 上隐藏语言服务器安装子进程控制台窗口（CREATE_NO_WINDOW）。
 //   - install.go：托管 tsrs 的安装与检测。
-//   - languages.go：gopls / tsrs 的查找与启动、可恢复的 Server。
+//   - languages.go：gopls / tsrs 的查找与启动、可恢复的 Server，以及 JavaScript 文件的识别。
 //   - python.go：Python 语言服务器（ty）的查找、启动与可恢复 Server。
 //   - *_test.go：行为测试（2 个文件）。
 //

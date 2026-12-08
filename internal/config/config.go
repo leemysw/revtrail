@@ -92,8 +92,9 @@ type Config struct {
 	NotifySound          bool                 `json:"notifySound,omitempty"`
 	DockBadge            bool                 `json:"dockBadge,omitempty"`
 	BounceDock           bool                 `json:"bounceDock,omitempty"`
-	PanelPct             float64              `json:"panelPercent,omitempty"`     // the editors' share over the bottom panel
-	TermFontSize         float64              `json:"terminalFontSize,omitempty"` // 12 when 0
+	JavaScript           bool                 `json:"javascriptIntelligence,omitempty"` // tsrs reads .js, .jsx, .mjs and .cjs files; off by default
+	PanelPct             float64              `json:"panelPercent,omitempty"`           // the editors' share over the bottom panel
+	TermFontSize         float64              `json:"terminalFontSize,omitempty"`       // 12 when 0
 	TermCopyOnSelect     bool                 `json:"terminalCopyOnSelect,omitempty"`
 	Workspaces           map[string]Workspace `json:"workspaceSessions,omitempty"`
 

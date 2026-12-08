@@ -56,7 +56,7 @@ func (a *App) searchFileSymbols() {
 	}
 	m := a.serverFor(q.filePath)
 	if d == nil || d.buf == nil || m == nil {
-		q.symbolErr = errors.New(locales.MsgNoLanguageServerIsConfiguredForThisFile())
+		q.symbolErr = errors.New(a.noServerMessage(q.filePath))
 		return
 	}
 	gen, request, query := a.gen, q.gen, q.query
@@ -135,7 +135,7 @@ func (a *App) structureNavigator(c *ui.Context) {
 	}
 	m := a.serverFor(d.path)
 	if m == nil {
-		ui.Text(c, locales.MsgNoLanguageServerIsConfiguredForThisFile()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(10)
+		ui.Text(c, a.noServerMessage(d.path)).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(10)
 		return
 	}
 	v := a.structure
