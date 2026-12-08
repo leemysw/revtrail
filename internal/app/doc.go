@@ -53,7 +53,7 @@
 //   - tree_search.go：项目树中直接键入的快速定位。
 //   - treefilter.go：项目树筛选状态与同步。
 //   - watch.go：工作区监听、事件应用与树的 git 状态。
-//   - tool_window_bar.go：左侧与右侧工具窗口条、导航切换，以及终端按钮的 Move To 右键菜单。
+//   - tool_window_bar.go：左侧与右侧工具窗口条（右侧常驻，顶部是 Notifications）、导航切换，终端按钮的 Move To 右键菜单与在两侧条之间拖动。
 //
 // 搜索与导航：
 //   - find.go：Find in Files 的运行与 Search Everywhere 的状态、排序（rankQuick）与选择（chooseQuick）。
@@ -91,12 +91,13 @@
 //   - avatars.go：作者头像的异步加载、缓存与绘制。
 //
 // 终端、任务与工具：
-//   - terminal.go：终端面板、标签、分屏与启动；终端链接（路径、file:// 超链接、vscode://file 等编辑器 URL）在 Revtrail 中打开；Terminal 工具窗口 Move To 底部 / 右侧，编辑区与右侧、底部面板的分栏。
+//   - terminal.go：终端面板（编辑器底色）、标签、分屏与启动；终端链接（路径、file:// 超链接、vscode://file 等编辑器 URL）在 Revtrail 中打开；Terminal 工具窗口 Move To 底部 / 右侧，编辑区与右侧（Notifications 在上、Terminal 在下）、底部工具窗口的分栏。
 //   - terminal_header.go：终端标签头：配置切换、SSH 连接对话框。
 //   - terminal_selection.go：把当前选区同步给终端里的 AI 代理。
 //   - external_terminal.go：在系统终端（Terminal / iTerm 等）中打开目录。
 //   - tasks.go：Go 构建 / 测试任务的运行、停止与输出视图。
 //   - notifications.go：桌面通知、提示音、Dock 徽章与弹跳。
+//   - notification_center.go：应用内通知：Git 等操作的结果与错误记入右侧 Notifications 工具窗口，未打开时弹出气泡（信息 10 秒后消失、错误常驻）并在铃铛上标未读。
 //   - log_panel.go：底部 Output 面板的日志视图。
 //   - tools.go：findRipgrep / findGopls / findTy 与设置里安装、移除托管工具的后台任务；安装本身在 internal/tools。
 //   - install.go：安装 / 移除 Revtrail 自己托管的 tsrs。
@@ -109,7 +110,7 @@
 //   - font_settings.go：字体选择弹窗与预览。
 //   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
 //   - toolbar.go：顶部工具栏（项目徽标、设置）、状态栏（路径、光标、行分隔符、编码、缩进）、项目选择器与活动指示。
-//   - *_test.go：行为测试（43 个文件）；harness_test.go 是界面测试夹具。
+//   - *_test.go：行为测试（44 个文件）；harness_test.go 是界面测试夹具。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package app

@@ -121,7 +121,7 @@ type App struct {
 	afterTrust     func() // what to do once trusted
 	notice         string // the last message for the user
 	noticeError    bool
-	noticeActions  []action
+	notices        noticeCenter // the Notifications tool window's
 
 	hover         hoverState
 	task          *taskRun
@@ -305,21 +305,10 @@ func newApp(cfg *config.Config) *App {
 
 func uriOf(path string) string { return uri.FromPath(path) }
 
-// note shows a message in the activity view.
+// note shows a message in the activity view: a hint of a line, where
+// what Git did goes to the Notifications tool window (notify).
 func (a *App) note(msg string, isErr bool) {
-	a.notice, a.noticeError, a.noticeActions = msg, isErr, nil
-}
-
-// noteActions is a notice with actions to take on it, as an IntelliJ
-// notification's links. Taking one dismisses the notice.
-func (a *App) noteActions(msg string, actions ...action) {
-	a.note(msg, false)
-	a.noticeActions = actions
-}
-
-func (a *App) noteErrorActions(msg string, actions ...action) {
-	a.note(msg, true)
-	a.noticeActions = actions
+	a.notice, a.noticeError = msg, isErr
 }
 
 // activePath is the focused group's active document.
@@ -467,6 +456,7 @@ func (a *App) closeWorkspace() {
 	a.git = gitState{}
 	a.ignored = nil
 	a.notice = ""
+	a.clearNotifications()
 	a.hover = hoverState{}
 	a.find.reset()
 	a.quick = quickOpen{}

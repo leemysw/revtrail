@@ -408,7 +408,7 @@ func (a *App) openParentCommit(root, hash string) {
 				return
 			}
 			if err != nil {
-				a.note(locales.MsgGit()+gitErrLine(err), true)
+				a.notify(locales.MsgGit()+gitErrLine(err), true)
 				return
 			}
 			a.openCommit(cm)

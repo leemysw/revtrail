@@ -2074,6 +2074,56 @@ func (msgs Messages) Notifications() string {
 	return Catalog.Format(msgs.locale, "notifications", nil)
 }
 
+// NotificationsOptions says "Notifications Options"
+// in the language the app shows.
+func NotificationsOptions() string { return In(i18n.Locale()).NotificationsOptions() }
+
+// NotificationsOptions says "Notifications Options"
+// in the language of msgs.
+func (msgs Messages) NotificationsOptions() string {
+	return Catalog.Format(msgs.locale, "notificationsOptions", nil)
+}
+
+// NotificationsClearAll says "Clear All"
+// in the language the app shows.
+func NotificationsClearAll() string { return In(i18n.Locale()).NotificationsClearAll() }
+
+// NotificationsClearAll says "Clear All"
+// in the language of msgs.
+func (msgs Messages) NotificationsClearAll() string {
+	return Catalog.Format(msgs.locale, "notificationsClearAll", nil)
+}
+
+// NotificationsHide says "Hide Notifications"
+// in the language the app shows.
+func NotificationsHide() string { return In(i18n.Locale()).NotificationsHide() }
+
+// NotificationsHide says "Hide Notifications"
+// in the language of msgs.
+func (msgs Messages) NotificationsHide() string {
+	return Catalog.Format(msgs.locale, "notificationsHide", nil)
+}
+
+// NotificationsEmpty says "Suggestions, events, and errors will appear here"
+// in the language the app shows.
+func NotificationsEmpty() string { return In(i18n.Locale()).NotificationsEmpty() }
+
+// NotificationsEmpty says "Suggestions, events, and errors will appear here"
+// in the language of msgs.
+func (msgs Messages) NotificationsEmpty() string {
+	return Catalog.Format(msgs.locale, "notificationsEmpty", nil)
+}
+
+// NotificationsClose says "Close Notification"
+// in the language the app shows.
+func NotificationsClose() string { return In(i18n.Locale()).NotificationsClose() }
+
+// NotificationsClose says "Close Notification"
+// in the language of msgs.
+func (msgs Messages) NotificationsClose() string {
+	return Catalog.Format(msgs.locale, "notificationsClose", nil)
+}
+
 // CodeIntelligence says "Code Intelligence"
 // in the language the app shows.
 func CodeIntelligence() string { return In(i18n.Locale()).CodeIntelligence() }

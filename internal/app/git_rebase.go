@@ -57,7 +57,7 @@ func (a *App) loadRebasePlan(cm git.Commit, use func([]git.RebaseStep)) {
 				return
 			}
 			if err != nil {
-				a.note(locales.MsgGit()+gitErrLine(err), true)
+				a.notify(locales.MsgGit()+gitErrLine(err), true)
 				return
 			}
 			use(steps)
@@ -109,7 +109,7 @@ func (a *App) editCommitMessage(cm git.Commit) {
 				return
 			}
 			if err != nil {
-				a.note(locales.MsgGit()+gitErrLine(err), true)
+				a.notify(locales.MsgGit()+gitErrLine(err), true)
 				return
 			}
 			p := &gitPrompt{

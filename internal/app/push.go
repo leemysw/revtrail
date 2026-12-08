@@ -191,7 +191,7 @@ func (a *App) submitPush(w *pushWindow, force bool) {
 			w.busy, a.git.busy = false, false
 			if len(failures) == 0 {
 				a.git.push = nil
-				a.note(fmt.Sprintf(locales.PushComplete(), len(done)), false)
+				a.notify(fmt.Sprintf(locales.PushComplete(), len(done)), false)
 			} else {
 				w.err = strings.Join(failures, "\n")
 			}

@@ -143,6 +143,7 @@ func (a *App) view(c *ui.Context) {
 			})
 			if a.root != "" {
 				a.rightToolWindowBar(c)
+				a.notificationBalloon(c)
 			}
 		})
 		a.statusBar(c)

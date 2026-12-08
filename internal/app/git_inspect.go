@@ -209,7 +209,7 @@ func (a *App) openCommitByHashIn(root, hash string) {
 				return
 			}
 			if err != nil {
-				a.note(locales.MsgGit()+gitErrLine(err), true)
+				a.notify(locales.MsgGit()+gitErrLine(err), true)
 				return
 			}
 			a.openCommit(cm)
@@ -468,7 +468,7 @@ func (a *App) copyWorkingPatch() {
 				return
 			}
 			if err != nil {
-				a.note(locales.MsgGit()+gitErrLine(err), true)
+				a.notify(locales.MsgGit()+gitErrLine(err), true)
 				return
 			}
 			a.services.WriteClipboard(patch)
@@ -489,7 +489,7 @@ func (a *App) copyCommitPatch(root, hash string) {
 				return
 			}
 			if err != nil {
-				a.note(locales.MsgGit()+gitErrLine(err), true)
+				a.notify(locales.MsgGit()+gitErrLine(err), true)
 				return
 			}
 			a.services.WriteClipboard(string(patch))

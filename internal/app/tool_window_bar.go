@@ -1,5 +1,5 @@
 // INPUT: 导航栏状态。
-// OUTPUT: 左侧与右侧工具窗口条、导航切换，以及终端按钮的 Move To 右键菜单。
+// OUTPUT: 左侧与右侧工具窗口条（右侧常驻：顶部 Notifications）、导航切换，终端按钮的 Move To 右键菜单与在两侧条之间拖动。
 // POS: 工具窗口条绘制。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -52,17 +52,45 @@ func stripeButton(c *ui.Context, icon *ui.SVG, label, tip string, active, right 
 	return b
 }
 
+// stripeWidth is the width of the tool window stripes.
+const stripeWidth = 33
+
+// stripeDrag is a stripe button dragged to the other stripe, which moves
+// its tool window there, as IntelliJ's: only the Terminal's moves.
+type stripeDrag struct{}
+
 // terminalStripeButton shows or hides the Terminal tool window; its menu
-// moves it, as IntelliJ's stripe buttons'.
+// moves it, and so does dragging it to the other stripe, as IntelliJ's
+// stripe buttons.
 func (a *App) terminalStripeButton(c *ui.Context) {
 	stripeButton(c, glyph.Prompt, "Show Terminal", locales.Terminal()+"  "+widget.KeyLabel("Alt+", "F12"), a.term.open && a.term.view == panelTerminal, a.cfg.TerminalRight).
 		OnClick(a.toggleTerminal).
-		ContextMenu(a.terminalMoveTo)
+		ContextMenu(a.terminalMoveTo).
+		Drag(&stripeDrag{})
+}
+
+// stripe is a tool window stripe, taking the Terminal's button dropped
+// on it from the other one.
+func (a *App) stripe(c *ui.Context, key string, right bool, buttons func()) {
+	pal := theme.Of(c)
+	bar := ui.Column(c.Key(key)).Width(stripeWidth).Shrink(0).FillHeight().Padding(3, 0).Gap(8).AlignItems(ui.Center).Background(pal.Sidebar).BorderColor(pal.Hairline)
+	if right {
+		bar.BorderWidth(0, 0, 0, 1)
+	} else {
+		bar.BorderWidth(0, 1, 0, 0)
+	}
+	if _, over := ui.DragOver[*stripeDrag](bar); over && a.cfg.TerminalRight != right {
+		bar.Background(pal.DropZone)
+	}
+	if _, ok := ui.Drop[*stripeDrag](bar); ok {
+		a.moveTerminal(right)
+	}
+	bar.Children(buttons)
 }
 
 func (a *App) toolWindowBar(c *ui.Context) {
 	pal := theme.Of(c)
-	ui.Column(c.Key("tool-windows")).Width(33).Shrink(0).FillHeight().Padding(3, 0).Gap(8).AlignItems(ui.Center).Background(pal.Sidebar).BorderWidth(0, 1, 0, 0).BorderColor(pal.Hairline).Children(func() {
+	a.stripe(c, "tool-windows", false, func() {
 		button := func(icon *ui.SVG, label, tip string, active bool) ui.Element {
 			return stripeButton(c, icon, label, tip, active, false)
 		}
@@ -107,14 +135,13 @@ func (a *App) toolWindowBar(c *ui.Context) {
 	})
 }
 
-// rightToolWindowBar is the right stripe, there while a tool window is
-// on the right: the Terminal's, moved there.
+// rightToolWindowBar is the right stripe, always there as IntelliJ's:
+// Notifications at its top, then the Terminal's button when moved there.
 func (a *App) rightToolWindowBar(c *ui.Context) {
-	if !a.cfg.TerminalRight {
-		return
-	}
-	pal := theme.Of(c)
-	ui.Column(c.Key("right-tool-windows")).Width(33).Shrink(0).FillHeight().Padding(3, 0).Gap(8).AlignItems(ui.Center).Background(pal.Sidebar).BorderWidth(0, 0, 0, 1).BorderColor(pal.Hairline).Children(func() {
-		a.terminalStripeButton(c)
+	a.stripe(c, "right-tool-windows", true, func() {
+		a.notificationsStripeButton(c)
+		if a.cfg.TerminalRight {
+			a.terminalStripeButton(c)
+		}
 	})
 }

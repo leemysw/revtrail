@@ -4,6 +4,16 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- The right tool window stripe is always shown, with a **Notifications** tool window at its top, as in IntelliJ IDEA: the results and errors of Git operations such as pull, fetch and push go there, showing as a balloon while it is hidden (errors stay until closed) and marking the bell until seen.
+- The Terminal now draws in the editor's background, a visible separator line divides the editors from the tool windows on the right, and the Terminal's stripe button can be dragged between the left and right stripes.
+
+### 简体中文
+
+- 右侧工具窗口条常驻，顶部是与 IntelliJ IDEA 一致的 **Notifications** 工具窗口：pull、fetch、push 等 Git 操作的结果与错误都进入这里，窗口未打开时以气泡弹出（错误会一直保留到手动关闭），并在铃铛上标出未读。
+- 终端改用编辑器背景色，编辑区与右侧工具窗口之间显示分割线，终端的工具条按钮可以在左右两侧工具条之间拖动。
+
 ## [1.0.4] - 2026-12-08
 
 ### English
