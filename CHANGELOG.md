@@ -4,6 +4,8 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [1.0.4] - 2026-12-08
+
 ### English
 
 - Go to Definition (`Cmd`+click, `Ctrl`+click on Windows and Linux) on a declaration now shows its usages, as IntelliJ's Go to Declaration or Usages: a single usage opens directly, several are listed.
