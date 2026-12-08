@@ -84,7 +84,7 @@ Revtrail connects to standard Language Server Protocol servers — using tools o
 - **Instant toggle** — Press **`Cmd+I`** to switch a Markdown, SVG, or HTML file between source text and preview, just like Typora.
 
 ### Terminal, Tasks & AI Coding Agents
-- **Integrated terminal** — Tabs, split panes, configurable scroll speed, unfocused pane dimming, and bell/waiting notifications; move it to the right of the editors (**Move To** in its options or stripe button menu) to keep the Git tool window open below.
+- **Integrated terminal** — Tabs, split panes, configurable scroll speed, unfocused pane dimming, and bell/waiting notifications; move it to the right of the editors (**Move To** in its options or stripe button menu) to keep the Git tool window open below. `Cmd`+clicking a file link — a printed path, a `file://` hyperlink, or an editor URL such as Codex's `vscode://file/…` — opens it in Revtrail at its line; a project folder is selected in the project view.
 - **AI coding agent integration** — Quick-launch buttons for **Claude Code**, **Codex CLI**, and **GitHub Copilot CLI**, plus live editor selection sharing with Claude Code and Codex.
 - **Go tasks** — Built-in `go build` and `go test` task runner with completion/failure notifications.
 

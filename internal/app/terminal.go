@@ -1,5 +1,5 @@
 // INPUT: mygo 终端控件与 terminalide。
-// OUTPUT: 终端面板、标签、分屏与启动，Move To 底部 / 右侧，以及编辑区与两侧面板的分栏。
+// OUTPUT: 终端面板、标签、分屏与启动，终端链接（路径、file:// 与编辑器 URL）在 Revtrail 中打开，Move To 底部 / 右侧，以及编辑区与两侧面板的分栏。
 // POS: Terminal 工具窗口（底部或右侧）与底部 / 右侧面板的布局。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -7,9 +7,11 @@ package app
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,7 +22,9 @@ import (
 
 	"revtrail/internal/terminalide"
 	"revtrail/internal/theme"
+	"revtrail/internal/uri"
 	"revtrail/internal/widget"
+	"revtrail/internal/workspace"
 	"revtrail/locales"
 )
 
@@ -503,18 +507,80 @@ func shellName() string {
 // termLink matches a path printed with a line, and a column: main.go:12:3.
 var termLink = regexp.MustCompile(`^(.+?)(?::(\d+))?(?::(\d+))?$`)
 
-// openTermLink opens a file path a terminal printed, which Cmd+click
-// opens, in the editor, at its line and column; other links open with
-// the system. It runs on the UI thread.
-func (a *App) openTermLink(p *termPane, link string) bool {
+// termFragment matches a file URL's line, and column: #L12, #L12C3, #12,
+// #L12-L20.
+var termFragment = regexp.MustCompile(`^L?(\d+)(?:C(\d+))?(?:-.*)?$`)
+
+// editorURLSchemes are the editors whose file URLs (vscode://file/a.go:12)
+// coding agents such as Codex print.
+var editorURLSchemes = []string{"vscode", "vscode-insiders", "vscodium", "cursor", "windsurf"}
+
+// termLinkPath is the local path a terminal's link names, and its line
+// and column from 1 (0 when not given): a path printed as text, a file
+// hyperlink of this machine (as ls --hyperlink, ripgrep and coding agents
+// print) or an editor's file URL. ok is false for any other link.
+func termLinkPath(link string) (path string, line, col int, ok bool) {
 	if strings.Contains(link, "://") {
-		return false
+		u, err := url.Parse(link)
+		if err != nil {
+			return "", 0, 0, false
+		}
+		scheme := strings.ToLower(u.Scheme)
+		switch {
+		case scheme == "file":
+			if !localHost(u.Host) {
+				return "", 0, 0, false
+			}
+			if m := termFragment.FindStringSubmatch(u.Fragment); m != nil {
+				line, _ = strconv.Atoi(m[1])
+				col, _ = strconv.Atoi(m[2])
+			}
+			p, err := uri.ToPath((&url.URL{Scheme: "file", Path: u.Path}).String())
+			if err != nil {
+				return "", 0, 0, false
+			}
+			link = p
+		case slices.Contains(editorURLSchemes, scheme) && strings.EqualFold(u.Host, "file"):
+			link = u.Path
+			if runtime.GOOS == "windows" && len(link) >= 3 && link[0] == '/' && link[2] == ':' {
+				link = link[1:] // /C:/x
+			}
+			link = filepath.FromSlash(link)
+		default:
+			return "", 0, 0, false
+		}
 	}
 	m := termLink.FindStringSubmatch(link)
 	if m == nil {
+		return "", 0, 0, false
+	}
+	if m[2] != "" {
+		line, _ = strconv.Atoi(m[2])
+		col, _ = strconv.Atoi(m[3])
+	}
+	return m[1], line, col, true
+}
+
+// localHost reports whether a file URL's host is this machine.
+func localHost(host string) bool {
+	if host == "" || strings.EqualFold(host, "localhost") {
+		return true
+	}
+	name, err := os.Hostname()
+	trim := func(h string) string { return strings.TrimSuffix(strings.ToLower(h), ".local") }
+	return err == nil && trim(host) == trim(name)
+}
+
+// openTermLink opens in Revtrail what a Cmd+click on a terminal's link
+// names, as IntelliJ's terminal does: a file in the editor, at its line
+// and column, and a folder of the project in the project view. Any other
+// link, a web page's or a folder outside the project, opens with the
+// system. It runs on the UI thread.
+func (a *App) openTermLink(p *termPane, link string) bool {
+	path, line, col, ok := termLinkPath(link)
+	if !ok {
 		return false
 	}
-	path := m[1]
 	if strings.HasPrefix(path, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
 			path = filepath.Join(home, path[2:])
@@ -527,15 +593,21 @@ func (a *App) openTermLink(p *termPane, link string) bool {
 		}
 		path = filepath.Join(dir, path)
 	}
+	path = filepath.Clean(path)
 	fi, err := os.Stat(path)
-	if err != nil || fi.IsDir() {
+	switch {
+	case err != nil:
 		return false
+	case fi.IsDir():
+		if a.root == "" || !workspace.Within(a.root, path) {
+			return false
+		}
+		a.selectInProject(path)
+		return true
 	}
 	var pos *editor.Pos
-	if m[2] != "" {
-		line, _ := strconv.Atoi(m[2])
-		col, _ := strconv.Atoi(m[3])
-		pos = &editor.Pos{Line: max(line-1, 0), Col: max(col-1, 0)}
+	if line > 0 {
+		pos = &editor.Pos{Line: line - 1, Col: max(col-1, 0)}
 	}
 	a.cancelNav()
 	a.openFile(path, pos)

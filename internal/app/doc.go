@@ -91,7 +91,7 @@
 //   - avatars.go：作者头像的异步加载、缓存与绘制。
 //
 // 终端、任务与工具：
-//   - terminal.go：终端面板、标签、分屏与启动；Terminal 工具窗口 Move To 底部 / 右侧，编辑区与右侧、底部面板的分栏。
+//   - terminal.go：终端面板、标签、分屏与启动；终端链接（路径、file:// 超链接、vscode://file 等编辑器 URL）在 Revtrail 中打开；Terminal 工具窗口 Move To 底部 / 右侧，编辑区与右侧、底部面板的分栏。
 //   - terminal_header.go：终端标签头：配置切换、SSH 连接对话框。
 //   - terminal_selection.go：把当前选区同步给终端里的 AI 代理。
 //   - external_terminal.go：在系统终端（Terminal / iTerm 等）中打开目录。
@@ -109,7 +109,7 @@
 //   - font_settings.go：字体选择弹窗与预览。
 //   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
 //   - toolbar.go：顶部工具栏（项目徽标、设置）、状态栏（路径、光标、行分隔符、编码、缩进）、项目选择器与活动指示。
-//   - *_test.go：行为测试（42 个文件）；harness_test.go 是界面测试夹具。
+//   - *_test.go：行为测试（43 个文件）；harness_test.go 是界面测试夹具。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package app
