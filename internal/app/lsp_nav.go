@@ -431,7 +431,7 @@ func (a *App) findUsagesAt(g *group, d *doc, pos editor.Pos, callers, fromDeclar
 		return
 	}
 	a.focus = g
-	a.term.maximized = false
+	a.term.maximized = noToolWin
 	a.cancelNav()
 	a.hideLink()
 	snap := d.buf.Snapshot()

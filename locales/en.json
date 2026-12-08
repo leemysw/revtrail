@@ -1155,5 +1155,8 @@
   "mdOpenLink": "Open Link",
   "mdCopyLink": "Copy Link",
   "mdWords": "%d words",
-  "mdWordStatsTip": "%d words · %d characters (%d CJK)"
+  "mdWordStatsTip": "%d words · %d characters (%d CJK)",
+  "toolMoveTo": "Move To",
+  "toolSideBottom": "Bottom",
+  "toolSideRight": "Right"
 }

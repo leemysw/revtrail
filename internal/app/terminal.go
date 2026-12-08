@@ -1,6 +1,6 @@
 // INPUT: mygo 终端控件与 terminalide。
-// OUTPUT: 终端面板、标签、分屏与启动。
-// POS: 底部 Terminal 工具窗口。
+// OUTPUT: 终端面板、标签、分屏与启动，Move To 底部 / 右侧，以及编辑区与两侧面板的分栏。
+// POS: Terminal 工具窗口（底部或右侧）与底部 / 右侧面板的布局。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
 package app
@@ -32,19 +32,31 @@ const (
 	panelTerminal panelView = iota
 	panelOutput
 	panelTasks
-	panelGitLog
 )
 
-// termPanel is the bottom panel's state.
+// toolWin names a tool window of the panels around the editors.
+type toolWin uint8
+
+const (
+	noToolWin toolWin = iota
+	terminalWin
+	gitWin
+)
+
+// termPanel is the state of the panels around the editors: the Terminal
+// tool window (its terminals, Output and Tasks), at the bottom or on the
+// right, and the Git tool window at the bottom.
 type termPanel struct {
 	ide       *terminalide.Server
 	selection terminalSelection
-	open      bool
+	open      bool // the Terminal tool window is shown
 	view      panelView
-	maximized bool
+	log       bool    // the Git tool window is shown
+	maximized toolWin // the tool window taking the editors' place
 	tabs      []*termTab
 	active    *termTab
 	pct       float32 // the editors' share of the height, as a percentage
+	rightPct  float32 // the editors' share of the width beside the right panel
 	lastShown *termTab
 	profiles  []termProfile
 	agents    []termProfile
@@ -219,6 +231,58 @@ func (a *App) withTerminal(fn func()) {
 var termLoaded bool
 
 // toggleTerminal shows or hides the panel, with a terminal in it.
+// toggleMaximized maximizes w, or restores it.
+func (tp *termPanel) toggleMaximized(w toolWin) {
+	if tp.maximized == w {
+		tp.maximized = noToolWin
+	} else {
+		tp.maximized = w
+	}
+}
+
+// openTerminalWindow shows the Terminal tool window at view. At the
+// bottom it takes the Git tool window's place, as IntelliJ's tool windows
+// sharing a side do.
+func (a *App) openTerminalWindow(view panelView) {
+	tp := &a.term
+	tp.open, tp.view = true, view
+	if view != panelTerminal {
+		tp.focus = nil
+	}
+	if !a.cfg.TerminalRight {
+		a.hideGitWindow()
+	}
+}
+
+// moveTerminal is the Terminal tool window's Move To: to the right, or
+// back to the bottom, where it takes the Git tool window's place.
+func (a *App) moveTerminal(right bool) {
+	if a.cfg.TerminalRight == right {
+		return
+	}
+	a.cfg.TerminalRight = right
+	if a.term.maximized == terminalWin {
+		a.term.maximized = noToolWin
+	}
+	if !right && a.term.open {
+		a.hideGitWindow()
+	}
+	a.saveConfigSoon()
+}
+
+// terminalMoveTo adds the Terminal tool window's Move To, as IntelliJ's
+// options and stripe button menus have it.
+func (a *App) terminalMoveTo(m *ui.Menu) {
+	m.Submenu(locales.ToolMoveTo(), func(sub *ui.Menu) {
+		if sub.Item(locales.ToolSideBottom()).Checked(!a.cfg.TerminalRight).Chosen() {
+			a.moveTerminal(false)
+		}
+		if sub.Item(locales.ToolSideRight()).Checked(a.cfg.TerminalRight).Chosen() {
+			a.moveTerminal(true)
+		}
+	})
+}
+
 func (a *App) toggleTerminal() {
 	tp := &a.term
 	if tp.open && tp.view == panelTerminal {
@@ -230,8 +294,11 @@ func (a *App) toggleTerminal() {
 
 func (a *App) hideTerminal() {
 	tp := &a.term
-	tp.open, tp.maximized, tp.focused = false, false, false
+	tp.open, tp.focused = false, false
 	tp.focus = nil
+	if tp.maximized == terminalWin {
+		tp.maximized = noToolWin
+	}
 	if a.focus != nil {
 		a.focusEditor = a.focus.eds[a.focus.active]
 	}
@@ -242,7 +309,7 @@ func (a *App) showTerminal() {
 		return
 	}
 	tp := &a.term
-	tp.open, tp.view = true, panelTerminal
+	a.openTerminalWindow(panelTerminal)
 	a.focusEditor = nil
 	if tp.active != nil {
 		tp.focus = tp.active.active
@@ -270,7 +337,7 @@ func (a *App) startTerminalIn(profile termProfile, dir string) {
 		return
 	}
 	tp := &a.term
-	tp.open, tp.view = true, panelTerminal
+	a.openTerminalWindow(panelTerminal)
 	if dir == "" {
 		dir = a.root
 	}
@@ -315,7 +382,8 @@ func (a *App) splitTerminalPane(below bool) {
 	}
 	n := tab.layout.node(old)
 	*n = termLayout{first: &termLayout{pane: old}, second: &termLayout{pane: p}, pct: 50, below: below}
-	tp.open, tp.view, tab.active, tp.focus = true, panelTerminal, p, p
+	a.openTerminalWindow(panelTerminal)
+	tab.active, tp.focus = p, p
 }
 
 type termLayout struct {
@@ -479,41 +547,60 @@ func (a *App) openTermLink(p *termPane, link string) bool {
 
 // ----- View -----
 
-// editorsAndPanel lays out the editors over the bottom panel, which the
-// divider between them resizes, as Xcode's debug area.
+// editorsAndPanel lays out the editors with the tool windows around
+// them, as IntelliJ's: the Terminal tool window on the right beside
+// them, or at the bottom, and the Git tool window at the bottom, under
+// the editors and the right one both. A maximized tool window takes the
+// place of all.
 func (a *App) editorsAndPanel(c *ui.Context, editors func()) {
 	tp := &a.term
 	if tp.pct <= 0 {
 		tp.pct = float32(a.cfg.EditorPanelPct())
 	}
+	if tp.rightPct <= 0 {
+		tp.rightPct = float32(a.cfg.EditorRightPanelPct())
+	}
 	switch {
-	case !tp.open:
-		editors()
-	case tp.maximized:
+	case tp.maximized == terminalWin && tp.open:
 		a.terminalPanel(c)
-	default:
-		if widget.SplitPanes(c, ui.SplitVerticalPercent, &tp.pct, editors, func() { a.terminalPanel(c) }).Grow(1).FillWidth().Changed() {
-			a.cfg.PanelPct = float64(tp.pct)
-			a.saveConfigSoon()
+		return
+	case tp.maximized == gitWin && tp.log:
+		a.gitPanel(c)
+		return
+	}
+	top := editors
+	if tp.open && a.cfg.TerminalRight {
+		top = func() {
+			if widget.SplitPanes(c, ui.SplitPercent, &tp.rightPct, editors, func() { a.terminalPanel(c) }).Fill().Changed() {
+				a.cfg.RightPanelPct = float64(tp.rightPct)
+				a.saveConfigSoon()
+			}
 		}
+	}
+	var bottom func()
+	switch {
+	case tp.open && !a.cfg.TerminalRight:
+		bottom = func() { a.terminalPanel(c) }
+	case tp.log:
+		bottom = func() { a.gitPanel(c) }
+	}
+	if bottom == nil {
+		top()
+		return
+	}
+	if widget.SplitPanes(c, ui.SplitVerticalPercent, &tp.pct, top, bottom).Grow(1).FillWidth().Changed() {
+		a.cfg.PanelPct = float64(tp.pct)
+		a.saveConfigSoon()
 	}
 }
 
+// terminalPanel is the Terminal tool window: GoLand draws it in the
+// editor's background, its split's divider or the toolbar's border when
+// maximized its edge.
 func (a *App) terminalPanel(c *ui.Context) {
 	tp := &a.term
-	// The split's divider, or the toolbar's border when maximized, is its
-	// edge. GoLand draws the Git log in a tool window's background, where
-	// its splits' dividers show, and the terminal in the editor's.
-	bg := theme.Of(c).Editor
-	if tp.view == panelGitLog {
-		bg = theme.Of(c).Sidebar
-	}
-	panel := ui.Column(c).Fill().Background(bg)
+	panel := ui.Column(c.Key("terminal-window")).Fill().Background(theme.Of(c).Editor)
 	panel.Children(func() {
-		if tp.view == panelGitLog {
-			a.gitLogWindow(c)
-			return
-		}
 		a.terminalHeader(c)
 		ui.Column(c).Grow(1).FillWidth().Children(func() {
 			switch {

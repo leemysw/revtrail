@@ -67,7 +67,7 @@ func TestIntelliJCommandKeys(t *testing.T) {
 	}
 	h.tt.Key(project, ui.Key9)
 	h.tt.Frame()
-	if !h.a.term.open || h.a.term.view != panelGitLog {
+	if !h.a.term.log {
 		t.Fatal("Git's key did not show the log")
 	}
 }

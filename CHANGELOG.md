@@ -7,10 +7,12 @@ User-facing changes, newest first. Each release has the same notes in English an
 ### English
 
 - Go to Definition (`Cmd`+click, `Ctrl`+click on Windows and Linux) on a declaration now shows its usages, as IntelliJ's Go to Declaration or Usages: a single usage opens directly, several are listed.
+- The Terminal tool window can move to the right of the editors, as in IntelliJ IDEA, keeping the Git tool window open below.
 
 ### 简体中文
 
 - 在声明处跳转到定义（macOS 上 `Cmd`+点击，Windows / Linux 上 `Ctrl`+点击）改为显示其用法，与 IntelliJ 的 Go to Declaration or Usages 一致：只有一处用法时直接跳过去，多处时列出供选择。
+- Terminal 工具窗口可以像 IntelliJ IDEA 一样移到编辑区右侧，同时在下方保留 Git 工具窗口。
 
 ## [1.0.3] - 2026-12-03
 

@@ -731,7 +731,7 @@ func (a *App) openIn(g *group, path string, to goTo) *doc {
 	if a.root == "" && len(a.docs) == 0 {
 		a.host.SetWorkspaceSize(config.DefaultWindowWidth, config.DefaultWindowHeight)
 	}
-	a.term.maximized = false
+	a.term.maximized = noToolWin
 	a.git.diffSeq++
 	a.git.peek = nil
 	path = workspace.DocPath(a.root, a.realRoot, path)
@@ -1093,7 +1093,7 @@ func (a *App) previewOpen(path string) {
 func (a *App) userActivate(path string) { a.userActivateIn(a.focus, path) }
 
 func (a *App) userActivateIn(g *group, path string) {
-	a.term.maximized = false
+	a.term.maximized = noToolWin
 	a.git.diffSeq++
 	a.git.peek = nil
 	if path == g.active && g == a.focus {

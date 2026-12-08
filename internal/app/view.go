@@ -141,6 +141,9 @@ func (a *App) view(c *ui.Context) {
 					}
 				})
 			})
+			if a.root != "" {
+				a.rightToolWindowBar(c)
+			}
 		})
 		a.statusBar(c)
 	})

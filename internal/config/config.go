@@ -92,8 +92,10 @@ type Config struct {
 	NotifySound          bool                 `json:"notifySound,omitempty"`
 	DockBadge            bool                 `json:"dockBadge,omitempty"`
 	BounceDock           bool                 `json:"bounceDock,omitempty"`
-	PanelPct             float64              `json:"panelPercent,omitempty"`     // the editors' share over the bottom panel
-	TermFontSize         float64              `json:"terminalFontSize,omitempty"` // 12 when 0
+	PanelPct             float64              `json:"panelPercent,omitempty"`      // the editors' share over the bottom panel
+	TerminalRight        bool                 `json:"terminalRight,omitempty"`     // the Terminal tool window is on the right, not at the bottom
+	RightPanelPct        float64              `json:"rightPanelPercent,omitempty"` // the editors' share beside the right panel
+	TermFontSize         float64              `json:"terminalFontSize,omitempty"`  // 12 when 0
 	TermCopyOnSelect     bool                 `json:"terminalCopyOnSelect,omitempty"`
 	Workspaces           map[string]Workspace `json:"workspaceSessions,omitempty"`
 
@@ -232,6 +234,15 @@ func (c *Config) EditorPanelPct() float64 {
 		return 66
 	}
 	return c.PanelPct
+}
+
+// EditorRightPanelPct is the editors' share of the width beside the
+// right panel.
+func (c *Config) EditorRightPanelPct() float64 {
+	if c.RightPanelPct < 20 || c.RightPanelPct > 90 {
+		return 60
+	}
+	return c.RightPanelPct
 }
 
 // IncomingCheckMode returns the background incoming-commit check strategy:

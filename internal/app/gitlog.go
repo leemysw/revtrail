@@ -48,7 +48,7 @@ func (a *App) openGitLog() {
 	g.diffs[gitLogTab] = &gitDiffTab{name: "Git Log", log: &gitLogWindow{filter: w.filter, scope: w.scope}}
 	g.addTab(gitLogTab, len(g.order))
 	a.activateIn(g, gitLogTab)
-	a.term.maximized = false
+	a.term.maximized = noToolWin
 }
 
 // logRowHeight is IntelliJ's (Table.rowHeight).

@@ -55,7 +55,7 @@ func taskStatusLabel(status string) string {
 }
 
 func (a *App) showTasks() {
-	a.term.open, a.term.view, a.term.focus = true, panelTasks, nil
+	a.openTerminalWindow(panelTasks)
 }
 
 func (a *App) runGoTask(kind tasks.Kind) {
