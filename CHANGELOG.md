@@ -4,6 +4,8 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [1.0.5] - 2026-12-08
+
 ### English
 
 - The right tool window stripe is always shown, with a **Notifications** tool window at its top, as in IntelliJ IDEA: the results and errors of Git operations such as pull, fetch and push go there, showing as a balloon while it is hidden (errors stay until closed) and marking the bell until seen.
