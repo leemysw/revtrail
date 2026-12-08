@@ -53,7 +53,7 @@
 //   - tree_search.go：项目树中直接键入的快速定位。
 //   - treefilter.go：项目树筛选状态与同步。
 //   - watch.go：工作区监听、事件应用与树的 git 状态。
-//   - tool_window_bar.go：左侧工具窗口条与导航切换。
+//   - tool_window_bar.go：左侧与右侧工具窗口条、导航切换，以及终端按钮的 Move To 右键菜单。
 //
 // 搜索与导航：
 //   - find.go：Find in Files 的运行与 Search Everywhere 的状态、排序（rankQuick）与选择（chooseQuick）。
@@ -61,7 +61,7 @@
 //   - find_popup.go：Find in Files 弹窗的结果列表与摘要。
 //   - find_scope.go：查找范围栏（项目 / 模块 / 目录 / 自定义范围）与目录选择。
 //   - file_symbols.go：File Structure（@ 查询）的符号拉取、过滤与结构导航栏。
-//   - lsp_nav.go：语言服务器路由 / 重启、Go to Definition / Implementation / Type Declaration、Find Usages / Callers 与相关项预览加载。
+//   - lsp_nav.go：语言服务器路由 / 重启、Go to Definition（在声明处改为查找用法）/ Implementation / Type Declaration、Find Usages / Callers 与相关项预览加载。
 //   - problems.go：Problems 工具窗口的列表与跳转。
 //   - diagnostics.go：诊断落到文档、F2 / F8 在当前文件的问题间跳转。
 //
@@ -79,7 +79,7 @@
 //   - diff_blocks.go：工作区 diff 视图的块勾选、块回滚确认、diff 布局切换与变更块跳转。
 //   - git_dialogs.go：通用模态框、confirmAction 确认对话框、gitPrompt 输入框、本地改动冲突时的 Smart / Force Checkout 选择。
 //   - git_inspect.go：Annotate、文件历史窗口、Compare with Branch、补丁复制 / 应用。
-//   - git_log_window.go：底部 Git 工具窗口：标题行（Log / Worktrees 标签、+、标签列表、⋮、隐藏）；日志的工具栏（文本、分支、用户、日期、路径筛选，IntelliSort，刷新、拣选、视图选项、转到哈希）、提交列表与详情（工具栏 + 按目录的文件树）。
+//   - git_log_window.go：底部 Git 工具窗口（独立于 Terminal 显示隐藏）：标题行（Log / Worktrees 标签、+、标签列表、⋮、隐藏）；日志的工具栏（文本、分支、用户、日期、路径筛选，IntelliSort，刷新、拣选、视图选项、转到哈希）、提交列表与详情（工具栏 + 按目录的文件树）。
 //   - git_log_branches.go：日志的分支面板：竖排操作条与按目录分组的引用树（收藏、我的分支、定位到日志）。
 //   - git_worktrees.go：Git 工具窗口的 Worktrees 标签页：工作树的列出、新建、打开与删除。
 //   - git_remotes.go：Git 菜单里 IntelliJ 独有入口的操作：Manage Remotes 对话框、Clone 对话框、Merge… / Rebase…、当前文件的 Add / Show Diff / Rollback、从剪贴板应用补丁。
@@ -91,7 +91,7 @@
 //   - avatars.go：作者头像的异步加载、缓存与绘制。
 //
 // 终端、任务与工具：
-//   - terminal.go：终端面板、标签、分屏与启动。
+//   - terminal.go：终端面板、标签、分屏与启动；终端链接（路径、file:// 超链接、vscode://file 等编辑器 URL）在 Revtrail 中打开；Terminal 工具窗口 Move To 底部 / 右侧，编辑区与右侧、底部面板的分栏。
 //   - terminal_header.go：终端标签头：配置切换、SSH 连接对话框。
 //   - terminal_selection.go：把当前选区同步给终端里的 AI 代理。
 //   - external_terminal.go：在系统终端（Terminal / iTerm 等）中打开目录。
@@ -109,7 +109,7 @@
 //   - font_settings.go：字体选择弹窗与预览。
 //   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
 //   - toolbar.go：顶部工具栏（项目徽标、设置）、状态栏（路径、光标、行分隔符、编码、缩进）、项目选择器与活动指示。
-//   - *_test.go：行为测试（41 个文件）；harness_test.go 是界面测试夹具。
+//   - *_test.go：行为测试（43 个文件）；harness_test.go 是界面测试夹具。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package app

@@ -172,7 +172,7 @@ func buildCommands() []command {
 		{"Go: Test Workspace", "", "", 0, 0, func(a *App) { a.runGoTask(tasks.Test) }},
 		{"Tasks: Show", "", "", 0, 0, func(a *App) { a.showTasks() }},
 		{"Tasks: Stop", "", "", 0, 0, func(a *App) { a.stopGoTask() }},
-		{"Show Output", "", "", 0, 0, func(a *App) { a.term.open = true; a.term.view = panelOutput; a.term.focus = nil }},
+		{"Show Output", "", "", 0, 0, func(a *App) { a.openTerminalWindow(panelOutput) }},
 		{"New Terminal", "Ctrl+Shift+", "`", ui.Ctrl | ui.Shift, ui.KeyBackquote, func(a *App) { a.newTerminalTab() }},
 		{"Open in External Terminal", "", "", 0, 0, func(a *App) { a.openExternalTerminal() }},
 		{"Settings", "Cmd+", ",", ui.Cmd, ui.KeyComma, func(a *App) {

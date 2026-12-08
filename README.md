@@ -69,7 +69,7 @@ Revtrail connects to standard Language Server Protocol servers — using tools o
 | **C / C++ / Objective-C** | `clangd` |
 | **CMake** | `cmake-language-server` |
 
-- **Navigation & inspection** — Go to Definition, Go to Implementation(s), Go to Type Declaration, Find Usages, Call Hierarchy / Callers, Quick Definition (`Cmd+Y`), Parameter Info (`Cmd+P`), hover documentation, and live diagnostics.
+- **Navigation & inspection** — Go to Definition (`Cmd+B` / `Cmd`+click; on a declaration it shows the usages, as IntelliJ's Go to Declaration or Usages), Go to Implementation(s), Go to Type Declaration, Find Usages, Call Hierarchy / Callers, Quick Definition (`Cmd+Y`), Parameter Info (`Cmd+P`), hover documentation, and live diagnostics.
 - **Refactorings** — Rename, Refactor This, Extract Variable / Method, Inline, Show Context Actions, Optimize Imports, and Reformat Code (where offered by the language server).
 
 ### Git & Code Review
@@ -84,7 +84,7 @@ Revtrail connects to standard Language Server Protocol servers — using tools o
 - **Instant toggle** — Press **`Cmd+I`** to switch a Markdown, SVG, or HTML file between source text and preview, just like Typora.
 
 ### Terminal, Tasks & AI Coding Agents
-- **Integrated terminal** — Tabs, split panes, configurable scroll speed, unfocused pane dimming, and bell/waiting notifications.
+- **Integrated terminal** — Tabs, split panes, configurable scroll speed, unfocused pane dimming, and bell/waiting notifications; move it to the right of the editors (**Move To** in its options or stripe button menu) to keep the Git tool window open below. `Cmd`+clicking a file link — a printed path, a `file://` hyperlink, or an editor URL such as Codex's `vscode://file/…` — opens it in Revtrail at its line; a project folder is selected in the project view.
 - **AI coding agent integration** — Quick-launch buttons for **Claude Code**, **Codex CLI**, and **GitHub Copilot CLI**, plus live editor selection sharing with Claude Code and Codex.
 - **Go tasks** — Built-in `go build` and `go test` task runner with completion/failure notifications.
 
@@ -115,6 +115,7 @@ Every command is searchable via **Find Action** (`Cmd+Shift+A`), and **Settings*
 
 - **Menu bar items show no shortcuts**, so OS menu shortcuts do not steal keys from the editor or terminal.
 - **Git tool window `+`** opens the Git log in an editor tab.
+- **Tool window positions**: only the Terminal tool window moves, to the bottom or the right; the Git tool window stays at the bottom.
 - **Show My Branches** counts a branch as yours when you authored its latest commit.
 - **Merge…** and **Rebase…** prompt for a branch name directly rather than showing IntelliJ's full dialog options.
 - **Git menu** omits Shelve, GitHub, and VCS Operations items; its Patch submenu copies a patch to the clipboard instead of saving a file.

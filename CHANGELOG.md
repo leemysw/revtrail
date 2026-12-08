@@ -4,6 +4,18 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- Go to Definition (`Cmd`+click, `Ctrl`+click on Windows and Linux) on a declaration now shows its usages, as IntelliJ's Go to Declaration or Usages: a single usage opens directly, several are listed.
+- The Terminal tool window can move to the right of the editors, as in IntelliJ IDEA, keeping the Git tool window open below.
+- File links in the terminal, including the `file://` and `vscode://file/…` links coding agents print, now open in Revtrail at their line instead of in another app; project folders are selected in the project view.
+
+### 简体中文
+
+- 在声明处跳转到定义（macOS 上 `Cmd`+点击，Windows / Linux 上 `Ctrl`+点击）改为显示其用法，与 IntelliJ 的 Go to Declaration or Usages 一致：只有一处用法时直接跳过去，多处时列出供选择。
+- Terminal 工具窗口可以像 IntelliJ IDEA 一样移到编辑区右侧，同时在下方保留 Git 工具窗口。
+- 终端里的文件链接（包括 AI 编码代理输出的 `file://` 与 `vscode://file/…` 链接）现在在 Revtrail 中打开并定位到对应行，不再跳到其他应用；项目内的目录会在项目视图中选中。
+
 ## [1.0.3] - 2026-12-03
 
 ### English

@@ -177,7 +177,7 @@ func (a *App) noteGitError(err error) {
 	a.logf("git: %v", err)
 	a.noteErrorActions(locales.MsgGit()+gitErrLine(err), action{
 		locales.CommandShowOutput(),
-		func() { a.term.open = true; a.term.view = panelOutput; a.term.focus = nil },
+		func() { a.openTerminalWindow(panelOutput) },
 	})
 }
 

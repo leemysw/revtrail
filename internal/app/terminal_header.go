@@ -166,19 +166,19 @@ func (a *App) terminalHeader(c *ui.Context) {
 				m.Separator()
 			}
 			if m.Item(locales.MsgOutput()).Chosen() {
-				tp.view = panelOutput
-				tp.focus = nil
+				a.openTerminalWindow(panelOutput)
 			}
 			if m.Item(locales.TasksTitle()).Chosen() {
 				a.showTasks()
 			}
 			m.Separator()
+			a.terminalMoveTo(m)
 			maxTitle := locales.TermMaximize()
-			if tp.maximized {
+			if tp.maximized == terminalWin {
 				maxTitle = locales.TermRestore()
 			}
 			if m.Item(maxTitle).Chosen() {
-				tp.maximized = !tp.maximized
+				tp.toggleMaximized(terminalWin)
 			}
 			if m.Item(locales.Settings()).Chosen() {
 				a.openTerminalSettings()

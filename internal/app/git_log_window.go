@@ -1,5 +1,5 @@
 // INPUT: git 日志、多仓库根与过滤条件。
-// OUTPUT: 底部 Git 工具窗口的日志：分支栏（收起时为竖排 Branches 窄条）、筛选、提交列表与详情（按目录的文件树 + 提交信息）。
+// OUTPUT: 底部 Git 工具窗口（显示、隐藏与面板）及其日志：分支栏（收起时为竖排 Branches 窄条）、筛选、提交列表与详情（按目录的文件树 + 提交信息）。
 // POS: IntelliJ Git Log 的对应实现。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -83,8 +83,30 @@ type gitLogWindow struct {
 	seq                       uint64
 }
 
+// showGitLogPanel shows the Git tool window at the bottom, in the
+// Terminal tool window's place when that is there too.
 func (a *App) showGitLogPanel() {
-	a.term.view, a.term.open, a.term.focused, a.term.focus = panelGitLog, true, false, nil
+	tp := &a.term
+	if tp.open && !a.cfg.TerminalRight {
+		tp.open, tp.focused, tp.focus = false, false, nil
+		if tp.maximized == terminalWin {
+			tp.maximized = noToolWin
+		}
+	}
+	tp.log = true
+}
+
+func (a *App) hideGitWindow() {
+	a.term.log = false
+	if a.term.maximized == gitWin {
+		a.term.maximized = noToolWin
+	}
+}
+
+// gitPanel is the Git tool window, drawn in a tool window's background,
+// where its splits' dividers show.
+func (a *App) gitPanel(c *ui.Context) {
+	ui.Column(c.Key("git-window")).Fill().Background(theme.Of(c).Sidebar).Children(func() { a.gitLogWindow(c) })
 }
 
 func (a *App) showGitWorktrees() {
@@ -118,7 +140,7 @@ func (a *App) gitLogWindow(c *ui.Context) {
 			a.logWindowTab(c, logTabWorktrees, locales.GitWindowWorktrees(), true)
 		}
 		if toolWindowAction(c, glyph.Plus, locales.GitLogNewTab(), locales.GitLogNewTab(), 0, false).Clicked() {
-			a.hideTerminal()
+			a.hideGitWindow()
 			a.openGitLog()
 		}
 		toolWindowAction(c, glyph.Restore, locales.GitLogTabList(), locales.GitLogTabList(), 0, false).Menu(func(m *ui.Menu) {
@@ -133,18 +155,18 @@ func (a *App) gitLogWindow(c *ui.Context) {
 		ui.Row(c).Gap(toolWindowActionGap).Shrink(0).AlignItems(ui.Center).Children(func() {
 			toolWindowAction(c, glyph.MoreVertical, locales.ToolOptions(), locales.ToolOptions(), 0, false).Menu(func(m *ui.Menu) {
 				if m.Item(locales.MsgOpenInTab()).Chosen() {
-					a.hideTerminal()
+					a.hideGitWindow()
 					a.openGitLog()
 				}
 				label := locales.TermMaximize()
-				if a.term.maximized {
+				if a.term.maximized == gitWin {
 					label = locales.TermRestore()
 				}
 				if m.Item(label).Chosen() {
-					a.term.maximized = !a.term.maximized
+					a.term.toggleMaximized(gitWin)
 				}
 			})
-			toolWindowAction(c, glyph.Hide, locales.GitWindowHide(), locales.GitWindowHide(), 0, false).OnClick(a.hideTerminal)
+			toolWindowAction(c, glyph.Hide, locales.GitWindowHide(), locales.GitWindowHide(), 0, false).OnClick(a.hideGitWindow)
 		})
 	})
 	if a.git.logTab == logTabWorktrees {
@@ -773,7 +795,7 @@ func (a *App) logDetailsToolbar(c *ui.Context, v *gitLogWindow, d *commitView) {
 	}
 	ui.Row(c).Height(editorTabBarHeight).FillWidth().Padding(0, 6).Gap(toolWindowActionGap).AlignItems(ui.Center).Children(func() {
 		if toolWindowAction(c, glyph.ShowDiff, locales.CommitShowDiff(), locales.CommitShowDiff(), 0, sel == nil).Clicked() {
-			a.term.maximized = false
+			a.term.maximized = noToolWin
 			a.openCommitFile(d.root, a.focus, d.commit, *sel)
 		}
 		if toolWindowAction(c, glyph.Revert, locales.GitLogRevertSelected(), locales.GitLogRevertSelected(), 0, sel == nil || a.git.busy).Clicked() {
@@ -932,7 +954,7 @@ func (a *App) logFileRow(c *ui.Context, v *gitLogWindow, d *commitView, r commit
 		})
 		row.OnClick(func() {
 			v.fileSel = f.Path
-			a.term.maximized = false
+			a.term.maximized = noToolWin
 			a.openCommitFile(d.root, a.focus, d.commit, *f)
 		})
 		return

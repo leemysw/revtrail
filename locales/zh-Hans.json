@@ -1155,5 +1155,8 @@
   "mdOpenLink": "打开链接",
   "mdCopyLink": "复制链接",
   "mdWords": "%d 词",
-  "mdWordStatsTip": "%d 词 · %d 字符（%d 中日韩字符）"
+  "mdWordStatsTip": "%d 词 · %d 字符（%d 中日韩字符）",
+  "toolMoveTo": "移动到",
+  "toolSideBottom": "底部",
+  "toolSideRight": "右侧"
 }

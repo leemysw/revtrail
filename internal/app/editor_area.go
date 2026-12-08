@@ -447,7 +447,7 @@ func (a *App) sourceView(c *ui.Context, g *group, d *doc, st *editor.State) {
 		// A navigation went here: the keys read on from it.
 		ed.Focus()
 		a.focusEditor = nil
-	case g == a.focus && !a.term.open:
+	case g == a.focus && !a.term.open && !a.term.log:
 		ed.AutoFocus()
 	}
 	if a.focusGroupTarget == nil && ed.FocusWithin() && a.focus != g {

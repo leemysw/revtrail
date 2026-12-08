@@ -271,7 +271,7 @@ func (a *App) startGit() {
 }
 
 func (a *App) showCommitNavigator() {
-	a.term.maximized = false
+	a.term.maximized = noToolWin
 	a.sidebarOff, a.navigator = false, navGit
 	a.git.refocusTree = true
 	a.saveNamedFiles()
@@ -791,7 +791,7 @@ func commitDiff(ctx context.Context, batches []commitBatch, amend bool) (string,
 
 func (a *App) openGitFile(ch git.Change) {
 	path := filepath.Join(ch.Root, filepath.FromSlash(ch.Path))
-	a.term.maximized = false
+	a.term.maximized = noToolWin
 	a.git.diffSeq++
 	a.userOpen(path)
 }
@@ -953,7 +953,7 @@ func (a *App) showGitDiffIn(ch git.Change, staged bool, target *group, placement
 	if ch.Root == "" || (!staged && !a.saveNamedFiles()) {
 		return
 	}
-	a.term.maximized = false
+	a.term.maximized = noToolWin
 	a.git.peek = nil
 	a.git.diffSeq++
 	seq, gen, root, ctx := a.git.diffSeq, a.gen, ch.Root, a.wsCtx

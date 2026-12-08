@@ -11667,3 +11667,33 @@ func MdWordStatsTip() string { return In(i18n.Locale()).MdWordStatsTip() }
 func (msgs Messages) MdWordStatsTip() string {
 	return Catalog.Format(msgs.locale, "mdWordStatsTip", nil)
 }
+
+// ToolMoveTo says "Move To"
+// in the language the app shows.
+func ToolMoveTo() string { return In(i18n.Locale()).ToolMoveTo() }
+
+// ToolMoveTo says "Move To"
+// in the language of msgs.
+func (msgs Messages) ToolMoveTo() string {
+	return Catalog.Format(msgs.locale, "toolMoveTo", nil)
+}
+
+// ToolSideBottom says "Bottom"
+// in the language the app shows.
+func ToolSideBottom() string { return In(i18n.Locale()).ToolSideBottom() }
+
+// ToolSideBottom says "Bottom"
+// in the language of msgs.
+func (msgs Messages) ToolSideBottom() string {
+	return Catalog.Format(msgs.locale, "toolSideBottom", nil)
+}
+
+// ToolSideRight says "Right"
+// in the language the app shows.
+func ToolSideRight() string { return In(i18n.Locale()).ToolSideRight() }
+
+// ToolSideRight says "Right"
+// in the language of msgs.
+func (msgs Messages) ToolSideRight() string {
+	return Catalog.Format(msgs.locale, "toolSideRight", nil)
+}

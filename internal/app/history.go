@@ -167,7 +167,7 @@ func (a *App) openCommit(cm git.Commit) {
 	g.addTab(key, len(g.order))
 	g.preview = key
 	a.activateIn(g, key)
-	a.term.maximized = false
+	a.term.maximized = noToolWin
 }
 
 // commitRoot is the repository a commit of the log is in: the one its log
