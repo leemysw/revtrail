@@ -1,5 +1,5 @@
 // INPUT: langserver 槽位、lsp 请求与导航历史。
-// OUTPUT: 语言服务器路由/重启、Go to Definition/Implementation/Type Declaration、Find Usages/Callers 与相关项预览加载。
+// OUTPUT: 语言服务器路由/重启、Go to Definition/Implementation/Type Declaration（在声明处改为查找用法）、Find Usages/Callers 与相关项预览加载。
 // POS: 从 app.go 拆出的代码智能与导航实现。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -102,6 +102,12 @@ func (a *App) navigate(g *group, d *doc, offset int, kind navKind) {
 			}
 			a.finding = false
 			a.navCancel = nil
+			if kind == navDefinition && err == nil && len(targets) == 1 && a.isDeclarationAt(targets[0], d.path, pos, line, enc) {
+				// Already at the declaration: IntelliJ's Go to
+				// Declaration or Usages shows its usages instead.
+				a.findUsagesAt(g, d, pos, false, true)
+				return
+			}
 			a.definitionFound(g, from, targets, enc, skipped, err, kind)
 		})
 	}()
@@ -383,6 +389,19 @@ func (a *App) openServerDocuments(only *langserver.Server) {
 	}
 }
 
+// isDeclarationAt reports whether the definition t found for pos of the
+// document at path, whose line is line, is the word at pos itself.
+func (a *App) isDeclarationAt(t target, path string, pos editor.Pos, line, enc string) bool {
+	if workspace.DocPath(a.root, a.realRoot, t.path) != path || t.pos.Line != pos.Line {
+		return false
+	}
+	end := len(line)
+	if t.end.Line == pos.Line {
+		end = lsp.ColumnFromLSP(line, t.end.Character, enc)
+	}
+	return lsp.ColumnFromLSP(line, t.pos.Character, enc) <= pos.Col && pos.Col <= end
+}
+
 // findUsages requests references or incoming calls for the focused symbol.
 func (a *App) findUsages(callers bool) {
 	g := a.focus
@@ -394,6 +413,13 @@ func (a *App) findUsages(callers bool) {
 	if d == nil || d.buf == nil || st == nil {
 		return
 	}
+	a.findUsagesAt(g, d, st.CursorPos(), callers, false)
+}
+
+// findUsagesAt requests references or incoming calls for the symbol at
+// pos of d. From a declaration clicked to, a single usage is gone to
+// straight away, as IntelliJ's Go to Declaration or Usages does.
+func (a *App) findUsagesAt(g *group, d *doc, pos editor.Pos, callers, fromDeclaration bool) {
 	m := a.serverFor(d.path)
 	if m == nil {
 		a.note(locales.MsgNoLanguageServerIsConfiguredForThisFile(), false)
@@ -401,14 +427,14 @@ func (a *App) findUsages(callers bool) {
 	}
 	if !a.cfg.IsTrusted(a.root) {
 		a.trustAsk = true
-		a.afterTrust = func() { a.findUsages(callers) }
+		a.afterTrust = func() { a.findUsagesAt(g, d, pos, callers, fromDeclaration) }
 		return
 	}
+	a.focus = g
 	a.term.maximized = false
 	a.cancelNav()
 	a.hideLink()
 	snap := d.buf.Snapshot()
-	pos := st.CursorPos()
 	from := nav.Entry{Path: d.path, Line: pos.Line, ByteColumn: pos.Col}
 	ctx, cancel := context.WithTimeout(a.wsCtx, 20*time.Second)
 	a.navCancel = cancel
@@ -467,6 +493,10 @@ func (a *App) findUsages(callers bool) {
 				} else {
 					a.note(locales.MsgNoReferencesFound(), false)
 				}
+				return
+			}
+			if fromDeclaration && len(targets) == 1 {
+				a.jump(g, from, targets[0], enc)
 				return
 			}
 			a.choices = &defChoices{g: g, from: from, enc: enc, locs: targets, title: name}

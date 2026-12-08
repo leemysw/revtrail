@@ -19,8 +19,12 @@ import (
 // caret cards.
 type readingFake struct {
 	*fakeClient
-	impl, typ []lsp.Location
-	sig       *lsp.Signature
+	impl, typ, refs []lsp.Location
+	sig             *lsp.Signature
+}
+
+func (f *readingFake) References(context.Context, string, lsp.Position) ([]lsp.Location, error) {
+	return f.refs, nil
 }
 
 func (f *readingFake) Implementation(context.Context, string, lsp.Position) ([]lsp.Location, error) {
@@ -92,6 +96,43 @@ func TestGoToImplementationAndTypeDeclaration(t *testing.T) {
 }
 
 // Quick Definition shows the definition in a card without going there;
+// Going to the definition of a declaration itself shows its usages, as
+// IntelliJ's Go to Declaration or Usages: one usage is gone to, several
+// are listed, none is said.
+func TestGoToDefinitionAtDeclarationShowsUsages(t *testing.T) {
+	h, f := newReadingHarness(t, map[string]string{
+		"a.go": "package a\n\nfunc Run() {}\n",
+		"b.go": "package a\n\nfunc b() { Run(); Run() }\n",
+	})
+	a, b := filepath.Join(h.a.root, "a.go"), filepath.Join(h.a.root, "b.go")
+	h.fc.def = func(context.Context, string, lsp.Position) ([]lsp.Location, error) {
+		return []lsp.Location{{URI: uri.FromPath(a), Range: span(2, 5, 8)}}, nil
+	}
+	f.refs = []lsp.Location{{URI: uri.FromPath(b), Range: span(2, 18, 21)}}
+	h.open("a.go")
+	h.caretAt(2, 6)
+	h.press("Go to Definition")
+	h.settle(func() bool { return h.a.activePath() == b && h.a.activeEditor() != nil })
+	if got := h.a.activeEditor().CursorPos(); got != (editor.Pos{Line: 2, Col: 18}) {
+		t.Fatalf("the single usage was gone to at %+v", got)
+	}
+
+	f.refs = append(f.refs, lsp.Location{URI: uri.FromPath(b), Range: span(2, 11, 14)})
+	h.open("a.go")
+	h.caretAt(2, 6)
+	h.press("Go to Definition")
+	h.settle(func() bool { return h.a.choices != nil })
+	if ch := h.a.choices; ch.title != "references" || len(ch.locs) != 2 || h.a.activePath() != a {
+		t.Fatalf("usages: %+v in %s", ch, h.a.activePath())
+	}
+
+	h.a.choices = nil
+	f.refs = nil
+	h.caretAt(2, 6)
+	h.press("Go to Definition")
+	h.settle(func() bool { return h.a.notice == locales.MsgNoReferencesFound() })
+}
+
 // Parameter Info shows the call's signature, and where no language
 // server reads the file Cmd+P is still Go to File.
 func TestQuickDefinitionAndParameterInfo(t *testing.T) {

@@ -69,7 +69,7 @@ Revtrail connects to standard Language Server Protocol servers — using tools o
 | **C / C++ / Objective-C** | `clangd` |
 | **CMake** | `cmake-language-server` |
 
-- **Navigation & inspection** — Go to Definition, Go to Implementation(s), Go to Type Declaration, Find Usages, Call Hierarchy / Callers, Quick Definition (`Cmd+Y`), Parameter Info (`Cmd+P`), hover documentation, and live diagnostics.
+- **Navigation & inspection** — Go to Definition (`Cmd+B` / `Cmd`+click; on a declaration it shows the usages, as IntelliJ's Go to Declaration or Usages), Go to Implementation(s), Go to Type Declaration, Find Usages, Call Hierarchy / Callers, Quick Definition (`Cmd+Y`), Parameter Info (`Cmd+P`), hover documentation, and live diagnostics.
 - **Refactorings** — Rename, Refactor This, Extract Variable / Method, Inline, Show Context Actions, Optimize Imports, and Reformat Code (where offered by the language server).
 
 ### Git & Code Review

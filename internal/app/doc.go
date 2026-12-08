@@ -61,7 +61,7 @@
 //   - find_popup.go：Find in Files 弹窗的结果列表与摘要。
 //   - find_scope.go：查找范围栏（项目 / 模块 / 目录 / 自定义范围）与目录选择。
 //   - file_symbols.go：File Structure（@ 查询）的符号拉取、过滤与结构导航栏。
-//   - lsp_nav.go：语言服务器路由 / 重启、Go to Definition / Implementation / Type Declaration、Find Usages / Callers 与相关项预览加载。
+//   - lsp_nav.go：语言服务器路由 / 重启、Go to Definition（在声明处改为查找用法）/ Implementation / Type Declaration、Find Usages / Callers 与相关项预览加载。
 //   - problems.go：Problems 工具窗口的列表与跳转。
 //   - diagnostics.go：诊断落到文档、F2 / F8 在当前文件的问题间跳转。
 //
