@@ -757,11 +757,11 @@ func (a *App) commitSelected(pushAfter bool, args []string) {
 			}
 			if err != nil {
 				a.git.commitError = err.Error()
-				a.note(locales.MsgGit()+err.Error(), true)
+				a.notify(locales.MsgGit()+err.Error(), true)
 			} else {
 				a.git.message, a.git.commitAuthor = "", ""
 				a.git.amend, a.git.amendFilled = false, false
-				a.note(locales.CommittedSelection(), false)
+				a.notify(locales.CommittedSelection(), false)
 				if pushAfter {
 					if len(batches) == 1 {
 						a.openPush(batches[0].root)

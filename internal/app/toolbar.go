@@ -409,12 +409,6 @@ func (a *App) activityView(c *ui.Context) {
 			if a.noticeError {
 				t.TextColor(theme.Of(c).Err)
 			}
-			for _, act := range a.noticeActions {
-				if ui.Button(c, act.label).Padding(0, 6).FontSize(widget.FontSize(c, 11)).Clicked() {
-					a.note("", false)
-					act.fn()
-				}
-			}
 			if state == langserver.Failed && ui.Button(c, locales.Retry()).Label(locales.MsgRetry()+name).Padding(0, 6).FontSize(widget.FontSize(c, 11)).Clicked() {
 				retry()
 			}

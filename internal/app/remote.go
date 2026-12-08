@@ -250,7 +250,7 @@ func (a *App) runSyncGit(doing string, done func(), background, refreshFiles boo
 			if err != nil {
 				switch {
 				case errors.Is(err, git.ErrConflict):
-					a.note(locales.GitStoppedConflicts(), true)
+					a.notify(locales.GitStoppedConflicts(), true)
 					if refreshFiles && !a.watching {
 						a.refreshAll()
 					}
@@ -271,17 +271,17 @@ func (a *App) runSyncGit(doing string, done func(), background, refreshFiles boo
 
 func (a *App) gitFetch() {
 	if a.git.root != "" && !a.hasRemote() {
-		a.note(locales.GitNoRemotes(), false)
+		a.notify(locales.GitNoRemotes(), false)
 		return
 	}
 	tagsMode := a.cfg.FetchTagsMode()
 	var pruned atomic.Int64
 	a.runSyncGit(locales.GitFetching(), func() {
 		if n := pruned.Load(); n > 0 {
-			a.note(fmt.Sprintf(locales.GitFetchedPruned(), n), false)
+			a.notify(fmt.Sprintf(locales.GitFetchedPruned(), n), false)
 			return
 		}
-		a.note(locales.GitFetched(), false)
+		a.notify(locales.GitFetched(), false)
 	}, false, false, func(ctx context.Context, root string) error {
 		res, err := git.FetchWithOptions(ctx, root, git.FetchOptions{TagsMode: tagsMode})
 		if len(res.Pruned) > 0 {
@@ -345,7 +345,7 @@ func (a *App) tracked() []string {
 func (a *App) gitPullWithMode(mode string) {
 	tracked := a.tracked()
 	if len(tracked) == 0 {
-		a.note(locales.MsgTheBranchTracksNoRemoteBranchToPull(), true)
+		a.notify(locales.MsgTheBranchTracksNoRemoteBranchToPull(), true)
 		return
 	}
 	// Each root's HEAD before and after, written by the job's goroutine
@@ -377,11 +377,11 @@ func (a *App) gitPullWithMode(mode string) {
 // them in the Git log window.
 func (a *App) noteUpdate(moved map[string]string, commits, files int) {
 	if len(moved) == 0 {
-		a.note(locales.GitUpToDate(), false)
+		a.notify(locales.GitUpToDate(), false)
 		return
 	}
 	label := locales.GitFilesUpdated(files) + " " + locales.GitInCommits(commits)
-	a.noteActions(locales.GitProjectUpdated()+" "+label, action{locales.GitViewCommits(), func() { a.viewUpdatedCommits(label, moved) }})
+	a.notify(locales.GitProjectUpdated()+" "+label, false, action{locales.GitViewCommits(), func() { a.viewUpdatedCommits(label, moved) }})
 }
 
 func (a *App) viewUpdatedCommits(label string, moved map[string]string) {

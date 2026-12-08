@@ -75,7 +75,7 @@ Revtrail connects to standard Language Server Protocol servers — using tools o
 ### Git & Code Review
 - **Multi-repository workspaces** — Handles folders containing multiple Git repositories in one window, tracking the active file's repository automatically.
 - **Commit & review** — File- and hunk-level staging, inline diff toggling, Annotate with Git Blame, File History, Compare with Branch, and a dedicated **three-way merge conflict editor**.
-- **Full Git workflow** — IntelliJ-style Git Log with branch graph and text/branch filters, branch management, Smart Checkout, interactive rebase, stash, worktrees, remotes, clone, fetch, push, and pull.
+- **Full Git workflow** — IntelliJ-style Git Log with branch graph and text/branch filters, branch management, Smart Checkout, interactive rebase, stash, worktrees, remotes, clone, fetch, push, and pull. Their results and errors go to the **Notifications** tool window at the top of the right stripe, as IntelliJ's: a balloon shows each one while the window is hidden, and the bell marks the unseen.
 - **AI commit messages** — Optional commit message generation using any OpenAI-compatible API configured in Settings.
 
 ### Previews & Markdown Writing
@@ -84,7 +84,7 @@ Revtrail connects to standard Language Server Protocol servers — using tools o
 - **Instant toggle** — Press **`Cmd+I`** to switch a Markdown, SVG, or HTML file between source text and preview, just like Typora.
 
 ### Terminal, Tasks & AI Coding Agents
-- **Integrated terminal** — Tabs, split panes, configurable scroll speed, unfocused pane dimming, and bell/waiting notifications; move it to the right of the editors (**Move To** in its options or stripe button menu) to keep the Git tool window open below. `Cmd`+clicking a file link — a printed path, a `file://` hyperlink, or an editor URL such as Codex's `vscode://file/…` — opens it in Revtrail at its line; a project folder is selected in the project view.
+- **Integrated terminal** — Tabs, split panes, configurable scroll speed, unfocused pane dimming, and bell/waiting notifications; move it to the right of the editors (**Move To** in its options or stripe button menu, or drag its stripe button to the right stripe) to keep the Git tool window open below. `Cmd`+clicking a file link — a printed path, a `file://` hyperlink, or an editor URL such as Codex's `vscode://file/…` — opens it in Revtrail at its line; a project folder is selected in the project view.
 - **AI coding agent integration** — Quick-launch buttons for **Claude Code**, **Codex CLI**, and **GitHub Copilot CLI**, plus live editor selection sharing with Claude Code and Codex.
 - **Go tasks** — Built-in `go build` and `go test` task runner with completion/failure notifications.
 
@@ -115,7 +115,7 @@ Every command is searchable via **Find Action** (`Cmd+Shift+A`), and **Settings*
 
 - **Menu bar items show no shortcuts**, so OS menu shortcuts do not steal keys from the editor or terminal.
 - **Git tool window `+`** opens the Git log in an editor tab.
-- **Tool window positions**: only the Terminal tool window moves, to the bottom or the right; the Git tool window stays at the bottom.
+- **Tool window positions**: only the Terminal tool window moves, to the bottom or the right; the Git tool window stays at the bottom, and Notifications on the right.
 - **Show My Branches** counts a branch as yours when you authored its latest commit.
 - **Merge…** and **Rebase…** prompt for a branch name directly rather than showing IntelliJ's full dialog options.
 - **Git menu** omits Shelve, GitHub, and VCS Operations items; its Patch submenu copies a patch to the clipboard instead of saving a file.

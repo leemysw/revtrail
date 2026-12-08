@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"revtrail/internal/git"
+	"revtrail/locales"
 )
 
 // Both working trees use main and the same filename. Only the selected
@@ -325,12 +326,16 @@ func TestMultiRepositoryCommitAndUpdate(t *testing.T) {
 		}
 	}
 
-	// IntelliJ's notice after the update counts what it brought, and View
-	// Commits shows those commits, from both repositories, in the log.
-	if want := "Project updated: 2 files updated in 2 commits"; h.a.notice != want || len(h.a.noticeActions) != 1 {
-		t.Fatalf("notice %q %v", h.a.notice, h.a.noticeActions)
+	// IntelliJ's notification after the update counts what it brought,
+	// and its View Commits shows those commits, from both repositories, in
+	// the log.
+	h.tt.Frame()
+	if want := "Project updated: 2 files updated in 2 commits"; !h.tt.HasText(want) {
+		t.Fatalf("no balloon %q: %v", want, h.tt.Texts())
 	}
-	h.a.noticeActions[0].fn()
+	if err := h.tt.Click(locales.GitViewCommits()); err != nil {
+		t.Fatal(err)
+	}
 	lw := &h.a.git.logWindow
 	h.settle(func() bool { h.tt.Frame(); return lw.loadedScope.update != nil && !lw.loading })
 	if len(lw.commits) != 2 || lw.commits[0].Subject != "later" || lw.commits[0].Root == lw.commits[1].Root {

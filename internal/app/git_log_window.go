@@ -769,7 +769,7 @@ func (a *App) promptGoToCommit(v *gitLogWindow) {
 						return
 					}
 					if err != nil {
-						a.note(locales.MsgGit()+gitErrLine(err), true)
+						a.notify(locales.MsgGit()+gitErrLine(err), true)
 						return
 					}
 					if !slices.ContainsFunc(v.commits, func(cm git.Commit) bool { return cm.Hash == hash }) {

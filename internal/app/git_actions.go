@@ -151,16 +151,16 @@ func (a *App) gitJobDone(j gitJob, err error) {
 	switch {
 	case err != nil && j.handled != nil && j.handled(err):
 	case errors.Is(err, git.ErrPaused):
-		a.note(fmt.Sprintf(locales.GitPaused(), git.OpRebasing.Label()), false)
+		a.notify(fmt.Sprintf(locales.GitPaused(), git.OpRebasing.Label()), false)
 	case errors.Is(err, git.ErrConflict):
-		a.note(locales.GitStoppedConflicts(), true)
+		a.notify(locales.GitStoppedConflicts(), true)
 		a.showMergeConflicts()
 	case err != nil:
 		a.noteGitError(err)
 		return
 	default:
 		if j.done != "" {
-			a.note(j.done, false)
+			a.notify(j.done, false)
 		}
 		if j.after != nil {
 			j.after()
@@ -175,7 +175,7 @@ var exitStatusPrefix = regexp.MustCompile(`(^|:\s*)exit status \d+:\s*`)
 
 func (a *App) noteGitError(err error) {
 	a.logf("git: %v", err)
-	a.noteErrorActions(locales.MsgGit()+gitErrLine(err), action{
+	a.notify(locales.MsgGit()+gitErrLine(err), true, action{
 		locales.CommandShowOutput(),
 		func() { a.openTerminalWindow(panelOutput) },
 	})
@@ -320,7 +320,7 @@ func (a *App) deleteBranch(b git.Branch) {
 				if b.Upstream != "" {
 					actions = append(actions, action{locales.GitDeleteTracked(), func() { deleteRemote(b.Upstream) }})
 				}
-				a.noteActions(fmt.Sprintf(locales.GitDeletedBranch(), b.Name, shortHash(hash)), actions...)
+				a.notify(fmt.Sprintf(locales.GitDeletedBranch(), b.Name, shortHash(hash)), false, actions...)
 			},
 		})
 	}

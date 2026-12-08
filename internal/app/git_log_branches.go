@@ -234,7 +234,7 @@ func (a *App) loadMyBranches(v *gitLogWindow) {
 				return
 			}
 			if err != nil {
-				a.note(locales.MsgGit()+gitErrLine(err), true)
+				a.notify(locales.MsgGit()+gitErrLine(err), true)
 			}
 			v.mine = mine
 		})

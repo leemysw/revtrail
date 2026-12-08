@@ -1,6 +1,6 @@
 // INPUT: mygo 终端控件与 terminalide。
-// OUTPUT: 终端面板、标签、分屏与启动，终端链接（路径、file:// 与编辑器 URL）在 Revtrail 中打开，Move To 底部 / 右侧，以及编辑区与两侧面板的分栏。
-// POS: Terminal 工具窗口（底部或右侧）与底部 / 右侧面板的布局。
+// OUTPUT: 终端面板、标签、分屏与启动（编辑器底色），终端链接（路径、file:// 与编辑器 URL）在 Revtrail 中打开，Move To 底部 / 右侧，以及编辑区与底部 / 右侧工具窗口（Notifications 在上、Terminal 在下）的分栏。
+// POS: Terminal 工具窗口（底部或右侧）与编辑区四周工具窗口的布局。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
 package app
@@ -94,8 +94,10 @@ type termPane struct {
 func (a *App) newTerm(p *termPane) error {
 	gen := a.gen
 	cmd, env := a.terminalLaunch(p.command)
+	light, dark := terminalThemes()
 	t, err := terminal.New(terminal.Options{
 		Dir: p.dir, Command: cmd,
+		Theme: light, DarkTheme: dark,
 		Font:             a.terminalFont(),
 		ShellIntegration: true,
 		Cursor: func() terminal.CursorStyle {
@@ -191,6 +193,16 @@ func (a *App) newTerm(p *termPane) error {
 	}
 	p.term = t
 	return nil
+}
+
+// terminalThemes are the terminal's colors in either appearance: the
+// editor's background and the window's text, as GoLand's Terminal tool
+// window draws, with the plugin's colors for programs.
+func terminalThemes() (light, dark *terminal.Theme) {
+	light, dark = terminal.LightTheme(), terminal.DarkTheme()
+	light.Background, light.Foreground = theme.Light.Editor, theme.Light.Text
+	dark.Background, dark.Foreground = theme.Dark.Editor, theme.Dark.Text
+	return light, dark
 }
 
 // withTerminal runs fn once the emulator's library is loaded, which may
@@ -620,10 +632,10 @@ func (a *App) openTermLink(p *termPane, link string) bool {
 // ----- View -----
 
 // editorsAndPanel lays out the editors with the tool windows around
-// them, as IntelliJ's: the Terminal tool window on the right beside
-// them, or at the bottom, and the Git tool window at the bottom, under
-// the editors and the right one both. A maximized tool window takes the
-// place of all.
+// them, as IntelliJ's: on the right beside them Notifications above the
+// Terminal, when it is moved there, and at the bottom the Terminal or
+// the Git tool window, under the editors and the right ones both. A
+// maximized tool window takes the place of all.
 func (a *App) editorsAndPanel(c *ui.Context, editors func()) {
 	tp := &a.term
 	if tp.pct <= 0 {
@@ -640,10 +652,25 @@ func (a *App) editorsAndPanel(c *ui.Context, editors func()) {
 		a.gitPanel(c)
 		return
 	}
+	terminalRight := tp.open && a.cfg.TerminalRight
+	var right func()
+	switch {
+	case a.notices.open && terminalRight:
+		right = func() {
+			widget.SplitPanes(c, ui.SplitVerticalPercent, &a.notices.pct, func() { a.notificationsPanel(c) }, func() { a.terminalPanel(c) }).Fill()
+		}
+	case a.notices.open:
+		right = func() { a.notificationsPanel(c) }
+	case terminalRight:
+		right = func() { a.terminalPanel(c) }
+	}
 	top := editors
-	if tp.open && a.cfg.TerminalRight {
+	if right != nil {
 		top = func() {
-			if widget.SplitPanes(c, ui.SplitPercent, &tp.rightPct, editors, func() { a.terminalPanel(c) }).Fill().Changed() {
+			// The editors' background meets the right tool windows' in
+			// the dark appearance: GoLand draws the separator color
+			// between them.
+			if widget.SplitPanesLine(c, theme.Of(c).Separator, ui.SplitPercent, &tp.rightPct, editors, right).Fill().Changed() {
 				a.cfg.RightPanelPct = float64(tp.rightPct)
 				a.saveConfigSoon()
 			}
