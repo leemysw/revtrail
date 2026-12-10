@@ -362,7 +362,7 @@ func (a *App) hoverContent(md string, location *hoverLocation) {
 	pal := theme.Of()
 	ui.Column().Style(style.MaxWidth(600), style.MaxHeight(420), style.Gap(8)).Children(func() {
 		if location != nil {
-			ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Tooltip(fmt.Sprintf("%s:%d", location.path, location.line)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
 				glyph.File(filepath.Base(location.path), 13)
 				ui.Row().Style(style.Align(style.Stretch), style.Gap(0), style.Shrink(1)).Children(func() {
 					ui.Text(filepath.Base(location.path)).Style(style.FontSize(widget.FontSize(12)), style.TextColor(pal.Text), style.SingleLine(true), style.Shrink(1))

@@ -149,7 +149,7 @@ func (a *App) logRow(v *gitLogWindow, cm git.Commit, columns func() logTableColu
 			ui.Text(authors(cm)).Style(style.Width(func() float32 { return columns().author }), style.NoShrink(true), style.TextColor(text), style.SingleLine(true)).TooltipTruncated()
 		})
 		ui.Show(func() bool { return columns().date > 0 }, func() {
-			ui.Text(shortDate(cm.Date, time.Now())).Style(style.Width(func() float32 { return columns().date }), style.NoShrink(true), style.TextColor(text), style.SingleLine(true)).Tooltip(cm.Date.Format(time.RFC1123))
+			ui.Text(shortDate(cm.Date, time.Now())).Style(style.Width(func() float32 { return columns().date }), style.NoShrink(true), style.TextColor(text), style.SingleLine(true))
 		})
 		ui.Show(func() bool { return columns().hash > 0 }, func() {
 			ui.Text(cm.Short).Style(style.Width(func() float32 { return columns().hash }), style.NoShrink(true), style.TextColor(theme.Of().Dim), style.SingleLine(true))

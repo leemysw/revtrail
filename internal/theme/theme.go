@@ -7,6 +7,7 @@ package theme
 
 import (
 	"reflect"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -18,7 +19,7 @@ import (
 // schemes, in intellij.platform.ide.impl.jar); each value notes its key.
 type Palette struct {
 	Editor, Sidebar, TitleBar, Toolbar, TabBar, TabHover s.Color
-	ProjectTabBar, ProjectTabHover                       s.Color
+	ProjectTabBar, ProjectTabHover, ProjectTabSeparator  s.Color
 	Separator, Hairline                                  s.Color // Hairline: the boundaries between panels and split panes
 	TabIndicator, TabIndicatorInactive                   s.Color // the selected editor tab's underline, in the focused group and the others
 	Text, Muted, Dim, Err                                s.Color
@@ -61,6 +62,7 @@ var (
 		TabBar:                darkFrame,          // tool window headers
 		ProjectTabBar:         s.Hex("#131314"),   // MainWindow.Tab.background
 		ProjectTabHover:       s.Hex("#1A1A1B"),   // MainWindow.Tab.hoverBackground
+		ProjectTabSeparator:   darkFrame,          // MainWindow.Tab.separatorColor
 		TabIndicator:          s.Hex("#3574F0"),   // *.underlineColor
 		TabIndicatorInactive:  s.Hex("#5A5D63"),   // *.inactiveUnderlineColor
 		TabHover:              s.RGBA(0, 0, 0, 0), // EditorTabs.hoverBackground
@@ -123,6 +125,7 @@ var (
 		TabBar:                lightFrame,
 		ProjectTabBar:         s.RGB(0xe4, 0xe4, 0xe6),
 		ProjectTabHover:       s.RGB(0xda, 0xda, 0xdd),
+		ProjectTabSeparator:   s.RGB(0xcc, 0xcc, 0xd0),
 		TabIndicator:          s.Hex("#3574F0"), // *.underlineColor
 		TabIndicatorInactive:  s.Hex("#A8ADBD"), // *.inactiveUnderlineColor
 		TabHover:              s.RGBA(0, 0, 0, 0),
@@ -243,6 +246,8 @@ func New(base *ui.Theme, textScale float32) (*ui.Theme, *editor.Theme) {
 	t.ScrollbarWidth = 2
 	t.FontSize = 13 * max(1, textScale)
 	t.Radius = 6
+	// IntelliJ's ide.tooltip.initialDelay: a tip waits for the pointer to rest.
+	t.TooltipDelay = 1200 * time.Millisecond
 	// Thumbs as faint as GoLand's, which barely stand out until used.
 	t.Scrollbar = Glow(0.14)
 	if !base.Dark {

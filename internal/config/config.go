@@ -70,10 +70,12 @@ type Config struct {
 	FontSize             float64              `json:"editorFontSize,omitempty"`    // 13 when 0
 	LineNumbers          int                  `json:"editorLineNumbers,omitempty"` // 0 on, 1 relative, 2 off
 	SoftWrap             bool                 `json:"editorSoftWrap,omitempty"`
-	PreviewTab           bool                 `json:"previewTab,omitempty"`      // IntelliJ's Enable Preview Tab: a single click in the project tree previews a file
-	OpenSingleClick      bool                 `json:"openSingleClick,omitempty"` // IntelliJ's Open Files with Single Click
-	DiffUnified          bool                 `json:"diffUnified,omitempty"`     // diffs inline rather than side by side
-	DiffLayout           string               `json:"diffLayout,omitempty"`      // "auto", "unified", "split"
+	RightMargin          int                  `json:"editorRightMargin,omitempty"`   // IntelliJ's Hard wrap at: 120 when 0
+	NoRightMargin        bool                 `json:"editorNoRightMargin,omitempty"` // hides the guide at the right margin
+	PreviewTab           bool                 `json:"previewTab,omitempty"`          // IntelliJ's Enable Preview Tab: a single click in the project tree previews a file
+	OpenSingleClick      bool                 `json:"openSingleClick,omitempty"`     // IntelliJ's Open Files with Single Click
+	DiffUnified          bool                 `json:"diffUnified,omitempty"`         // diffs inline rather than side by side
+	DiffLayout           string               `json:"diffLayout,omitempty"`          // "auto", "unified", "split"
 	GitStatus            bool                 `json:"gitStatus"`
 	GitAutoFetch         bool                 `json:"gitAutoFetch"`
 	GitIncomingMode      string               `json:"gitIncomingMode,omitempty"`    // "", "fetch", "ls-remote", "none"
@@ -242,6 +244,15 @@ func (c *Config) EditorFontSize() float64 {
 		return 13
 	}
 	return c.FontSize
+}
+
+// EditorRightMargin is the column of the right margin, IntelliJ's Hard
+// wrap at: 120 by default.
+func (c *Config) EditorRightMargin() int {
+	if c.RightMargin < 20 || c.RightMargin > 500 {
+		return 120
+	}
+	return c.RightMargin
 }
 
 // EditorPanelPct is the editors' share of the height over the panel.

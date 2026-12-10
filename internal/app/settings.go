@@ -110,7 +110,14 @@ func (a *App) editorFont() editor.Font {
 func (a *App) applyEditorPrefs(st *editor.State) {
 	st.Font = a.editorFont()
 	st.LineHeight = float32(a.cfg.EditorLineHeight)
-	st.SoftWrap = a.cfg.SoftWrap
+	// IntelliJ's right margin: a guide at the column, where soft wraps
+	// break too when the editor is wider.
+	margin := a.cfg.EditorRightMargin()
+	st.SoftWrap, st.WrapColumn = a.cfg.SoftWrap, margin
+	st.WrapGuides = nil
+	if !a.cfg.NoRightMargin {
+		st.WrapGuides = []int{margin}
+	}
 	st.LineNumbers = editor.LineNumbers(min(max(a.cfg.LineNumbers, 0), 2))
 }
 

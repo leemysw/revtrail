@@ -128,10 +128,10 @@ func (a *App) worktreeRow(w git.Worktree) {
 	p := &a.git.worktrees
 	chosen := a.flag(func() bool { return w.Path == p.selected })
 	row := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(logRowHeight), s.Padding(0, 8), s.Gap(6), s.Align(s.Center), s.Justify(s.Start), s.Radius(4),
-		s.Hover(s.Background(pal.Pill)), s.When(chosen, s.Background(pal.ListSelection))).Label(w.Path).Tooltip(w.Path)
+		s.Hover(s.Background(pal.Pill)), s.When(chosen, s.Background(pal.ListSelection))).Label(w.Path)
 	row.Children(func() {
 		glyph.Draw(glyph.Folder, 16, pal.Muted)
-		ui.Text(worktreeLabel(w.Path)).Style(s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1))
+		ui.Text(worktreeLabel(w.Path)).Style(s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1)).TooltipTruncated()
 		branch := w.Branch
 		if branch == "" {
 			branch = fmt.Sprintf(locales.GitWorktreeDetached(), shortHash(w.Head))

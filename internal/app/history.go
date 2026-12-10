@@ -275,7 +275,7 @@ func (a *App) commitContent(g *group, v *commitView) {
 					if link := a.commitLink(cm.Hash); link != "" && v.root == a.git.root {
 						ui.Box().Style(s.Grow(1))
 						host := hostName(a.git.web)
-						ui.Button(locales.MsgOpenOn() + host).Tooltip(link).OnClick(a.do(func() {
+						ui.Button(locales.MsgOpenOn() + host).OnClick(a.do(func() {
 							services{c}.OpenURL(link)
 						}))
 					}

@@ -105,7 +105,7 @@ func (a *App) workspaceSearch() {
 			// The file's name and line, as IntelliJ's; its path in the tooltip.
 			loc := fmt.Sprintf("%s %d", filepath.Base(line.path), line.matches[0].Line+1)
 			chosen := a.flag(func() bool { return r.Index() == f.row })
-			row := ui.Row().Style(s.Width(s.Fill), s.Height(23), s.Radius(4), s.Gap(10), s.Padding(0, 8), s.Align(s.Center), s.When(chosen, s.Background(pal.ListSelection))).Tooltip(filepath.ToSlash(workspace.RelPath(a.root, line.path)))
+			row := ui.Row().Style(s.Width(s.Fill), s.Height(23), s.Radius(4), s.Gap(10), s.Padding(0, 8), s.Align(s.Center), s.When(chosen, s.Background(pal.ListSelection)))
 			row.OnClick(a.do(func() { f.row = r.Index() }))
 			row.Children(func() {
 				line.snippet().Style(s.Grow(1), s.Shrink(1))
@@ -133,7 +133,7 @@ func (a *App) workspaceSearch() {
 			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(pal.Separator))
 			ui.Row().Style(s.Height(30), s.Padding(0, 12), s.Gap(6), s.Align(s.Center)).Children(func() {
 				glyph.File(filepath.Base(path), 14)
-				ui.Text(filepath.ToSlash(workspace.RelPath(a.root, path))).Style(s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.Shrink(1)).Tooltip(path)
+				ui.Text(filepath.ToSlash(workspace.RelPath(a.root, path))).Style(s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.Shrink(1)).TooltipTruncated()
 			})
 			on(a, func() *editor.State { return f.preview.ed }, func(ed *editor.State) {
 				if ed == nil {

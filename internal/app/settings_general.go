@@ -216,7 +216,10 @@ func (a *App) editorPane() {
 			ui.Segmented(bindFunc(a, func() int { return a.cfg.LineNumbers }, func(v int) { a.cfg.LineNumbers = v; editorChanged() }),
 				"On", locales.MsgRelative(), locales.MsgOff()).Label(locales.MsgLineNumbers())
 		},
-		a.switchRow(locales.MsgWrapLines(), locales.MsgLongLinesWrapAtTheEditorSWidth(), locales.MsgWrapLines(), &a.cfg.SoftWrap, editorChanged),
+		a.switchRow(locales.MsgWrapLines(), locales.MsgLongLinesWrapAtTheRightMargin(), locales.MsgWrapLines(), &a.cfg.SoftWrap, editorChanged),
+		a.stepperRow(locales.MsgRightMargin(), locales.MsgRightMarginDetail(), locales.MsgRightMargin(), "%g", 20, 500, 1,
+			func() float64 { return float64(a.cfg.EditorRightMargin()) }, func(v float64) { a.cfg.RightMargin = int(v); editorChanged() }),
+		a.invertedSwitchRow(locales.MsgShowRightMargin(), locales.MsgShowRightMarginDetail(), &a.cfg.NoRightMargin, editorChanged),
 		a.switchRow(locales.PreviewTab(), locales.PreviewTabDetail(), locales.PreviewTab(), &a.cfg.PreviewTab, a.settingsChanged),
 		a.switchRow(locales.OpenSingleClick(), locales.OpenSingleClickDetail(), locales.OpenSingleClick(), &a.cfg.OpenSingleClick, a.settingsChanged),
 	)

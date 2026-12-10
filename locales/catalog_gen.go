@@ -4174,16 +4174,64 @@ func (msgs Messages) MsgWrapLines() string {
 	return Catalog.Format(msgs.locale, "msgWrapLines", nil)
 }
 
-// MsgLongLinesWrapAtTheEditorSWidth says "Long lines wrap at the editor's width rather than scrolling sideways."
+// MsgLongLinesWrapAtTheRightMargin says "Long lines wrap at the right margin, or at the editor's width when it is narrower."
 // in the language the app shows.
-func MsgLongLinesWrapAtTheEditorSWidth() string {
-	return i18n.Say(func(l string) string { return In(l).MsgLongLinesWrapAtTheEditorSWidth() })
+func MsgLongLinesWrapAtTheRightMargin() string {
+	return i18n.Say(func(l string) string { return In(l).MsgLongLinesWrapAtTheRightMargin() })
 }
 
-// MsgLongLinesWrapAtTheEditorSWidth says "Long lines wrap at the editor's width rather than scrolling sideways."
+// MsgLongLinesWrapAtTheRightMargin says "Long lines wrap at the right margin, or at the editor's width when it is narrower."
 // in the language of msgs.
-func (msgs Messages) MsgLongLinesWrapAtTheEditorSWidth() string {
-	return Catalog.Format(msgs.locale, "msgLongLinesWrapAtTheEditorSWidth", nil)
+func (msgs Messages) MsgLongLinesWrapAtTheRightMargin() string {
+	return Catalog.Format(msgs.locale, "msgLongLinesWrapAtTheRightMargin", nil)
+}
+
+// MsgRightMargin says "Right Margin"
+// in the language the app shows.
+func MsgRightMargin() string {
+	return i18n.Say(func(l string) string { return In(l).MsgRightMargin() })
+}
+
+// MsgRightMargin says "Right Margin"
+// in the language of msgs.
+func (msgs Messages) MsgRightMargin() string {
+	return Catalog.Format(msgs.locale, "msgRightMargin", nil)
+}
+
+// MsgRightMarginDetail says "The column long lines are measured against, IntelliJ's Hard wrap at."
+// in the language the app shows.
+func MsgRightMarginDetail() string {
+	return i18n.Say(func(l string) string { return In(l).MsgRightMarginDetail() })
+}
+
+// MsgRightMarginDetail says "The column long lines are measured against, IntelliJ's Hard wrap at."
+// in the language of msgs.
+func (msgs Messages) MsgRightMarginDetail() string {
+	return Catalog.Format(msgs.locale, "msgRightMarginDetail", nil)
+}
+
+// MsgShowRightMargin says "Show Right Margin"
+// in the language the app shows.
+func MsgShowRightMargin() string {
+	return i18n.Say(func(l string) string { return In(l).MsgShowRightMargin() })
+}
+
+// MsgShowRightMargin says "Show Right Margin"
+// in the language of msgs.
+func (msgs Messages) MsgShowRightMargin() string {
+	return Catalog.Format(msgs.locale, "msgShowRightMargin", nil)
+}
+
+// MsgShowRightMarginDetail says "Draw a vertical guide at the right margin."
+// in the language the app shows.
+func MsgShowRightMarginDetail() string {
+	return i18n.Say(func(l string) string { return In(l).MsgShowRightMarginDetail() })
+}
+
+// MsgShowRightMarginDetail says "Draw a vertical guide at the right margin."
+// in the language of msgs.
+func (msgs Messages) MsgShowRightMarginDetail() string {
+	return Catalog.Format(msgs.locale, "msgShowRightMarginDetail", nil)
 }
 
 // MsgNotifyWhenWaiting says "Notify when waiting"
@@ -7772,18 +7820,6 @@ func MsgGit() string {
 // in the language of msgs.
 func (msgs Messages) MsgGit() string {
 	return Catalog.Format(msgs.locale, "msgGit", nil)
-}
-
-// MsgSwitchBranch2 says "Switch Branch: "
-// in the language the app shows.
-func MsgSwitchBranch2() string {
-	return i18n.Say(func(l string) string { return In(l).MsgSwitchBranch2() })
-}
-
-// MsgSwitchBranch2 says "Switch Branch: "
-// in the language of msgs.
-func (msgs Messages) MsgSwitchBranch2() string {
-	return Catalog.Format(msgs.locale, "msgSwitchBranch2", nil)
 }
 
 // MsgGitDiff says "Git diff: "

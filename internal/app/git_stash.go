@@ -431,7 +431,7 @@ func (a *App) stashRow(entry git.StashEntry) {
 	if title == "" {
 		title = entry.Ref
 	}
-	row := ui.Row().Style(style.Width(style.Fill), style.Radius(4), style.MinHeight(23), style.Padding(0, 8, 0, sidebarInset), style.Gap(4), style.Align(style.Center), style.Hover(style.Background(pal.Pill))).Tooltip(entry.Ref)
+	row := ui.Row().Style(style.Width(style.Fill), style.Radius(4), style.MinHeight(23), style.Padding(0, 8, 0, sidebarInset), style.Gap(4), style.Align(style.Center), style.Hover(style.Background(pal.Pill)))
 	if s.selected == entry.Hash {
 		row.Style(style.Background(a.git.selectionColor))
 	}
