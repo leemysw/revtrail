@@ -4,33 +4,25 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [1.1.0] - 2026-12-10
+
 ### English
 
-- Find in Files previews the chosen result as IntelliJ IDEA does: the whole file, highlighted and read-only, at the matching line with the matches marked, following the choice as you move through the results. Each result shows its file name and line, with the path in the tooltip. The commit tree no longer repeats a file's status as a letter; the color of its name shows it, as in IntelliJ IDEA.
-- Recent Files (`Cmd+E`) is IntelliJ's popup again rather than a mode of Search Everywhere: the tool windows on the left with their keys, the recent files on the right with the file shown before chosen, and the chosen file's path at the bottom. Press `Cmd+E` again for Recently Edited Files (Show edited only), type to filter both columns, use Left / Right to switch between them, and press Backspace to drop a file from the list.
-- Settings has a Python Interpreter pane, as PyCharm's, chosen per project: Automatic uses the project's `.venv`, or choose any interpreter found on the machine (virtualenv, conda, pyenv, uv, Poetry, Homebrew…) or add one by its folder. ty resolves third-party imports in the chosen environment, new terminals start with it activated after the shell's startup files (so a `.zshrc` that sets PATH cannot undo it, and the prompt shows the environment), the pane lists its packages, and a project without an environment can create a `.venv`. Installing packages or creating a `.venv` in the terminal is picked up: ty restarts and the package list refreshes.
-- Settings has a Go pane, as GoLand's: choose the GOROOT from the Go SDKs found on the machine or add one by its folder, and set GOPATH and variables such as GOPROXY, GOPRIVATE or GOFLAGS. gopls, Go build / test, the managed gopls install and new terminals run with this environment, and gopls restarts when it changes.
-- The Markdown preview draws Mermaid diagrams (flowcharts, sequence, state and class diagrams) and Graphviz DOT diagrams instead of showing their code, in Mermaid's colors for the light and dark appearance, shrunk to fit the preview's width. A diagram that cannot be drawn shows its code with the reason.
-- Hover documentation looks like IntelliJ's Quick Documentation: the declaration as highlighted code, then the text, then a table such as Package path and Module. Doc comments with a `[Name]: text` line no longer turn the rest of the popup into raw code.
-- In the project view, Backspace now deletes the chosen files after asking, as in IntelliJ IDEA. `Alt+Shift+Cmd+C` (`Ctrl+Alt+Shift+C` on Windows and Linux) copies the relative path of the chosen files, or of the open file in the editor.
-- Find in the terminal: `Cmd+F` (`Ctrl+F` on Windows and Linux) opens a find bar that highlights matches in the output and scrollback and shows their count. Enter and Shift+Enter step through the matches, and Escape closes the bar.
-- The Terminal splits as in IntelliJ IDEA: each split is a group of tabs with its own tab bar. Split Right / Split Down (`Cmd+D` / `Cmd+Shift+D`) open a terminal beside the current one, and dragging a tab to the edge of a group splits it off there, while dropping it on a group's middle or tab bar moves it into that group. Dragging a tab or the Terminal's stripe button now shows where it will land, as IntelliJ does.
-- The popup of a Git change marker matches IntelliJ's. It opens under the changed lines with a small toolbar (Previous / Next Change, Rollback, Show Diff, Copy), and the old lines line up with the editor's text. Clicking elsewhere closes it, and Show Diff opens the file's diff.
-- Moved to MyGo 1.0's retained UI: the window now redraws only what changed instead of the whole view every frame, so it uses less CPU and stays responsive with large projects. The editor's "thicker text" option is gone, since the new editor has no such setting (the terminal's stays). Typing the first letter of a speed search in the project view no longer goes through the input method.
+- Revtrail moved to MyGo 1.0's retained UI: the window redraws only what changed, so it uses less CPU and stays responsive in large projects.
+- Go and Python environments, as in GoLand and PyCharm: choose the Go SDK, GOPATH and Go variables, and each project's Python interpreter (venv, conda, pyenv, uv, Poetry…). gopls, ty, Go tasks and new terminals all use them, terminals start with the environment activated, and packages installed from the terminal are picked up.
+- The Terminal splits into groups of tabs, side by side or stacked, by command or by dragging a tab, and can find text in its output and scrollback.
+- The Markdown preview draws Mermaid diagrams (flowcharts, sequence, state and class diagrams) and Graphviz DOT diagrams in place of their code.
+- Closer to IntelliJ IDEA: Recent Files lists the tool windows and can show edited files only, Find in Files previews the whole file at the match, hover documentation looks like Quick Documentation, the Git change marker popup and drag feedback match IntelliJ's, and the commit tree shows status by color alone.
+- In the project view, Backspace deletes the chosen files after asking, and the relative path of the chosen files or the open file can be copied with IntelliJ's shortcut.
 
 ### 简体中文
 
-- Find in Files 的预览与 IntelliJ IDEA 一致：显示所选结果所在的整个文件（带语法高亮、只读），定位到命中行并标出匹配，随结果的选择切换。每条结果显示文件名和行号，完整路径在悬停提示里。提交树不再用字母重复显示文件状态，与 IntelliJ IDEA 一样只用文件名的颜色表示。
-- 最近的文件（`Cmd+E`）恢复为 IntelliJ 的独立弹窗，不再是 Search Everywhere 的一个模式：左列是工具窗口及其快捷键，右列是最近的文件并默认选中上一个文件，底部显示所选文件的路径。再按 `Cmd+E` 切换为“最近编辑的文件”（仅显示已编辑），直接输入即可筛选两列，左右方向键在两列间切换，Backspace 把文件从列表中移除。
-- 设置新增 Python 解释器面板，与 PyCharm 一致，按项目选择：“自动”使用项目的 `.venv`，也可以从本机找到的解释器（virtualenv、conda、pyenv、uv、Poetry、Homebrew 等）中选，或按文件夹添加。ty 在所选环境里解析第三方库，新开的终端在 shell 启动文件之后激活它（`.zshrc` 改 PATH 也不会覆盖，提示符显示环境名），面板列出已装的包；项目没有环境时可一键新建 `.venv`。在终端里装包或新建 `.venv` 会被自动发现：ty 重启，包列表刷新。
-- 设置新增 Go 面板，与 GoLand 一致：从本机找到的 Go SDK 中选择 GOROOT，或按文件夹添加，并可设置 GOPATH 以及 GOPROXY、GOPRIVATE、GOFLAGS 等变量。gopls、Go 构建 / 测试、托管安装 gopls 以及新开的终端都在这套环境里运行，修改后 gopls 自动重启。
-- Markdown 预览会把 Mermaid 图（流程图、时序图、状态图、类图）和 Graphviz DOT 图直接画出来，不再显示代码；明暗主题下沿用 Mermaid 的配色，图比预览宽时自动缩小。画不出的图显示源码和原因。
-- 悬浮文档改为 IntelliJ Quick Documentation 的样式：先是高亮的声明代码，然后是正文，最后是 Package path、Module 等信息表。文档注释里有 `[Name]: 文字` 这样的行时，弹窗的后半部分不再变成原始代码。
-- 项目树中按 Backspace（⌫）会在确认后删除选中的文件，与 IntelliJ IDEA 一致。`Alt+Shift+Cmd+C`（Windows / Linux 上为 `Ctrl+Alt+Shift+C`）复制选中文件的相对路径；在编辑器中复制当前文件的相对路径。
-- 终端支持查找：`Cmd+F`（Windows / Linux 上为 `Ctrl+F`）打开查找条，在输出和回滚记录中高亮匹配项并显示数量。Enter / Shift+Enter 在匹配项间切换，Esc 关闭。
-- 终端分屏与 IntelliJ IDEA 一致：每块分屏是一组标签，各有自己的标签条。Split Right / Split Down（`Cmd+D` / `Cmd+Shift+D`）在旁边新开终端；把标签拖到某组的边缘即在那一侧分出新组，拖到组中间或标签条上则并入该组。拖动终端标签或终端的工具条按钮时，会像 IntelliJ 一样标出将要落下的位置。
-- Git 改动标记的弹窗与 IntelliJ 一致：在改动行下方弹出，带一条小工具条（上一个 / 下一个更改、回退、显示差异、复制），原有行与编辑器正文对齐。点击别处即关闭，“显示差异”会打开该文件的 diff。
-- 界面迁移到 MyGo 1.0 的保留式 UI：窗口只重绘变化的部分，不再每帧重绘整个界面，CPU 占用更低，大项目中也更流畅。新编辑器没有“加粗文字”选项，因此移除了编辑器的该设置（终端的保留）。在项目树中输入速搜的首个字母不再经过输入法。
+- Revtrail 迁移到 MyGo 1.0 的保留式 UI：窗口只重绘变化的部分，CPU 占用更低，大项目中也更流畅。
+- 新增与 GoLand、PyCharm 一致的 Go 与 Python 环境管理：可选择 Go SDK、GOPATH 与 Go 环境变量，并为每个项目选择 Python 解释器（venv、conda、pyenv、uv、Poetry 等）。gopls、ty、Go 任务和新开的终端都使用这套环境，终端打开即激活环境，在终端里装的包也会被自动发现。
+- 终端可分屏为多组标签，左右或上下排列，可通过命令或拖动标签分屏，并能在输出和回滚记录中查找文字。
+- Markdown 预览会直接画出 Mermaid 图（流程图、时序图、状态图、类图）和 Graphviz DOT 图，不再显示代码。
+- 进一步对齐 IntelliJ IDEA：最近的文件弹窗列出工具窗口、可只看编辑过的文件；Find in Files 预览命中位置所在的整个文件；悬浮文档改为 Quick Documentation 的样式；Git 改动标记弹窗与拖动落点提示与 IntelliJ 一致；提交树只用颜色表示文件状态。
+- 项目树中按 Backspace 会在确认后删除选中的文件，并可用 IntelliJ 的快捷键复制选中文件或当前文件的相对路径。
 
 ## [1.0.5] - 2026-12-08
 
