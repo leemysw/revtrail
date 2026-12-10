@@ -4,6 +4,8 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [1.1.2] - 2026-12-10
+
 ### English
 
 - The active project tab keeps its color under the pointer, and tabs not chosen light up as in IntelliJ; names and paths that are shown whole no longer repeat themselves in a tooltip, which now appears only when the text is cut off.
