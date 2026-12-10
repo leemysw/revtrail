@@ -4,6 +4,8 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [1.1.3] - 2026-12-10
+
 ### English
 
 - The editor draws IntelliJ's right margin at column 120, and Wrap Lines breaks long lines there; the column and the guide can be changed in Settings › Editor.
