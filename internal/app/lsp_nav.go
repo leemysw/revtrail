@@ -1,5 +1,5 @@
 // INPUT: langserver 槽位、lsp 请求与导航历史。
-// OUTPUT: 语言服务器路由/重启、Go to Definition/Implementation/Type Declaration（在声明处改为查找用法）、Find Usages/Callers 与相关项预览加载。
+// OUTPUT: 语言服务器路由/重启、Go to Definition/Implementation/Type Declaration（在声明处改为查找用法）、Find Usages/Callers（结果进 Find 工具窗口，Show Usages 与在声明处跳转时进弹窗）与结果代码的读取。
 // POS: 从 app.go 拆出的代码智能与导航实现。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -105,7 +105,7 @@ func (a *App) navigate(g *group, d *doc, offset int, kind navKind) {
 			if kind == navDefinition && err == nil && len(targets) == 1 && a.isDeclarationAt(targets[0], d.path, pos, line, enc) {
 				// Already at the declaration: IntelliJ's Go to
 				// Declaration or Usages shows its usages instead.
-				a.findUsagesAt(g, d, pos, false, true)
+				a.findUsagesAt(g, d, pos, false, true, true)
 				return
 			}
 			a.definitionFound(g, from, targets, enc, skipped, err, kind)
@@ -174,9 +174,7 @@ func (a *App) definitionFound(g *group, from nav.Entry, targets []target, enc st
 	case len(targets) == 1:
 		a.jump(g, from, targets[0], enc)
 	default:
-		a.choices = &defChoices{g: g, from: from, enc: enc, locs: targets, title: title}
-		a.git.peek = nil
-		a.loadRelatedPreviews(a.choices)
+		a.showChoices(&defChoices{g: g, from: from, enc: enc, locs: targets, title: title})
 	}
 }
 
@@ -402,8 +400,9 @@ func (a *App) isDeclarationAt(t target, path string, pos editor.Pos, line, enc s
 	return lsp.ColumnFromLSP(line, t.pos.Character, enc) <= pos.Col && pos.Col <= end
 }
 
-// findUsages requests references or incoming calls for the focused symbol.
-func (a *App) findUsages(callers bool) {
+// findUsages requests references or incoming calls for the focused
+// symbol: shown in the Find tool window, or in Show Usages' popup.
+func (a *App) findUsages(callers, popup bool) {
 	g := a.focus
 	if g == nil {
 		return
@@ -413,13 +412,14 @@ func (a *App) findUsages(callers bool) {
 	if d == nil || d.buf == nil || st == nil {
 		return
 	}
-	a.findUsagesAt(g, d, st.CursorPos(), callers, false)
+	a.findUsagesAt(g, d, st.CursorPos(), callers, popup, false)
 }
 
 // findUsagesAt requests references or incoming calls for the symbol at
-// pos of d. From a declaration clicked to, a single usage is gone to
-// straight away, as IntelliJ's Go to Declaration or Usages does.
-func (a *App) findUsagesAt(g *group, d *doc, pos editor.Pos, callers, fromDeclaration bool) {
+// pos of d, for the Find tool window or, popup, for Show Usages. From a
+// declaration clicked to, they show in the popup, and a single usage is
+// gone to straight away, as IntelliJ's Go to Declaration or Usages does.
+func (a *App) findUsagesAt(g *group, d *doc, pos editor.Pos, callers, popup, fromDeclaration bool) {
 	m := a.serverFor(d.path)
 	if m == nil {
 		a.note(locales.MsgNoLanguageServerIsConfiguredForThisFile(), false)
@@ -427,7 +427,7 @@ func (a *App) findUsagesAt(g *group, d *doc, pos editor.Pos, callers, fromDeclar
 	}
 	if !a.cfg.IsTrusted(a.root) {
 		a.trustAsk = true
-		a.afterTrust = func() { a.findUsagesAt(g, d, pos, callers, fromDeclaration) }
+		a.afterTrust = func() { a.findUsagesAt(g, d, pos, callers, popup, fromDeclaration) }
 		return
 	}
 	a.focus = g
@@ -436,6 +436,7 @@ func (a *App) findUsagesAt(g *group, d *doc, pos editor.Pos, callers, fromDeclar
 	a.hideLink()
 	snap := d.buf.Snapshot()
 	from := nav.Entry{Path: d.path, Line: pos.Line, ByteColumn: pos.Col}
+	symbol := symbolAt(snap.Line(pos.Line), pos.Col)
 	ctx, cancel := context.WithTimeout(a.wsCtx, 20*time.Second)
 	a.navCancel = cancel
 	a.finding = true
@@ -499,11 +500,24 @@ func (a *App) findUsagesAt(g *group, d *doc, pos editor.Pos, callers, fromDeclar
 				a.jump(g, from, targets[0], enc)
 				return
 			}
-			a.choices = &defChoices{g: g, from: from, enc: enc, locs: targets, title: name}
-			a.git.peek = nil
-			a.loadRelatedPreviews(a.choices)
+			ch := &defChoices{g: g, from: from, enc: enc, locs: targets, title: name, symbol: symbol}
+			if popup || fromDeclaration {
+				a.showChoices(ch)
+			} else {
+				a.showUsagesWindow(ch)
+				a.loadRelatedPreviews(ch)
+			}
 		})
 	}()
+}
+
+// showChoices shows ch in Show Usages' popup, under the caret of its
+// group, and reads the code of its lines.
+func (a *App) showChoices(ch *defChoices) {
+	ch.anchor = ch.g.caretAnchor
+	a.choices = ch
+	a.git.peek = nil
+	a.loadRelatedPreviews(ch)
 }
 
 func (a *App) loadRelatedPreviews(ch *defChoices) {
@@ -553,7 +567,7 @@ func (a *App) loadRelatedPreviews(ch *defChoices) {
 			}
 		}
 		a.post.Post(func() {
-			if a.gen == gen && a.choices == ch {
+			if a.gen == gen && (a.choices == ch || a.usages == ch) {
 				ch.locs = targets
 				ch.buffers = buffers
 				a.selectRelated(ch, ch.selected)
@@ -567,6 +581,9 @@ func (a *App) selectRelated(ch *defChoices, index int) {
 		return
 	}
 	ch.selected = index
+	if !ch.window {
+		return
+	}
 	t := ch.locs[index]
 	buf := ch.buffers[t.path]
 	if buf == nil {
@@ -575,11 +592,7 @@ func (a *App) selectRelated(ch *defChoices, index int) {
 		return
 	}
 	if ch.previewEditor == nil || ch.previewPath != t.path {
-		label := "Reference code preview"
-		if ch.title == "definitions" {
-			label = "Definition code preview"
-		}
-		ch.previewEditor = &editor.State{Buffer: buf, ReadOnly: true, Label: label, Theme: a.edTheme}
+		ch.previewEditor = &editor.State{Buffer: buf, ReadOnly: true, Label: locales.FindPreview(), Theme: a.edTheme}
 		a.applyEditorPrefs(ch.previewEditor)
 		ch.previewPath = t.path
 	}

@@ -1,5 +1,5 @@
 // INPUT: 编辑器组布局、标签拖拽与 git 改动条。
-// OUTPUT: 编辑区布局（Markdown 并排时联动两侧滚动）、分屏放置区、组内取焦点 groupFocusTo、源码视图与其跟随滚动的位置信号 followEditor、行号栏右侧分隔线、改动条与其 IntelliJ 式弹窗（工具条 + 原有行）、相关项弹窗与右上角的检查小部件（错误 / 警告计数）。
+// OUTPUT: 编辑区布局（Markdown 并排时联动两侧滚动）、分屏放置区、组内取焦点 groupFocusTo、源码视图与其跟随滚动的位置信号 followEditor、行号栏右侧分隔线、改动条与其 IntelliJ 式弹窗（工具条 + 原有行）与右上角的检查小部件（错误 / 警告计数）。
 // POS: 编辑区的绘制主体；标签栏在 tabbar.go。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -533,22 +533,6 @@ func (a *App) sourceView(g *group, d *doc, st *editor.State) {
 			a.gitChangePopup(view, st, p)
 		}
 	})
-	on(a, func() *defChoices {
-		if ch := a.choices; ch != nil && ch.g == g && ch.from.Path == d.path {
-			return ch
-		}
-		return nil
-	}, func(ch *defChoices) {
-		if ch == nil {
-			return
-		}
-		closeLabel := "Close References Preview"
-		if ch.title == "definitions" {
-			closeLabel = "Close Definitions Preview"
-		}
-		title := a.text(func() string { return fmt.Sprintf("%d %s", len(ch.locs), ch.title) })
-		a.editorPeek(view, st, ch.from.Line, title, closeLabel, 264, func() { a.choices = nil }, nil, func() { a.relatedView(ch) })
-	})
 	// Focus: a navigation that came here gives the keys to the editor,
 	// which the focused group's has as it shows.
 	if a.focusEditor == st || a.focusGroupTarget == g || g == a.focus && !a.term.open && !a.term.log {
@@ -903,159 +887,6 @@ func diffHeight(st *editor.State, d *editor.DiffState) float32 {
 		rows++
 	}
 	return float32(rows)*fontSize*lineHeight + 12
-}
-
-func (a *App) relatedView(ch *defChoices) {
-	if ch.collapsed == nil {
-		ch.collapsed = make(map[string]bool)
-	}
-	pal := theme.Of()
-	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
-		ui.Column().Style(style.Grow(2), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
-			on(a, func() any {
-				if ch.previewEditor != nil {
-					return ch.previewEditor
-				}
-				return ch.buffers != nil
-			}, func(any) {
-				if ch.previewEditor == nil {
-					message := "Loading code preview…"
-					if ch.buffers != nil {
-						message = "Code preview unavailable"
-					}
-					ui.Text(message).Style(style.FontSize(widget.FontSize(12)), style.TextColor(pal.Muted), style.Padding(12))
-					return
-				}
-				editor.View(ch.previewEditor).Style(style.Grow(1), style.Width(style.Fill))
-			})
-		})
-		ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.BorderColor(pal.Separator), style.BorderWidth(0, 0, 0, 1)).Children(func() {
-			ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).Label(locales.MsgNavigationResults()).Children(func() {
-				ui.Column().Style(style.Width(style.Fill)).Children(func() {
-					a.live(func() { a.relatedRows(ch) })
-				})
-			})
-		})
-	})
-}
-
-// relatedRows are the files of the locations ch offers, each with its
-// locations unless it is folded.
-func (a *App) relatedRows(ch *defChoices) {
-	pal := theme.Of()
-	paths := make([]string, 0)
-	groups := make(map[string][]int)
-	for i, t := range ch.locs {
-		if _, ok := groups[t.path]; !ok {
-			paths = append(paths, t.path)
-		}
-		groups[t.path] = append(groups[t.path], i)
-	}
-	for _, path := range paths {
-		indices := groups[path]
-		file := ui.ButtonBase().Style(style.Width(style.Fill), style.Padding(5, 8), style.Gap(6), style.Hover(style.Background(pal.Pill))).Label(locales.MsgToggle() + ch.title + locales.MsgIn() + workspace.RelPath(a.root, path)).Tooltip(path)
-		file.Children(func() {
-			arrow := "▾"
-			if ch.collapsed[path] {
-				arrow = "▸"
-			}
-			ui.Text(arrow).Style(style.TextColor(pal.Muted))
-			ui.Text(filepath.Base(path)).Style(style.FontSize(widget.FontSize(12)), style.SingleLine(true), style.Shrink(1))
-			ui.Text(workspace.RelPath(a.root, filepath.Dir(path))).Style(style.FontSize(widget.FontSize(11)), style.TextColor(pal.Muted), style.SingleLine(true), style.Grow(1), style.Shrink(1))
-			ui.Text(fmt.Sprint(len(indices))).Style(style.FontSize(widget.FontSize(11)), style.TextColor(pal.Muted))
-		})
-		file.OnClick(a.do(func() { ch.collapsed[path] = !ch.collapsed[path] }))
-		if ch.collapsed[path] {
-			continue
-		}
-		for _, i := range indices {
-			t := ch.locs[i]
-			label := fmt.Sprintf("%s:%d", workspace.RelPath(a.root, t.path), t.pos.Line+1)
-			text := t.name
-			if n := t.pos.Line - t.previewStart; n >= 0 && n < len(t.preview) {
-				text = strings.TrimSpace(t.preview[n])
-			}
-			if text == "" {
-				text = label
-			}
-			row := ui.ButtonBase().Style(style.Width(style.Fill), style.Padding(4, 8, 4, 25), style.Radius(4), style.Justify(style.Start)).Label(label).Tooltip(locales.MsgSelectToPreviewDoubleClickToOpen())
-			if i == ch.selected {
-				row.Style(style.Background(pal.SelectedRow))
-			} else {
-				row.Style(style.Hover(style.Background(pal.Pill)))
-			}
-			row.Children(func() {
-				ui.Text(text).Style(style.FontSize(widget.FontSize(12)), style.SingleLine(true), style.Shrink(1))
-			})
-			row.OnPointer(func(ev ui.PointerEvent) {
-				if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 2 && a.choices == ch {
-					defer a.touch()
-					a.jump(ch.g, ch.from, t, ch.enc)
-				}
-			})
-			row.OnClick(a.do(func() {
-				if a.choices == ch {
-					a.selectRelated(ch, i)
-				}
-			}))
-		}
-	}
-}
-
-// editorPeek shows content in a popover at a line of the editor, as
-// Xcode's change and reference previews: rounded, lifted off the code by a
-// soft shadow, below the line, or above it where there is no room below.
-// A title "name — detail" shows the detail muted. It is as tall as
-// contentHeight, the height content would take, up to a third of a
-// screenful; content scrolls past that.
-func (a *App) editorPeek(view *ui.Signal[editorView], st *editor.State, line int, title func() string, closeLabel string, contentHeight float32, close, tools, content func()) {
-	c := ui.Current()
-	const inset, gap = 12, 4
-	fontSize := st.Font.Size
-	if fontSize <= 0 {
-		fontSize = 13
-	}
-	lineHeight := st.LineHeight
-	if lineHeight <= 0 {
-		lineHeight = 1.5
-	}
-	const header = 36
-	height := func() float32 { return min(header+contentHeight, 300, max(120, view.Get().bounds.H-2*inset)) }
-	y := func() float32 {
-		v := view.Get()
-		b, h := v.bounds, height()
-		top := v.lineY(st, line)
-		y := top + fontSize*lineHeight + gap
-		if y+h > b.Y+b.H-inset && top-gap-h >= b.Y+inset {
-			y = top - gap - h
-		}
-		return min(max(y, b.Y+inset), max(b.Y+inset, b.Y+b.H-inset-h))
-	}
-	pal := theme.Of()
-	near, far := theme.Shade(0.08), theme.Shade(0.16)
-	if ui.Untrack(c.Theme).Dark {
-		near, far = theme.Shade(0.30), theme.Shade(0.45)
-	}
-	part := func(i int) func() string {
-		return func() string {
-			name, detail, _ := strings.Cut(title(), " — ")
-			return []string{name, detail}[i]
-		}
-	}
-	ui.Overlay(func() {
-		ui.Column().Style(style.Position(style.Absolute), style.Left(func() float32 { return view.Get().bounds.X + inset }), style.Top(y), style.Width(func() float32 { return max(200, view.Get().bounds.W-2*inset) }), style.Height(height), style.Radius(12), style.Overflow(style.Clip), style.Background(pal.Popover), style.BorderWidth(1), style.BorderColor(pal.PopoverEdge), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 3, Spread: 0, Color: near}, style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: 0, Color: far})).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Height(header), style.NoShrink(true), style.Padding(0, 8, 0, 14), style.Gap(6), style.Align(style.Center), style.BorderColor(pal.Separator), style.BorderWidth(0, 0, 1, 0)).Children(func() {
-				ui.Text(part(0)).Style(style.FontSize(widget.FontSize(12)), style.FontWeight(600), style.SingleLine(true), style.Shrink(1))
-				ui.Text(part(1)).Style(style.FontSize(widget.FontSize(12)), style.TextColor(pal.Muted), style.SingleLine(true), style.Shrink(2))
-				ui.Box().Style(style.Grow(1))
-				if tools != nil {
-					tools()
-				}
-				widget.GlyphButton(glyph.Close, closeLabel, "Close", false, false).OnClick(a.do(close))
-			})
-			ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Overflow(style.Clip)).Children(content)
-		})
-	})
 }
 
 type action struct {

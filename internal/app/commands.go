@@ -192,8 +192,9 @@ func buildCommands() []command {
 				st.Run(editor.Find)
 			}
 		}},
-		command{"Find Usages", "", "", 0, 0, func(a *App) { a.findUsages(false) }},
-		command{"Find Callers", "", "", 0, 0, func(a *App) { a.findUsages(true) }},
+		command{"Find Usages", "", "", 0, 0, func(a *App) { a.findUsages(false, false) }},
+		command{"Show Usages", "", "", 0, 0, func(a *App) { a.findUsages(false, true) }},
+		command{"Find Callers", "", "", 0, 0, func(a *App) { a.findUsages(true, false) }},
 		command{"Show Context Actions", "", "", 0, 0, func(a *App) { a.showContextActions() }},
 		command{"Reformat Code", "", "", 0, 0, func(a *App) { a.reformatCode() }},
 		command{"Optimize Imports", "", "", 0, 0, func(a *App) { a.optimizeImports() }},

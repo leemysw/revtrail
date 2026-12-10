@@ -109,7 +109,8 @@ type App struct {
 	navCancel     context.CancelFunc
 	finding       bool // a navigation request is on its way
 	findingLabel  string
-	choices       *defChoices    // several definitions to choose from
+	choices       *defChoices    // several definitions to choose from (Show Usages)
+	usages        *defChoices    // what the Find tool window shows
 	visited       nav.Places     // places left by jumps, and edited: Recent Locations
 	edits         nav.Places     // places edited: Last Edit Location
 	editBack      int            // how far back in edits Last Edit Location has gone
@@ -247,6 +248,12 @@ type draftCache struct {
 	gen     atomic.Uint64
 	version uint64
 	removed bool
+	// The write waiting for the one being made: each keystroke queues
+	// its snapshot over the last, so a burst of them writes once or
+	// twice, not once each.
+	qmu     sync.Mutex
+	queued  func()
+	writing bool
 }
 
 // fileStamp tells whether a file changed since it was read.
@@ -267,6 +274,10 @@ type defChoices struct {
 	previewPath   string
 	buffers       map[string]*editor.Buffer
 	collapsed     map[string]bool
+	symbol        string   // the name the usages are of; "" for places
+	anchor        ui.Point // where Show Usages shows: under the caret
+	window        bool     // in the Find tool window, which previews the code
+	split         float32  // the Find tool window's results' share of its width
 }
 
 type target struct {
@@ -447,7 +458,7 @@ func (a *App) closeWorkspace() {
 	a.resetLayout()
 	a.hist.Clear()
 	a.visited, a.edits, a.editBack, a.bookmarks = nav.Places{}, nav.Places{}, 0, nil
-	a.choices = nil
+	a.choices, a.usages, a.term.usages = nil, nil, false
 	a.refactorPopup = nil
 	a.confirm = nil
 	a.recent = nil

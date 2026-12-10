@@ -212,6 +212,7 @@ func (a *App) toolWindowBar() {
 		})
 		ui.Box().Style(s.Grow(1))
 		a.terminalStripeSlot(false)
+		a.usagesStripeButton()
 		stripeButton(glyph.Git, locales.ToolGitLog(), locales.ToolGitLog(), a.flag(func() bool { return a.term.log }), false).OnClick(a.do(func() {
 			if a.term.log {
 				a.hideGitWindow()

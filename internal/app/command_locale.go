@@ -114,6 +114,7 @@ var commandMessages = map[string]string{
 	"Shell Command: Uninstall 'revtrail' Command from PATH": "commandShellCommandUninstallRevtrailCommandFromPath",
 	"Find in File":            "commandFindInFile",
 	"Find Usages":             "commandFindReferences",
+	"Show Usages":             "commandShowUsages",
 	"Find Callers":            "commandFindCallers",
 	"Go to Definition":        "commandGoToDefinition",
 	"Go to Implementation(s)": "commandGoToImplementations",

@@ -3,7 +3,9 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -179,5 +181,61 @@ func TestAutosaveClosesCleanlyAndPreservesExternalEdits(t *testing.T) {
 	h.a.closeDoc(a.path)
 	if got, err := os.ReadFile(a.path); err != nil || string(got) != "saved on close" || h.a.docs[a.path] != nil || h.a.confirm != nil {
 		t.Fatalf("close did not save: %q, %v", got, err)
+	}
+}
+
+// Typing fast in a file with unsaved changes writes its recovery copy
+// once or twice, not once a keystroke: what is queued while a copy is
+// being written gives way to what comes after it.
+func TestCachedSnapshotsCoalesce(t *testing.T) {
+	h := newHarness(t, "")
+	cache := &draftCache{}
+	buf := editor.NewBuffer("")
+	path := filepath.Join(t.TempDir(), "draft")
+	release := make(chan struct{})
+	started := make(chan struct{}, 1)
+	var written []string
+	var mu sync.Mutex
+	queue := func(first bool) {
+		snap := buf.Snapshot()
+		h.a.writeCachedSnapshot(cache, snap, path, ".draft-", func(f *os.File) error {
+			if first {
+				started <- struct{}{}
+				<-release
+			}
+			mu.Lock()
+			written = append(written, snap.String())
+			mu.Unlock()
+			_, err := snap.WriteTo(f)
+			return err
+		})
+	}
+	buf.Set("a")
+	queue(true)
+	<-started
+	for i := range 50 {
+		buf.Set(buf.String() + string(rune('b'+i%20)))
+		queue(false)
+	}
+	final := buf.String()
+	close(release)
+	deadline := time.Now().Add(time.Minute) // turns a hang into a failure
+	for {
+		cache.qmu.Lock()
+		done := !cache.writing
+		cache.qmu.Unlock()
+		if done {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the writes never finished")
+		}
+		runtime.Gosched()
+	}
+	if len(written) != 2 || written[1] != final {
+		t.Fatalf("%d writes, the last %q", len(written), written[len(written)-1])
+	}
+	if data, _ := os.ReadFile(path); string(data) != final {
+		t.Fatalf("the copy holds %q", data)
 	}
 }

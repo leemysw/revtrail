@@ -204,6 +204,8 @@ func (a *App) workbench() {
 			a.gitPromptModal()
 		case *refactorPopup:
 			a.refactorPopupView()
+		case *defChoices:
+			a.usagesPopupView()
 		case *gitChoiceDialog:
 			a.gitChoiceModal()
 		case *remotesDialog:
@@ -251,6 +253,8 @@ func (a *App) modalKey() any {
 		return a.git.prompt
 	case a.refactorPopup != nil:
 		return a.refactorPopup
+	case a.choices != nil:
+		return a.choices
 	case a.git.choice != nil:
 		return a.git.choice
 	case a.git.remoteDialog != nil:
@@ -287,6 +291,7 @@ func (a *App) hasModalOpen() bool {
 		a.projectPicker.open ||
 		a.git.prompt != nil ||
 		a.refactorPopup != nil ||
+		a.choices != nil ||
 		a.git.choice != nil ||
 		a.git.remoteDialog != nil ||
 		a.git.clone != nil ||

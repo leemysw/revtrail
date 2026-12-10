@@ -1,5 +1,5 @@
 // INPUT: mygo 终端控件与 terminalide。
-// OUTPUT: 终端面板、标签与启动（编辑器底色，分成标签组见 terminal_groups.go），终端链接（路径、file:// 与编辑器 URL）在 Revtrail 中打开，Move To 底部 / 右侧，以及编辑区与底部 / 右侧工具窗口（Notifications 在上、Terminal 在下）的分栏。
+// OUTPUT: 终端面板、标签与启动（编辑器底色，分成标签组见 terminal_groups.go），终端链接（路径、file:// 与编辑器 URL）在 Revtrail 中打开，Move To 底部 / 右侧，以及编辑区与底部（Terminal、Git 或 Find）/ 右侧工具窗口（Notifications 在上、Terminal 在下）的分栏。
 // POS: Terminal 工具窗口（底部或右侧）与编辑区四周工具窗口的布局。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -56,6 +56,7 @@ type termPanel struct {
 	open      bool // the Terminal tool window is shown
 	view      panelView
 	log       bool        // the Git tool window is shown
+	usages    bool        // the Find tool window is shown
 	maximized toolWin     // the tool window taking the editors' place
 	layout    *termLayout // the groups of tabs (terminal_groups.go); nil without a terminal
 	group     *termGroup  // the group last used, which New Terminal adds to
@@ -282,6 +283,7 @@ func (a *App) openTerminalWindow(view panelView) {
 	}
 	if !a.cfg.TerminalRight {
 		a.hideGitWindow()
+		a.hideUsagesWindow()
 	}
 }
 
@@ -297,6 +299,7 @@ func (a *App) moveTerminal(right bool) {
 	}
 	if !right && a.term.open {
 		a.hideGitWindow()
+		a.hideUsagesWindow()
 	}
 	a.saveConfigSoon()
 }
@@ -565,7 +568,7 @@ func (a *App) openTermLink(p *termPane, link string) bool {
 type panelLayout struct {
 	maximized          int // 0, or 1 for the Terminal, 2 for Git
 	notices, termRight bool
-	bottom             int // 0, or 1 for the Terminal, 2 for Git
+	bottom             int // 0, or 1 for the Terminal, 2 for Git, 3 for Find
 }
 
 func (a *App) panelLayout() panelLayout {
@@ -582,6 +585,8 @@ func (a *App) panelLayout() panelLayout {
 		l.bottom = 1
 	case tp.log:
 		l.bottom = 2
+	case tp.usages && a.usages != nil:
+		l.bottom = 3
 	}
 	return l
 }
@@ -633,6 +638,8 @@ func (a *App) editorsAndPanel(editors func()) {
 			bottom = a.terminalPanel
 		case 2:
 			bottom = a.gitPanel
+		case 3:
+			bottom = a.usagesPanel
 		}
 		if bottom == nil {
 			top()

@@ -102,7 +102,7 @@ func (a *App) setTheme(t *ui.Theme) {
 			st.Refresh()
 		}
 	}
-	// The previews of popups: Find in Files', and the usages'.
+	// The previews: Find in Files', and the Find tool window's.
 	for _, st := range []*editor.State{a.find.preview.ed, a.choicesPreview()} {
 		if st != nil {
 			st.Theme = a.edTheme
@@ -112,12 +112,12 @@ func (a *App) setTheme(t *ui.Theme) {
 	a.touch()
 }
 
-// choicesPreview is the code preview of the usages' popup, if shown.
+// choicesPreview is the code preview of the Find tool window, if any.
 func (a *App) choicesPreview() *editor.State {
-	if a.choices == nil {
+	if a.usages == nil {
 		return nil
 	}
-	return a.choices.previewEditor
+	return a.usages.previewEditor
 }
 
 // chooseAppearance forces light or dark, or "" follows the system, and

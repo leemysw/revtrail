@@ -1204,5 +1204,12 @@
   "recentToolWindows": "工具窗口",
   "recentNoEdited": "最近没有编辑过的文件",
   "findPreview": "预览",
-  "findPreviewUnavailable": "此文件无法预览"
+  "findPreviewUnavailable": "此文件无法预览",
+  "commandShowUsages": "显示用法",
+  "usagesFindWindow": "查找",
+  "usagesTab": "{name}（项目文件）",
+  "usagesHide": "隐藏",
+  "usagesOpenInFindWindow": "在查找工具窗口中打开",
+  "usagesLoadingPreview": "正在载入代码预览…",
+  "usagesResults": "{count} 个结果"
 }

@@ -127,6 +127,7 @@ func TestGoToDefinitionAtDeclarationShowsUsages(t *testing.T) {
 	}
 
 	h.a.choices = nil
+	h.frame()
 	f.refs = nil
 	h.caretAt(2, 6)
 	h.press("Go to Definition")
@@ -193,6 +194,7 @@ func TestBookmarks(t *testing.T) {
 		t.Fatalf("choices %q, %d", ch.title, len(ch.locs))
 	}
 	h.a.choices = nil
+	h.frame()
 	h.press("Toggle Bookmark") // b.txt's again: taken away
 	h.a.captureSession()
 	saved := h.a.cfg.Workspaces[h.a.root].Bookmarks

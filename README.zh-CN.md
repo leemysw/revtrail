@@ -71,7 +71,7 @@
 
 - **Go 环境** — 同 GoLand 的 Go 设置：从本机找到的 Go SDK（`~/sdk` 下载的、go 命令拉取的工具链、Homebrew、goenv、gvm 等）中选择 GOROOT，或按文件夹添加，并设置 GOPATH 与 `GOPROXY` 等模块变量。gopls、Go 构建 / 测试、托管安装 gopls 以及新开的终端都使用这套环境。
 - **Python 解释器** — 同 PyCharm 的 Python Interpreter 设置，按项目选择：“自动”使用项目的 `.venv`，也可以从本机找到的解释器（virtualenv、conda、pyenv、uv、Poetry、Homebrew、python.org 等）中选，或按文件夹添加。ty 在它的环境里解析导入，新开的终端自动激活它（在 shell 启动文件之后，提示符也会显示），面板列出已装的包；项目没有环境时可一键新建 `.venv`。在终端里装包或新建 `.venv` 后会自动刷新。
-- **导航与检查** — 跳转到定义（`Cmd+B` / `Cmd`+点击；在声明处改为显示用法，同 IntelliJ 的 Go to Declaration or Usages）、跳转到实现、跳转到类型声明、查找用法、调用层级/调用者、快速定义（`Cmd+Y`）、参数信息（`Cmd+P`）、悬浮文档与实时诊断。
+- **导航与检查** — 跳转到定义（`Cmd+B` / `Cmd`+点击；在声明处改为显示用法，同 IntelliJ 的 Go to Declaration or Usages）、跳转到实现、跳转到类型声明、查找用法（`Alt+F7`，在 Find 工具窗口中列出并预览代码）与显示用法（`Alt+Cmd+F7`，在光标处弹出列表）、调用层级/调用者、快速定义（`Cmd+Y`）、参数信息（`Cmd+P`）、悬浮文档与实时诊断。
 - **代码重构** — 重命名、Refactor This、提取变量/方法、内联、上下文操作、优化导入与格式化代码（随语言服务器能力提供）。
 
 ### Git 与代码评审
