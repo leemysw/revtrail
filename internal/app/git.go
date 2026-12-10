@@ -1366,7 +1366,7 @@ func (a *App) commitBar() {
 		})
 		a.when(func() bool { return a.git.commitError != "" }, func() {
 			a.live(func() {
-				ui.Text(a.git.commitError).Style(s.MaxLines(2), s.TextColor(theme.Of().Err)).Tooltip(a.git.commitError)
+				ui.Text(a.git.commitError).Style(s.MaxLines(2), s.TextColor(theme.Of().Err)).TooltipTruncated()
 			})
 		})
 		// mygo wraps a text area's placeholder; IntelliJ's stays on one line
@@ -1381,7 +1381,7 @@ func (a *App) commitBar() {
 		})
 		// As IntelliJ's, the buttons keep one line and a narrow window cuts them off.
 		ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Gap(4), s.Overflow(s.Clip)).Children(func() {
-			ui.PrimaryButton(locales.MsgCommit()).Label(locales.CommitIncludedAction()).Tooltip(locales.MsgCommit() + " (" + widget.ShortcutLabel("Enter") + ")").Disabled(func() bool { return !can() }).Style(s.NoShrink(true)).OnClick(a.do(func() { a.submitCommit(false) }))
+			ui.PrimaryButton(locales.MsgCommit()).Label(locales.CommitIncludedAction()).Disabled(func() bool { return !can() }).Style(s.NoShrink(true)).OnClick(a.do(func() { a.submitCommit(false) }))
 			ui.Button(locales.CommitAndPush()).Disabled(func() bool { return !can() }).Style(s.NoShrink(true)).OnClick(a.do(func() { a.submitCommit(true) }))
 			ui.Box().Style(s.Grow(1))
 			a.commitOptionsButton()

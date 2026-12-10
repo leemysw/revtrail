@@ -234,10 +234,10 @@ func (a *App) taskRunView(run *taskRun) {
 			ui.Text(l.text).Style(s.FontSize(widget.FontSize(12)), s.Padding(2, 12)).Selectable()
 			return
 		}
-		row := ui.ButtonBase().Style(s.Justify(s.Start), s.Width(s.Fill), s.Height(24), s.Padding(2, 12), s.Radius(4), s.Hover(s.Background(theme.Of().Pill))).Label(fmt.Sprintf("%s:%d:%d", path, pos.Line+1, pos.Col+1)).Tooltip(l.text)
+		row := ui.ButtonBase().Style(s.Justify(s.Start), s.Width(s.Fill), s.Height(24), s.Padding(2, 12), s.Radius(4), s.Hover(s.Background(theme.Of().Pill))).Label(fmt.Sprintf("%s:%d:%d", path, pos.Line+1, pos.Col+1))
 		row.OnClick(a.do(func() { a.openTaskLocation(path, pos) }))
 		row.Children(func() {
-			ui.Text(l.text).Style(s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.TextColor(s.Palette.Accent))
+			ui.Text(l.text).Style(s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.TextColor(s.Palette.Accent)).TooltipTruncated()
 		})
 	}).Style(s.Grow(1), s.Width(s.Fill)).Label(locales.TasksTitle())
 }

@@ -157,7 +157,7 @@ func (a *App) statusPath() {
 		if i > 0 {
 			glyph.Draw(glyph.Chevron, 9, pal.Dim)
 		}
-		b := ui.ButtonBase().Key(p).Label(filepath.Base(p)).Tooltip(tildePath(p)).Style(s.Height(20), s.Padding(0, 4), s.Gap(4), s.Radius(4), s.Align(s.Center), s.MinWidth(0), s.Shrink(1), s.Hover(s.Background(pal.Pill))).KeepFocus()
+		b := ui.ButtonBase().Key(p).Label(filepath.Base(p)).Style(s.Height(20), s.Padding(0, 4), s.Gap(4), s.Radius(4), s.Align(s.Center), s.MinWidth(0), s.Shrink(1), s.Hover(s.Background(pal.Pill))).KeepFocus()
 		b.Children(func() {
 			last := i == len(crumbs)-1
 			if p == a.root {
@@ -165,7 +165,7 @@ func (a *App) statusPath() {
 			} else if last && !a.isTreeDir(p) {
 				glyph.File(filepath.Base(p), 13)
 			}
-			ui.Text(filepath.Base(p)).Style(s.FontSize(widget.FontSize(12)), s.TextColor(pal.Muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+			ui.Text(filepath.Base(p)).Style(s.FontSize(widget.FontSize(12)), s.TextColor(pal.Muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
 		})
 		b.OnClick(a.do(func() { a.selectInProject(p) }))
 	}
@@ -197,8 +197,8 @@ func indentLabel(st *editor.State) string {
 	return fmt.Sprintf(locales.StatusSpaces(), size)
 }
 
-func titleMenuButton(label, tip string, open func() bool) ui.Element {
-	return ui.ButtonBase().Key(label).Label(label).Tooltip(tip).Style(s.Height(26), s.Padding(0, 10), s.Gap(6), s.Radius(6), s.MinWidth(0), s.Shrink(1),
+func titleMenuButton(label string, open func() bool) ui.Element {
+	return ui.ButtonBase().Key(label).Label(label).Style(s.Height(26), s.Padding(0, 10), s.Gap(6), s.Radius(6), s.MinWidth(0), s.Shrink(1),
 		s.When(open, s.Background(theme.Of().Pill)), s.Hover(s.Background(theme.Of().Pill)), s.Pressed(s.Background(theme.Of().Pill))).KeepFocus()
 }
 
@@ -228,7 +228,7 @@ func titlePickerPanel(a *App, anchor ui.Element, preferredWidth float32, open *b
 
 func (a *App) projectTitle() {
 	p := &a.projectPicker
-	b := titleMenuButton(locales.MsgSwitchProject(), tildePath(a.root), a.flag(func() bool { return p.open })).Ref(&p.button)
+	b := titleMenuButton(locales.MsgSwitchProject(), a.flag(func() bool { return p.open })).Ref(&p.button)
 	b.OnClick(a.do(func() {
 		a.git.picker.open = false
 		p.open = !p.open
@@ -300,9 +300,9 @@ func (a *App) projectPickerPanel() {
 				})
 		})
 		list = ui.List(items, func(path string) string { return path }, func(path string, r ui.ListRow) {
-			label, tip := locales.MsgOpenFolder(), locales.MsgOpenFolder()
+			label := locales.MsgOpenFolder()
 			if path != openFolderItem {
-				label, tip = projectLabel(a.cfg.Recent, path), tildePath(path)
+				label = projectLabel(a.cfg.Recent, path)
 			}
 			row := ui.ButtonBase().KeepFocus().Style(s.Width(s.Fill), s.Height(24), s.Padding(1, 8), s.Gap(6), s.Radius(4), s.Align(s.Center),
 				s.Dynamic(func() s.Attr {
@@ -310,7 +310,7 @@ func (a *App) projectPickerPanel() {
 						return s.Background(pal.ListSelection)
 					}
 					return s.Hover(s.Background(pal.Pill))
-				})).Label(label).Tooltip(tip)
+				})).Label(label)
 			if path == openFolderItem && len(a.cfg.Recent) > 0 {
 				row.Style(s.BorderWidth(1, 0, 0, 0), s.BorderColor(pal.Separator))
 			}

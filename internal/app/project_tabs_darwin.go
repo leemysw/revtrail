@@ -120,14 +120,19 @@ func (a *App) projectTabs(h *windowHost, tabs []platform.ProjectTabInfo, active 
 				tab.Style(s.Background(pal.Toolbar))
 				tint = pal.Text
 			} else {
-				// IntelliJ's: only a tab not chosen lights up under the pointer.
+				// IntelliJ's: only a tab not chosen lights up under the pointer,
+				// and a line parts two tabs not chosen.
 				tab.Style(s.Hover(s.Background(pal.ProjectTabHover)))
+				if i+1 < count && i+1 != active {
+					tab.Style(s.BorderColor(pal.ProjectTabSeparator), s.BorderWidth(0, 1, 0, 0))
+				}
 			}
 			tab.OnHover(hovered.Set)
 			tab.Children(func() {
 				ui.Text(label).Style(s.TextColor(tint), s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
 				ui.Show(hovered.Get, func() {
-					close := ui.ButtonBase().Style(s.Position(s.Absolute), s.Right(4), s.Top((editorTabBarHeight-16)/2), s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Label(locales.MsgClose() + label)
+					// IntelliJ's close sits at the tab's start, shown under the pointer.
+					close := ui.ButtonBase().Style(s.Position(s.Absolute), s.Left(6), s.Top((editorTabBarHeight-16)/2), s.Width(16), s.Height(16), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(pal.Pill))).KeepFocus().Label(locales.MsgClose() + label)
 					close.Children(func() { glyph.Draw(glyph.CloseSmall, 16, pal.Muted) })
 					close.OnClick(func() { h.win.Update(func() { platform.CloseProjectTab(id) }) })
 				})

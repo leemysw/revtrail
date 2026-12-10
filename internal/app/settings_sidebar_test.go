@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -41,4 +42,29 @@ var paneMark = map[string]string{
 	"search":   locales.MsgIgnoredFolders(),
 	"about":    locales.MsgFastFocusedReadingOfSourceCodeDrawnNatively(),
 	"general":  locales.MsgRecentFolders(),
+}
+
+// An editor shows IntelliJ's right margin at column 120, and soft wraps
+// break there; the Editor pane hides the guide.
+func TestEditorShowsRightMarginAndHidesItFromSettings(t *testing.T) {
+	h := newHarness(t, writeTree(t, map[string]string{"a.go": "package a\n"}))
+	d := h.open("a.go")
+	st := h.a.groups()[0].eds[d.path]
+	if st == nil {
+		t.Fatal("a.go opened without an editor")
+	}
+	if !slices.Equal(st.WrapGuides, []int{120}) || st.WrapColumn != 120 {
+		t.Fatalf("guides %v, wrap column %d; want [120] and 120", st.WrapGuides, st.WrapColumn)
+	}
+	h.a.settings.pane = "editor"
+	h.a.settings.sysFlagsLoaded = true
+	sv := ui.NewTester(h.a.settingsView, 900, 2000)
+	sv.Frame()
+	if err := sv.Click(locales.MsgShowRightMargin()); err != nil {
+		t.Fatal(err)
+	}
+	sv.Frame()
+	if !h.a.cfg.NoRightMargin || len(st.WrapGuides) != 0 {
+		t.Fatalf("turned off, the right margin still shows: %v", st.WrapGuides)
+	}
 }

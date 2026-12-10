@@ -4,6 +4,18 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- The editor draws IntelliJ's right margin at column 120, and Wrap Lines breaks long lines there; the column and the guide can be changed in Settings › Editor.
+- Project tabs not chosen are parted by a line, and a tab's close button shows at its start under the pointer, as in IntelliJ.
+- Fewer tooltips: they wait as long as IntelliJ's before showing, and names, paths, dates and buttons that already say what they do no longer repeat it.
+
+### 简体中文
+
+- 编辑器在第 120 列画出 IntelliJ 的右边界线，开启「自动换行」后长行在这里换行；列数和是否显示参考线可以在「设置 › 编辑器」里改。
+- 未选中的项目标签之间有分隔线；鼠标悬停时，关闭按钮显示在标签左侧，与 IntelliJ 一致。
+- 悬浮提示更少：等待时间与 IntelliJ 相同，已经能看清的名称、路径、日期和按钮不再重复弹出提示。
+
 ## [1.1.2] - 2026-12-10
 
 ### English

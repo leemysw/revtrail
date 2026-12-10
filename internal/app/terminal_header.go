@@ -232,9 +232,9 @@ func (a *App) terminalTabs(g *termGroup) {
 		tabRow.ContextMenu(func(m *ui.Menu) { a.terminalTabActions(m, tab) })
 		tabRow.Drag(&termTabDrag{tab: tab})
 		tabRow.Children(func() {
-			b := ui.ButtonBase().KeepFocus().Label(name).Tooltip(a.text(func() string { return tab.pane.title })).Style(style.Padding(1, 3))
+			b := ui.ButtonBase().KeepFocus().Label(name).Style(style.Padding(1, 3))
 			b.Children(func() {
-				ui.Text(name).Style(style.FontSize(widget.FontSize(12)), style.MaxWidth(120), style.SingleLine(true))
+				ui.Text(name).Style(style.FontSize(widget.FontSize(12)), style.MaxWidth(120), style.SingleLine(true)).TooltipTruncated()
 			})
 			b.OnClick(a.do(func() { a.selectTerminal(tab) }))
 			ui.Show(func() bool { return active() || hovered.Get() }, func() {

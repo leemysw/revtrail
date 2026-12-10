@@ -54,12 +54,12 @@ func (a *App) welcomeIntro() {
 			}
 			ui.Box().Style(s.Height(12))
 			ui.Column().Style(s.Gap(2), s.Width(300)).Children(func() {
-				a.welcomeAction(glyph.WelcomeOpen, "Open Folder…", "Read the source of a folder", widget.ShortcutLabel("O"), a.openFolderDialog)
-				a.welcomeAction(glyph.WelcomeOpen, "Open File…", "Read a single file", "", a.openFileDialog)
-				a.welcomeAction(glyph.Git, locales.WelcomeClone(), locales.WelcomeCloneDetail(), "", a.openClone)
+				a.welcomeAction(glyph.WelcomeOpen, "Open Folder…", "Read the source of a folder", a.openFolderDialog)
+				a.welcomeAction(glyph.WelcomeOpen, "Open File…", "Read a single file", a.openFileDialog)
+				a.welcomeAction(glyph.Git, locales.WelcomeClone(), locales.WelcomeCloneDetail(), a.openClone)
 				on(a, a.lastFolder, func(last string) {
 					if last != "" {
-						a.welcomeAction(glyph.WelcomeReopen, "Reopen "+filepath.Base(last), tildePath(last), "", func() { a.openRecent(last) })
+						a.welcomeAction(glyph.WelcomeReopen, "Reopen "+filepath.Base(last), tildePath(last), func() { a.openRecent(last) })
 					}
 				})
 			})
@@ -83,11 +83,8 @@ func (a *App) lastFolder() string {
 	return a.cfg.Recent[0]
 }
 
-func (a *App) welcomeAction(icon *ui.SVG, title, detail, shortcut string, fn func()) {
+func (a *App) welcomeAction(icon *ui.SVG, title, detail string, fn func()) {
 	row := ui.Row().Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(10), s.Align(s.Center), s.Radius(8), s.Cursor(s.CursorPointer), s.Hover(s.Background(theme.Of().WelcomeHover))).Label(title)
-	if shortcut != "" {
-		row.Tooltip(shortcut)
-	}
 	row.OnClick(a.do(fn)).Children(func() {
 		ui.Box().Style(s.Width(30), s.Height(30), s.NoShrink(true), s.Radius(7), s.Background(theme.Of().WelcomeTile), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			glyph.Draw(icon, 16, theme.Of().Text)

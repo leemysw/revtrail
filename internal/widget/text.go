@@ -1,5 +1,5 @@
 // INPUT: mygo/ui、theme 调色板。
-// OUTPUT: FontSize、KeyLabel / ShortcutLabel、HighlightText(Style)、ShortErr、ByteSize：文字尺寸、快捷键写法、匹配高亮与短文本格式。
+// OUTPUT: FontSize、KeyLabel、HighlightText(Style)、ShortErr、ByteSize：文字尺寸、快捷键写法、匹配高亮与短文本格式。
 // POS: 界面文字的通用小工具。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -28,9 +28,6 @@ func KeyLabel(mods, key string) string {
 	}
 	return strings.ReplaceAll(mods, "Cmd+", "Ctrl+") + key
 }
-
-// ShortcutLabel shows Cmd+key as the platform writes it.
-func ShortcutLabel(key string) string { return KeyLabel("Cmd+", key) }
 
 // HighlightText shows name with the characters the query matched bold,
 // hits being byte offsets of the whole path and name starting at off.

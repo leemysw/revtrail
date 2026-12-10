@@ -422,9 +422,8 @@ func eachRoot(roots []string, labels map[string]string, op func(string) error) e
 
 // branchButton opens the branch picker beside the project name.
 func (a *App) branchButton() {
-	shown := func() (branch, label string) {
-		root := a.git.root
-		branch = a.git.branch
+	shown := func() string {
+		root, branch := a.git.root, a.git.branch
 		if r := a.editorRepository(); r != root {
 			if b := a.git.repositories[r].branch; b != "" {
 				root, branch = r, b
@@ -434,12 +433,12 @@ func (a *App) branchButton() {
 			root, branch = a.git.requestedRoot, a.git.repositories[a.git.requestedRoot].branch
 		}
 		if branch != "" && len(a.git.roots) > 1 && a.commonBranch() == "" {
-			return branch, a.repoLabel(root) + " · " + branch
+			return a.repoLabel(root) + " · " + branch
 		}
-		return branch, branch
+		return branch
 	}
 	on(a, func() string {
-		if _, label := shown(); label != "" {
+		if label := shown(); label != "" {
 			return fmt.Sprint(label, "\x00", a.git.behind, a.git.unfetchedIncoming, a.git.ahead)
 		}
 		return ""
@@ -447,8 +446,8 @@ func (a *App) branchButton() {
 		if key == "" {
 			return
 		}
-		branch, label := shown()
-		b := titleMenuButton(locales.MsgSwitchBranch(), locales.MsgSwitchBranch2()+branch, a.flag(func() bool { return a.git.picker.open })).Ref(&a.branchAnchor)
+		label := shown()
+		b := titleMenuButton(locales.MsgSwitchBranch(), a.flag(func() bool { return a.git.picker.open })).Ref(&a.branchAnchor)
 		b.OnClick(a.do(func() {
 			if a.git.picker.open {
 				a.git.picker.open = false

@@ -118,7 +118,7 @@ func (a *App) problemsNavigator() {
 				label, color = locales.ProblemHint(), pal.Dim
 			}
 			location := fmt.Sprintf("%s:%d:%d", workspace.RelPath(a.root, p.path), pos.Line+1, pos.Col+1)
-			row := ui.ButtonBase().Style(s.Width(s.Fill), s.Padding(7, 10), s.Align(s.Start)).Label(label + ": " + p.diagnostic.Message + " — " + location).Tooltip(p.diagnostic.Message)
+			row := ui.ButtonBase().Style(s.Width(s.Fill), s.Padding(7, 10), s.Align(s.Start)).Label(label + ": " + p.diagnostic.Message + " — " + location)
 			row.OnClick(a.do(func() { a.openProblem(p) }))
 			row.Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {

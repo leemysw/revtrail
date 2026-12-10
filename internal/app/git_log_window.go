@@ -1059,11 +1059,7 @@ func (a *App) logFileRow(v *gitLogWindow, d *commitView, r commitFileRow) {
 	row := ui.ButtonBase().Style(s.Height(logRowHeight), s.Width(s.Fill), s.Padding(0, 8, 0, float32(4+16*r.depth)), s.Gap(4), s.Align(s.Center), s.Justify(s.Start), s.Radius(4), s.Hover(s.Background(pal.Pill)))
 	if f := r.file; f != nil {
 		row.Style(s.When(a.flag(func() bool { return f.Path == v.fileSel }), s.Background(pal.ListSelection)))
-		label := f.Path
-		if f.OldPath != "" {
-			label = f.OldPath + " → " + f.Path
-		}
-		row.Label(locales.MsgOpen2() + f.Path + locales.MsgAsADiff()).Tooltip(label)
+		row.Label(locales.MsgOpen2() + f.Path + locales.MsgAsADiff())
 		row.Children(func() {
 			ui.Box().Style(s.Width(16), s.NoShrink(true))
 			glyph.File(r.name, 16)
@@ -1083,7 +1079,7 @@ func (a *App) logFileRow(v *gitLogWindow, d *commitView, r commitFileRow) {
 	if r.dir == "" {
 		name = locales.MsgDFileS(r.count)
 	}
-	row.Label(name).Tooltip(r.dir)
+	row.Label(name)
 	row.Children(func() {
 		arrow := glyph.Restore
 		if r.folded {

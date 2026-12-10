@@ -264,7 +264,7 @@ func (a *App) pushPanel(w *pushWindow) {
 				})
 				a.when(func() bool { return w.err != "" }, func() {
 					errText := a.text(func() string { return w.err })
-					ui.Text(errText).Style(s.Width(s.Fill), s.MaxLines(3), s.TextColor(pal.Err), s.Padding(4, 10)).Tooltip(errText)
+					ui.Text(errText).Style(s.Width(s.Fill), s.MaxLines(3), s.TextColor(pal.Err), s.Padding(4, 10)).TooltipTruncated()
 				})
 				ui.Row().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(6), s.Align(s.Center), s.BorderColor(pal.Separator), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 					ui.Checkbox(bind(a, &w.tags, nil), locales.PushTags()).Disabled(busy)
@@ -320,9 +320,9 @@ func (a *App) pushRepoRow(w *pushWindow, r *pushRepository) {
 		if !eligible || len(r.Commits) == 0 && !r.checked {
 			tint = pal.Muted
 		}
-		b := ui.ButtonBase().Style(s.Width(112), s.MinWidth(24), s.Shrink(1), s.Justify(s.Start)).Label(name).Tooltip(r.Root)
+		b := ui.ButtonBase().Style(s.Width(112), s.MinWidth(24), s.Shrink(1), s.Justify(s.Start)).Label(name)
 		b.Children(func() {
-			ui.Text(name).Style(s.TextColor(tint), s.SingleLine(true), s.Ellipsis("…"))
+			ui.Text(name).Style(s.TextColor(tint), s.SingleLine(true), s.Ellipsis("…")).TooltipTruncated()
 		})
 		b.OnClick(a.do(func() {
 			w.repo = r
