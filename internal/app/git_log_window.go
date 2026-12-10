@@ -536,7 +536,7 @@ func (v *gitLogWindow) keepRefSelection() {
 
 func logWindowHint[V s.StringValue](msg V) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		ui.Text(msg).Style(s.TextColor(theme.Of().Muted), s.SingleLine(true), s.Shrink(1)).Tooltip(msg)
+		ui.Text(msg).Style(s.TextColor(theme.Of().Muted), s.SingleLine(true), s.Shrink(1)).TooltipTruncated()
 	})
 }
 
@@ -791,7 +791,7 @@ func (a *App) logActions(v *gitLogWindow) {
 // it keeps once set, over a down arrow.
 func logFilterButton(label string, active bool) ui.Element {
 	pal := theme.Of()
-	b := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Height(24), s.Padding(0, 2, 0, 6), s.Gap(1), s.Radius(4), s.Align(s.Center), s.NoShrink(true), s.Hover(s.Background(pal.Pill))).KeepFocus()
+	b := ui.ButtonBase().Label(label).TooltipTruncated().Style(s.Height(24), s.Padding(0, 2, 0, 6), s.Gap(1), s.Radius(4), s.Align(s.Center), s.NoShrink(true), s.Hover(s.Background(pal.Pill))).KeepFocus()
 	if active {
 		b.Style(s.Background(pal.SelectedRow))
 	}

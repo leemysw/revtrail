@@ -144,7 +144,7 @@ func (a *App) toolRow(r toolRow) {
 					}
 					ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dot), s.NoShrink(true))
 					ui.Text(status).Style(s.FontSize(widget.FontSize(12)), s.TextColor(color), s.SingleLine(true), s.NoShrink(true))
-					ui.Text("· "+detail).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted), s.SingleLine(true), s.Shrink(1)).Tooltip(detail)
+					ui.Text("· "+detail).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted), s.SingleLine(true), s.Shrink(1)).TooltipTruncated()
 				})
 			})
 			a.toolButtons(r)

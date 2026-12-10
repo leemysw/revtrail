@@ -2,7 +2,9 @@ package app
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -120,5 +122,33 @@ func TestFindUsagesToolWindow(t *testing.T) {
 	h.frame()
 	if h.a.term.usages {
 		t.Fatal("the Terminal did not take the Find tool window's place")
+	}
+}
+
+// A row shows its file whole, so the pointer on it brings up no tooltip;
+// a button drawn as an icon alone still names itself.
+func TestUsagesRowsHaveNoRedundantTooltip(t *testing.T) {
+	h, b := newUsagesHarness(t)
+	h.press("Find Usages")
+	h.settle(func() bool { return h.a.usages != nil && h.a.usages.previewEditor != nil })
+	h.frame()
+	tips := func() int { return strings.Count(strings.Join(h.tt.Texts(), "\x00"), b) }
+	before := tips()
+	if err := h.tt.Hover("b.go"); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Advance(3 * time.Second)
+	h.frame()
+	if n := tips(); n != before {
+		t.Fatalf("hovering the file row showed its path in a tooltip: %q", h.tt.Texts())
+	}
+	hide := func() int { return strings.Count(strings.Join(h.tt.Texts(), "\x00"), locales.UsagesHide()) }
+	before = hide()
+	r, _ := h.tt.Find(locales.UsagesHide())
+	h.tt.MoveTo(r.Center())
+	h.tt.Advance(3 * time.Second)
+	h.frame()
+	if hide() <= before {
+		t.Fatalf("the Hide button gave no tooltip: %q", h.tt.Texts())
 	}
 }

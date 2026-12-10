@@ -333,7 +333,7 @@ func (a *App) pushRepoRow(w *pushWindow, r *pushRepository) {
 			}
 		}))
 		if r.err != "" {
-			ui.Text(r.err).Style(s.SingleLine(true), s.Ellipsis("…"), s.TextColor(pal.Muted)).Tooltip(r.err)
+			ui.Text(r.err).Style(s.SingleLine(true), s.Ellipsis("…"), s.TextColor(pal.Muted)).TooltipTruncated()
 			return
 		}
 		ui.Text(r.Branch+" →").Style(s.TextColor(tint), s.SingleLine(true))
@@ -358,14 +358,14 @@ func (a *App) pushRepoRow(w *pushWindow, r *pushRepository) {
 			status = locales.PushUpToDate()
 		}
 		if status != "" {
-			ui.Text(status).Style(s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.TextColor(pal.Muted)).Tooltip(status)
+			ui.Text(status).Style(s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.TextColor(pal.Muted)).TooltipTruncated()
 		}
 	})
 	if r.folded {
 		return
 	}
 	for _, cm := range r.Commits {
-		b := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(21), s.Padding(0, 5, 0, 38), s.Justify(s.Start), s.Radius(3), s.Hover(s.Background(pal.Pill))).Label(cm.Subject).Tooltip(cm.Subject)
+		b := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(21), s.Padding(0, 5, 0, 38), s.Justify(s.Start), s.Radius(3), s.Hover(s.Background(pal.Pill))).Label(cm.Subject).TooltipTruncated()
 		if w.repo == r && w.commit.Hash == cm.Hash && w.detail != nil {
 			b.Style(s.Background(pal.ListSelection))
 		}

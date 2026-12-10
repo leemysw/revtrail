@@ -3694,13 +3694,13 @@ func (msgs Messages) MsgHiddenNames() string {
 	return Catalog.Format(msgs.locale, "msgHiddenNames", nil)
 }
 
-// MsgHideMatchingFilesAndFoldersInTheProject says "Hide matching files and folders in the project navigator. Separate names with commas."
+// MsgHideMatchingFilesAndFoldersInTheProject says "Hide matching files and folders in the project navigator. Separate names with commas; * matches any characters."
 // in the language the app shows.
 func MsgHideMatchingFilesAndFoldersInTheProject() string {
 	return i18n.Say(func(l string) string { return In(l).MsgHideMatchingFilesAndFoldersInTheProject() })
 }
 
-// MsgHideMatchingFilesAndFoldersInTheProject says "Hide matching files and folders in the project navigator. Separate names with commas."
+// MsgHideMatchingFilesAndFoldersInTheProject says "Hide matching files and folders in the project navigator. Separate names with commas; * matches any characters."
 // in the language of msgs.
 func (msgs Messages) MsgHideMatchingFilesAndFoldersInTheProject() string {
 	return Catalog.Format(msgs.locale, "msgHideMatchingFilesAndFoldersInTheProject", nil)
@@ -6632,18 +6632,6 @@ func MsgNavigationResults() string {
 // in the language of msgs.
 func (msgs Messages) MsgNavigationResults() string {
 	return Catalog.Format(msgs.locale, "msgNavigationResults", nil)
-}
-
-// MsgSelectToPreviewDoubleClickToOpen says "Select to preview; double-click to open"
-// in the language the app shows.
-func MsgSelectToPreviewDoubleClickToOpen() string {
-	return i18n.Say(func(l string) string { return In(l).MsgSelectToPreviewDoubleClickToOpen() })
-}
-
-// MsgSelectToPreviewDoubleClickToOpen says "Select to preview; double-click to open"
-// in the language of msgs.
-func (msgs Messages) MsgSelectToPreviewDoubleClickToOpen() string {
-	return Catalog.Format(msgs.locale, "msgSelectToPreviewDoubleClickToOpen", nil)
 }
 
 // MsgCouldNotLocateTheApplication says "Could not locate the application: "

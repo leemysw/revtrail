@@ -114,15 +114,18 @@ func (a *App) projectTabs(h *windowHost, tabs []platform.ProjectTabInfo, active 
 			id := info.Handle
 			label := info.Title
 			hovered := ui.NewSignal(false)
-			tab := ui.ButtonBase().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Overflow(s.Clip), s.Padding(0, 22), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(pal.TabHover))).KeepFocus().Label(label).Tooltip(label)
+			tab := ui.ButtonBase().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Overflow(s.Clip), s.Padding(0, 22), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Label(label)
 			tint := pal.Muted
 			if i == active {
 				tab.Style(s.Background(pal.Toolbar))
 				tint = pal.Text
+			} else {
+				// IntelliJ's: only a tab not chosen lights up under the pointer.
+				tab.Style(s.Hover(s.Background(pal.ProjectTabHover)))
 			}
 			tab.OnHover(hovered.Set)
 			tab.Children(func() {
-				ui.Text(label).Style(s.TextColor(tint), s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+				ui.Text(label).Style(s.TextColor(tint), s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
 				ui.Show(hovered.Get, func() {
 					close := ui.ButtonBase().Style(s.Position(s.Absolute), s.Right(4), s.Top((editorTabBarHeight-16)/2), s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Label(locales.MsgClose() + label)
 					close.Children(func() { glyph.Draw(glyph.CloseSmall, 16, pal.Muted) })

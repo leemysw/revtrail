@@ -121,7 +121,7 @@ func (a *App) welcomeRecent() {
 func (a *App) recentRow(p string) {
 	current := a.flag(func() bool { return p == a.root })
 	row := ui.Row().Style(s.Width(s.Fill), s.Padding(7, 10), s.Gap(10), s.Align(s.Center), s.Radius(7), s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(theme.Of().WelcomeHover)), s.When(current, s.Background(s.Palette.Selection))).Label(p).Tooltip(p)
+		s.Hover(s.Background(theme.Of().WelcomeHover)), s.When(current, s.Background(s.Palette.Selection))).Label(p).TooltipTruncated()
 	row.OnClick(a.do(func() { a.openRecent(p) }))
 	row.ContextMenu(func(m *ui.Menu) {
 		m.Item("Open").OnClick(a.do(func() {

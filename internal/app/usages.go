@@ -348,7 +348,7 @@ func (a *App) usagesTree(ch *defChoices) {
 		indices := lines[path]
 		folded := ch.collapsed[path]
 		file := ui.ButtonBase().Key(path).Style(s.Width(s.Fill), s.Height(24), s.Padding(0, 6, 0, 14), s.Gap(6), s.Radius(4), s.Align(s.Center), s.Justify(s.Start), s.Hover(s.Background(pal.Pill))).
-			Label(locales.MsgToggle() + ch.title + locales.MsgIn() + workspace.RelPath(a.root, path)).Tooltip(path)
+			Label(locales.MsgToggle() + ch.title + locales.MsgIn() + workspace.RelPath(a.root, path)).TooltipTruncated()
 		file.Children(func() {
 			ui.Box().Style(s.Width(12), s.Height(20), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				if icon := glyph.Draw(glyph.Chevron, 9, pal.Muted); !folded {
@@ -371,7 +371,7 @@ func (a *App) usagesTree(ch *defChoices) {
 			label := fmt.Sprintf("%s:%d", workspace.RelPath(a.root, t.path), t.pos.Line+1)
 			row := ui.ButtonBase().Key(i).Style(s.Width(s.Fill), s.Height(22), s.Padding(0, 6, 0, 46), s.Gap(10), s.Radius(4), s.Align(s.Center), s.Justify(s.Start),
 				s.Hover(s.Background(pal.Pill)), s.When(a.flag(func() bool { return ch.selected == i }), s.Background(pal.ListSelection))).
-				Label(label).Tooltip(locales.MsgSelectToPreviewDoubleClickToOpen())
+				Label(label)
 			row.Children(func() {
 				ui.Text(fmt.Sprint(t.pos.Line+1)).Style(s.FontSize(widget.FontSize(12)), s.TextColor(pal.Muted), s.SingleLine(true), s.NoShrink(true), s.MinWidth(28))
 				pre, hit, post := usageSnippet(t, ch.enc)

@@ -83,7 +83,7 @@ func (a *App) logRow(v *gitLogWindow, cm git.Commit, columns func() logTableColu
 	// IntelliJ's table row: no hover, a selection with small rounded corners
 	// (the list's), and a merge commit's text grayed.
 	row := ui.Row().Style(style.Width(style.Fill), style.Height(logRowHeight), style.Padding(0, 8), style.Gap(12), style.Align(style.Center), style.Radius(4)).
-		Label(cm.Subject).Tooltip(cm.Short + " " + cm.Subject)
+		Label(cm.Subject)
 	text := theme.Of().Text
 	if len(cm.Parents) > 1 {
 		text = theme.Of().Muted
@@ -117,7 +117,7 @@ func (a *App) logRow(v *gitLogWindow, cm git.Commit, columns func() logTableColu
 					})
 					return
 				}
-				ui.Text(cm.Subject).Style(style.TextColor(text), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1))
+				ui.Text(cm.Subject).Style(style.TextColor(text), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1)).TooltipTruncated()
 			})
 			a.when(func() bool { return v.outgoing[cm.Hash] }, func() {
 				ui.Text("↑").Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.Accent), style.NoShrink(true)).Tooltip(locales.MsgNotPushedYet())
@@ -146,7 +146,7 @@ func (a *App) logRow(v *gitLogWindow, cm git.Commit, columns func() logTableColu
 			})
 		})
 		ui.Show(func() bool { return columns().author > 0 }, func() {
-			ui.Text(authors(cm)).Style(style.Width(func() float32 { return columns().author }), style.NoShrink(true), style.TextColor(text), style.SingleLine(true)).Tooltip(authors(cm))
+			ui.Text(authors(cm)).Style(style.Width(func() float32 { return columns().author }), style.NoShrink(true), style.TextColor(text), style.SingleLine(true)).TooltipTruncated()
 		})
 		ui.Show(func() bool { return columns().date > 0 }, func() {
 			ui.Text(shortDate(cm.Date, time.Now())).Style(style.Width(func() float32 { return columns().date }), style.NoShrink(true), style.TextColor(text), style.SingleLine(true)).Tooltip(cm.Date.Format(time.RFC1123))

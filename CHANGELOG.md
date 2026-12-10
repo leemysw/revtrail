@@ -4,6 +4,16 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- The active project tab keeps its color under the pointer, and tabs not chosen light up as in IntelliJ; names and paths that are shown whole no longer repeat themselves in a tooltip, which now appears only when the text is cut off.
+- The project tree now hides version control folders (.git, .hg, .svn, CVS) and leftovers such as `__pycache__`, `*.pyc` and `*~` by default, as IntelliJ does; Hidden names takes `*` patterns and semicolons too.
+
+### 简体中文
+
+- 鼠标悬停时，当前项目标签不再变成和其他标签同色，未选中的标签按 IntelliJ 的方式高亮；完整显示的名称和路径不再弹出重复的悬浮提示，只在文字被截断时才显示。
+- 项目树默认隐藏版本控制目录（.git、.hg、.svn、CVS）以及 `__pycache__`、`*.pyc`、`*~` 等残留文件，与 IntelliJ 一致；「隐藏的名称」也支持 `*` 通配符和分号分隔。
+
 ## [1.1.1] - 2026-12-10
 
 ### English

@@ -335,7 +335,7 @@ func (a *App) commitFiles(g *group, v *commitView) {
 		for _, f := range files {
 			key := commitFileTab(v.commit.Hash, f.Path)
 			row := ui.Row().Style(s.Align(s.Stretch)).Key(f.Path).Style(s.Width(s.Fill), s.Padding(5, 8), s.Gap(8), s.Radius(6), s.Align(s.Center), s.Cursor(s.CursorPointer),
-				s.Hover(s.Background(theme.Of().Pill)), s.When(func() bool { a.track(); return g.has(key) }, s.Background(theme.Of().SelectedRow))).Label(f.Path).Tooltip(f.Path)
+				s.Hover(s.Background(theme.Of().Pill)), s.When(func() bool { a.track(); return g.has(key) }, s.Background(theme.Of().SelectedRow))).Label(f.Path).TooltipTruncated()
 			row.OnClick(a.do(func() { a.openCommitFile(v.root, g, v.commit, f) }))
 			row.Children(func() {
 				glyph.File(filepath.Base(f.Path), 15)

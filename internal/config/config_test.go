@@ -24,8 +24,24 @@ func TestRoundTrip(t *testing.T) {
 func TestHiddenNamesDefaultAndEmpty(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
 	c := Load(p)
-	if c.HiddenNames != ".DS_Store" {
+	if c.HiddenNames != DefaultHiddenNames {
 		t.Fatalf("default hidden names = %q", c.HiddenNames)
+	}
+	// The default of earlier versions, saved as it was, gives the new one;
+	// a list of the user's own stays.
+	c.HiddenNames = ".DS_Store"
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if got := Load(p).HiddenNames; got != DefaultHiddenNames {
+		t.Fatalf("the old default was kept: %q", got)
+	}
+	c.HiddenNames = ".DS_Store, tmp"
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if got := Load(p).HiddenNames; got != ".DS_Store, tmp" {
+		t.Fatalf("the user's hidden names became %q", got)
 	}
 	c.HiddenNames = ""
 	if err := c.Save(); err != nil {
