@@ -39,7 +39,6 @@ func (a *App) touch() {
 // changes, as each frame did before the view ran once.
 func (a *App) afterChange() {
 	a.syncIdleSaveSettings()
-	a.syncJavaScript()
 	a.syncTerminalSelection()
 	a.syncFilter()
 	for fn := range a.syncs {

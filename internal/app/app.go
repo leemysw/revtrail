@@ -117,7 +117,6 @@ type App struct {
 	refactorPopup *refactorPopup // Refactor This or the context actions
 
 	langs          [langCount]langSlot
-	javaScript     bool // Settings' JavaScript switch, as the documents last followed it
 	serverJob      bool
 	serverJobName  string // the tool an installation or a removal is of
 	serverJobErr   string
@@ -293,7 +292,6 @@ func newApp(cfg *config.Config) *App {
 		tree:     newFileTree(),
 		sidebarW: 260,
 	}
-	a.javaScript = cfg.JavaScript
 	a.setPost(platform.SchedulerFunc(func(fn func()) { fn() }))
 	if cfg.SidebarWidth >= 160 {
 		a.sidebarW = cfg.SidebarWidth

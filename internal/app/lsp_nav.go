@@ -1,5 +1,5 @@
 // INPUT: langserver 槽位、lsp 请求与导航历史。
-// OUTPUT: 语言服务器路由/重启（JavaScript 由设置开关决定是否交给 tsrs）、Go to Definition/Implementation/Type Declaration（在声明处改为查找用法）、Find Usages/Callers 与相关项预览加载。
+// OUTPUT: 语言服务器路由/重启、Go to Definition/Implementation/Type Declaration（在声明处改为查找用法）、Find Usages/Callers 与相关项预览加载。
 // POS: 从 app.go 拆出的代码智能与导航实现。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -66,7 +66,7 @@ func (a *App) navigate(g *group, d *doc, offset int, kind navKind) {
 	a.focus = g
 	m := a.serverFor(d.path)
 	if m == nil {
-		a.noServer(d.path)
+		a.note(locales.MsgNoLanguageServerIsConfiguredForThisFile(), false)
 		return
 	}
 	if !a.cfg.IsTrusted(a.root) {
@@ -285,11 +285,6 @@ func (a *App) serverFor(path string) *langserver.Server {
 	switch {
 	case strings.EqualFold(filepath.Ext(path), ".go"):
 		return a.langs[langGo].server
-	case languages.JavaScript(path):
-		if !a.cfg.JavaScript {
-			return nil
-		}
-		return a.langs[langTS].server
 	case languages.TypeScriptLanguage(path) != "":
 		return a.langs[langTS].server
 	case languages.PythonLanguage(path) != "":
@@ -300,60 +295,6 @@ func (a *App) serverFor(path string) *langserver.Server {
 		return a.langs[langClang].server
 	}
 	return nil
-}
-
-// noServerMessage says why path has no language server.
-func (a *App) noServerMessage(path string) string {
-	if languages.JavaScript(path) && !a.cfg.JavaScript {
-		return locales.MsgJavaScriptIntelligenceIsOff()
-	}
-	return locales.MsgNoLanguageServerIsConfiguredForThisFile()
-}
-
-// noServer says that path has no language server; for JavaScript, whose
-// is off until Settings turns it on, it offers those settings.
-func (a *App) noServer(path string) {
-	msg := a.noServerMessage(path)
-	a.note(msg, false)
-	if languages.JavaScript(path) && !a.cfg.JavaScript {
-		a.notify(msg, false, action{locales.Settings(), func() {
-			a.host.OpenSettings()
-			a.settingsGo("intelligence")
-			a.host.RefreshSettings()
-		}})
-	}
-}
-
-// syncJavaScript follows Settings' JavaScript switch, which every window
-// shares: turned on, the open JavaScript documents go to tsrs; turned
-// off, they leave it, and their diagnostics go.
-func (a *App) syncJavaScript() {
-	on := a.cfg.JavaScript
-	if on == a.javaScript {
-		return
-	}
-	a.javaScript = on
-	m := a.langs[langTS].server
-	if m == nil {
-		return
-	}
-	a.invalidateHover()
-	if on {
-		a.openServerDocuments(m)
-		return
-	}
-	for _, d := range a.docs {
-		if !languages.JavaScript(d.path) || d.buf == nil {
-			continue
-		}
-		m.Close(d.uri)
-		d.diagnostics, d.diagnosed, d.lspDiagnostics = nil, false, nil
-		for _, g := range a.groups() {
-			if st := g.eds[d.path]; st != nil {
-				st.SetDiagnostics(d.buf.Version(), nil)
-			}
-		}
-	}
 }
 
 func (a *App) resetGoServer() {
@@ -481,7 +422,7 @@ func (a *App) findUsages(callers bool) {
 func (a *App) findUsagesAt(g *group, d *doc, pos editor.Pos, callers, fromDeclaration bool) {
 	m := a.serverFor(d.path)
 	if m == nil {
-		a.noServer(d.path)
+		a.note(locales.MsgNoLanguageServerIsConfiguredForThisFile(), false)
 		return
 	}
 	if !a.cfg.IsTrusted(a.root) {

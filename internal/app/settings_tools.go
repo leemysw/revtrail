@@ -1,5 +1,5 @@
 // INPUT: 语言服务器、托管工具、Git 仓库列表、搜索与快捷键配置。
-// OUTPUT: 设置窗口的代码智能（含 JavaScript 开关）、搜索、版本控制、快捷键、高级与关于面板。
+// OUTPUT: 设置窗口的代码智能、搜索、版本控制、快捷键、高级与关于面板。
 // POS: 从 settings.go 按面板拆出的工具与系统信息页。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -32,7 +32,6 @@ func (a *App) intelligencePane() {
 	heading(locales.LanguageServers())
 	ui.Text(locales.IntelligenceDescription()).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted), s.Padding(0, 4, 4, 4))
 	ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(theme.Of().Card), s.Padding(0, 14)).Children(func() { a.live(a.languageServerRows) })
-	card(a.switchRow(locales.MsgJavaScriptIntelligence(), locales.MsgJavaScriptIntelligenceDetail(), locales.MsgUseTsrsForJavaScript(), &a.cfg.JavaScript, a.settingsChanged))
 	heading(locales.TrustedFolders())
 	ui.Text(locales.TrustedDescription()).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted), s.Padding(0, 4, 4, 4))
 	ui.Column().Style(s.Width(s.Fill)).Children(func() { a.live(a.trustedFolderRows) })

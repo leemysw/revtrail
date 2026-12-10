@@ -9,7 +9,7 @@ User-facing changes, newest first. Each release has the same notes in English an
 ### English
 
 - Revtrail moved to MyGo 1.0's retained UI: the window redraws only what changed, so it uses less CPU and stays responsive in large projects.
-- Go and Python environments, as in GoLand and PyCharm: choose the Go SDK, GOPATH and Go variables, and each project's Python interpreter (venv, conda, pyenv, uv, Poetry…). gopls, ty, Go tasks and new terminals all use them, terminals start with the environment activated, and packages installed from the terminal are picked up. JavaScript code intelligence from tsrs is now a switch in Settings → Code Intelligence, off by default.
+- Go and Python environments, as in GoLand and PyCharm: choose the Go SDK, GOPATH and Go variables, and each project's Python interpreter (venv, conda, pyenv, uv, Poetry…). gopls, ty, Go tasks and new terminals all use them, terminals start with the environment activated, and packages installed from the terminal are picked up.
 - The Terminal splits into groups of tabs, side by side or stacked, by command or by dragging a tab, and can find text in its output and scrollback.
 - The Markdown preview draws Mermaid diagrams (flowcharts, sequence, state and class diagrams) and Graphviz DOT diagrams in place of their code.
 - Closer to IntelliJ IDEA: Recent Files lists the tool windows and can show edited files only, Find in Files previews the whole file at the match, hover documentation looks like Quick Documentation, the Git change marker popup and drag feedback match IntelliJ's, and the commit tree shows status by color alone.
@@ -18,7 +18,7 @@ User-facing changes, newest first. Each release has the same notes in English an
 ### 简体中文
 
 - Revtrail 迁移到 MyGo 1.0 的保留式 UI：窗口只重绘变化的部分，CPU 占用更低，大项目中也更流畅。
-- 新增与 GoLand、PyCharm 一致的 Go 与 Python 环境管理：可选择 Go SDK、GOPATH 与 Go 环境变量，并为每个项目选择 Python 解释器（venv、conda、pyenv、uv、Poetry 等）。gopls、ty、Go 任务和新开的终端都使用这套环境，终端打开即激活环境，在终端里装的包也会被自动发现。tsrs 提供的 JavaScript 代码智能改为「设置 → 代码智能」中的开关，默认关闭。
+- 新增与 GoLand、PyCharm 一致的 Go 与 Python 环境管理：可选择 Go SDK、GOPATH 与 Go 环境变量，并为每个项目选择 Python 解释器（venv、conda、pyenv、uv、Poetry 等）。gopls、ty、Go 任务和新开的终端都使用这套环境，终端打开即激活环境，在终端里装的包也会被自动发现。
 - 终端可分屏为多组标签，左右或上下排列，可通过命令或拖动标签分屏，并能在输出和回滚记录中查找文字。
 - Markdown 预览会直接画出 Mermaid 图（流程图、时序图、状态图、类图）和 Graphviz DOT 图，不再显示代码。
 - 进一步对齐 IntelliJ IDEA：最近的文件弹窗列出工具窗口、可只看编辑过的文件；Find in Files 预览命中位置所在的整个文件；悬浮文档改为 Quick Documentation 的样式；Git 改动标记弹窗与拖动落点提示与 IntelliJ 一致；提交树只用颜色表示文件状态。

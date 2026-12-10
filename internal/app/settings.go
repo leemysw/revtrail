@@ -45,7 +45,7 @@ var settingsPanes = []settingsPane{
 	{"ai", "AI", glyph.ModelChip, theme.TilePurple, 1, "openai api key model git commit ai 模型 密钥 提交"},
 	{"go", "Go", glyph.FileSVG("lang-go", true), theme.TileGo, 1, "go golang goroot gopath sdk toolchain version modules goproxy goprivate goflags environment 环境 版本 代理"},
 	{"python", "Python Interpreter", glyph.FileSVG("lang-python", true), theme.TilePython, 1, "python interpreter venv virtualenv conda pyenv uv poetry packages pip environment 解释器 虚拟环境 包"},
-	{"intelligence", "Code Intelligence", glyph.CodeIntelligence, theme.TileTeal, 1, "gopls tsrs typescript javascript js python ty clangd cmake language server go to definition hover trusted folders trust"},
+	{"intelligence", "Code Intelligence", glyph.CodeIntelligence, theme.TileTeal, 1, "gopls tsrs typescript javascript python ty clangd cmake language server go to definition hover trusted folders trust"},
 	{"vcs", "Version Control", glyph.Git, theme.TileGit, 1, "git vcs directory mappings roots repositories update project merge rebase fast-forward branch operations all roots fetch tags ls-remote incoming status shallow 版本控制 仓库 目录映射 更新 分支 拉取 标签 后台 状态"},
 	{"search", "Search", glyph.Search, theme.TileOrange, 1, "ripgrep rg find open quickly files"},
 	{"advanced", "Advanced", glyph.Wrench, theme.TileGray, 2, "config reset data folder"},
