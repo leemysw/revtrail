@@ -218,7 +218,7 @@ func (a *App) caretCard(none string, ask func(ctx context.Context, c langserver.
 	}
 	m := a.serverFor(d.path)
 	if m == nil {
-		a.note(locales.MsgNoLanguageServerIsConfiguredForThisFile(), false)
+		a.noServer(d.path)
 		return
 	}
 	if !a.cfg.IsTrusted(a.root) {

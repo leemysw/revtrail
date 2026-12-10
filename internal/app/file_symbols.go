@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/langserver"
+	"revtrail/internal/languages"
 	"revtrail/internal/lsp"
 	"revtrail/internal/mdview"
 	"revtrail/internal/search"
@@ -59,7 +60,7 @@ func (a *App) searchFileSymbols() {
 	}
 	m := a.serverFor(q.filePath)
 	if d == nil || d.buf == nil || m == nil {
-		q.symbolErr = errors.New(locales.MsgNoLanguageServerIsConfiguredForThisFile())
+		q.symbolErr = errors.New(a.noServerMessage(q.filePath))
 		return
 	}
 	gen, request, query := a.gen, q.gen, q.query
@@ -134,6 +135,8 @@ func (a *App) structureNavigator() {
 			ui.Button(locales.MsgTrustFolderToSearchSymbols()).OnClick(a.do(func() { a.trustAsk = true }))
 		case "server":
 			hint(locales.MsgNoLanguageServerIsConfiguredForThisFile())
+		case "javascript":
+			hint(locales.MsgJavaScriptIntelligenceIsOff())
 		case "loading":
 			hint(locales.MsgSearchingSymbols())
 		case "error":
@@ -185,6 +188,8 @@ func (a *App) structureState() string {
 		return "none"
 	case !a.cfg.IsTrusted(a.root):
 		return "trust"
+	case a.serverFor(d.path) == nil && languages.JavaScript(d.path) && !a.cfg.JavaScript:
+		return "javascript"
 	case a.serverFor(d.path) == nil:
 		return "server"
 	}

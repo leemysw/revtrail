@@ -64,7 +64,7 @@
 | 语言 | 语言服务器 |
 | --- | --- |
 | **Go** | `gopls`（支持应用内托管安装） |
-| **TypeScript / JavaScript** | `tsrs`（支持应用内托管安装） |
+| **TypeScript / JavaScript** | `tsrs`（支持应用内托管安装；JavaScript 默认关闭，可在「设置 → 代码智能」中开启） |
 | **Python** | `ty`（支持应用内托管安装） |
 | **C / C++ / Objective-C** | `clangd` |
 | **CMake** | `cmake-language-server` |
