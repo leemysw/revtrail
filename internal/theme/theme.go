@@ -18,7 +18,7 @@ import (
 // schemes, in intellij.platform.ide.impl.jar); each value notes its key.
 type Palette struct {
 	Editor, Sidebar, TitleBar, Toolbar, TabBar, TabHover s.Color
-	ProjectTabBar                                        s.Color
+	ProjectTabBar, ProjectTabHover                       s.Color
 	Separator, Hairline                                  s.Color // Hairline: the boundaries between panels and split panes
 	TabIndicator, TabIndicatorInactive                   s.Color // the selected editor tab's underline, in the focused group and the others
 	Text, Muted, Dim, Err                                s.Color
@@ -60,6 +60,7 @@ var (
 		Toolbar:               darkFrame,          // also MainWindow.Tab.selectedBackground
 		TabBar:                darkFrame,          // tool window headers
 		ProjectTabBar:         s.Hex("#131314"),   // MainWindow.Tab.background
+		ProjectTabHover:       s.Hex("#1A1A1B"),   // MainWindow.Tab.hoverBackground
 		TabIndicator:          s.Hex("#3574F0"),   // *.underlineColor
 		TabIndicatorInactive:  s.Hex("#5A5D63"),   // *.inactiveUnderlineColor
 		TabHover:              s.RGBA(0, 0, 0, 0), // EditorTabs.hoverBackground
@@ -121,6 +122,7 @@ var (
 		Toolbar:               lightFrame,
 		TabBar:                lightFrame,
 		ProjectTabBar:         s.RGB(0xe4, 0xe4, 0xe6),
+		ProjectTabHover:       s.RGB(0xda, 0xda, 0xdd),
 		TabIndicator:          s.Hex("#3574F0"), // *.underlineColor
 		TabIndicatorInactive:  s.Hex("#A8ADBD"), // *.inactiveUnderlineColor
 		TabHover:              s.RGBA(0, 0, 0, 0),

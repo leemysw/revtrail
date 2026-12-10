@@ -121,20 +121,27 @@ func Path() string {
 	return p
 }
 
+// DefaultHiddenNames is what the project tree hides until set otherwise:
+// IntelliJ's "Ignore files and folders", version control data first.
+const DefaultHiddenNames = ".git, .hg, .svn, CVS, _svn, __pycache__, .DS_Store, *.pyc, *.pyo, *.rbc, *.yarb, *~, vssver.scc, vssver2.scc"
+
 // Load reads the configuration at p; a missing or broken file gives the
 // defaults.
 func Load(p string) *Config {
-	c := &Config{path: p, HiddenNames: ".DS_Store", GitStatus: true, GitAutoFetch: true, ReopenLast: true, SaveOnDeactivate: true, SaveOnIdle: true, IdleSaveSeconds: 15}
+	c := &Config{path: p, HiddenNames: DefaultHiddenNames, GitStatus: true, GitAutoFetch: true, ReopenLast: true, SaveOnDeactivate: true, SaveOnIdle: true, IdleSaveSeconds: 15}
 	if p == "" {
 		return c
 	}
 	if data, err := os.ReadFile(p); err == nil {
 		if json.Unmarshal(data, c) != nil {
-			*c = Config{HiddenNames: ".DS_Store", GitStatus: true, GitAutoFetch: true, ReopenLast: true, SaveOnDeactivate: true, SaveOnIdle: true, IdleSaveSeconds: 15}
+			*c = Config{HiddenNames: DefaultHiddenNames, GitStatus: true, GitAutoFetch: true, ReopenLast: true, SaveOnDeactivate: true, SaveOnIdle: true, IdleSaveSeconds: 15}
 		}
 		c.path = p
 	}
 	c.IdleSaveSeconds = min(max(c.IdleSaveSeconds, 1), 300)
+	if c.HiddenNames == ".DS_Store" { // the default before 1.1.2, never chosen
+		c.HiddenNames = DefaultHiddenNames
+	}
 	return c
 }
 

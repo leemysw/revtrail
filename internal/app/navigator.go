@@ -460,7 +460,7 @@ func (a *App) treeItem(p string, r ui.TreeRow) {
 		// The row of the project's folder: its name, and where it is in a
 		// quieter color, as IntelliJ's root node. Its menu is the
 		// project's, without Rename or Delete.
-		row.Tooltip(p)
+		row.TooltipTruncated()
 		row.ContextMenu(func(m *ui.Menu) { a.projectRootMenu(m, services) })
 		row.Children(func() {
 			glyph.DrawFolder(16)

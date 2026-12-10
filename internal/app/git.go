@@ -1128,7 +1128,7 @@ func (a *App) changeTreeRows() {
 			if len(a.git.roots) > 1 {
 				name = a.repoLabel(ch.Root) + "/" + name
 			}
-			ui.Text(name).Style(s.SingleLine(true), s.TextColor(theme.Of().GitIgnored), s.Padding(2, 16)).Tooltip(name)
+			ui.Text(name).Style(s.SingleLine(true), s.TextColor(theme.Of().GitIgnored), s.Padding(2, 16)).TooltipTruncated()
 		}
 	}
 	a.git.rows, a.git.nextRows = a.git.nextRows, a.git.rows
@@ -1167,7 +1167,7 @@ func (a *App) gitRow(ch git.Change, depth int, parent string) {
 		if status == '!' {
 			openLabel = locales.MergeTitle()
 		}
-		row := ui.ButtonBase().Label(openLabel+" "+ch.Path).Tooltip(ch.Path).Style(s.Grow(1), s.Padding(4, 4), s.Radius(4))
+		row := ui.ButtonBase().Label(openLabel+" "+ch.Path).TooltipTruncated().Style(s.Grow(1), s.Padding(4, 4), s.Radius(4))
 		row.Drag(&tabDrag{change: &ch})
 		row.Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {

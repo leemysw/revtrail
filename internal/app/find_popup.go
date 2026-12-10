@@ -278,5 +278,5 @@ func (a *App) findSummary() {
 		return summary{msg: msg}
 	}
 	msg := func() string { return sum().msg }
-	ui.Text(msg).Style(s.FontSize(widget.FontSize(11)), s.TextColor(theme.Of().Muted), s.When(func() bool { return sum().err }, s.TextColor(theme.Of().Err)), s.SingleLine(true), s.Shrink(1)).Tooltip(msg)
+	ui.Text(msg).Style(s.FontSize(widget.FontSize(11)), s.TextColor(theme.Of().Muted), s.When(func() bool { return sum().err }, s.TextColor(theme.Of().Err)), s.SingleLine(true), s.Shrink(1)).TooltipTruncated()
 }

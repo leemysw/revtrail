@@ -167,7 +167,7 @@ func (a *App) terminalActions(in func(func()) func()) {
 	ui.Box().Style(style.Grow(1))
 	if len(tp.agents) > 0 {
 		name := a.text(func() string { return tp.agents[tp.agent].name })
-		b := ui.ButtonBase().Label(name).Tooltip(name).KeepFocus().Style(style.Padding(2, 5))
+		b := ui.ButtonBase().Label(name).TooltipTruncated().KeepFocus().Style(style.Padding(2, 5))
 		b.Children(func() { ui.Text(name).Style(style.FontSize(widget.FontSize(12)), style.SingleLine(true)) })
 		b.OnClick(in(func() { a.startTerminal(tp.agents[tp.agent]) }))
 		toolWindowAction(glyph.Restore, locales.TermAgents(), locales.TermAgents(), 0, false).Menu(func(m *ui.Menu) {

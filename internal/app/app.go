@@ -14,6 +14,7 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -590,10 +591,10 @@ func (a *App) entryPaths(d *dirState) []string {
 	if d.visibleReady && d.hiddenKey == hiddenKey {
 		return d.visible[:len(d.visible):len(d.visible)]
 	}
-	hiddenSet := parseHiddenNames(hiddenKey)
+	hidden := parseHiddenNames(hiddenKey)
 	out := make([]string, 0, len(d.entries))
 	for _, e := range d.entries {
-		if !a.hiddenPathWith(e.Path, hiddenSet) {
+		if !a.hiddenPathWith(e.Path, hidden) {
 			out = append(out, e.Path)
 		}
 	}
@@ -603,20 +604,47 @@ func (a *App) entryPaths(d *dirState) []string {
 	return d.visible[:len(d.visible):len(d.visible)]
 }
 
-func parseHiddenNames(raw string) map[string]struct{} {
-	if strings.TrimSpace(raw) == "" {
-		return nil
-	}
-	set := map[string]struct{}{}
-	for _, name := range strings.Split(raw, ",") {
-		if name = strings.TrimSpace(name); name != "" {
-			set[name] = struct{}{}
+// hiddenNames is the Hidden names setting read: names, and patterns where
+// * stands for any characters and ? for one, as IntelliJ's.
+type hiddenNames struct {
+	exact    map[string]struct{}
+	patterns []string
+}
+
+// parseHiddenNames reads names apart at commas or semicolons, IntelliJ's.
+func parseHiddenNames(raw string) *hiddenNames {
+	var h hiddenNames
+	for _, name := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ';' }) {
+		name = strings.TrimSpace(name)
+		switch {
+		case name == "":
+		case strings.ContainsAny(name, "*?["):
+			if _, err := path.Match(name, ""); err == nil {
+				h.patterns = append(h.patterns, name)
+			}
+		default:
+			if h.exact == nil {
+				h.exact = map[string]struct{}{}
+			}
+			h.exact[name] = struct{}{}
 		}
 	}
-	if len(set) == 0 {
+	if h.exact == nil && h.patterns == nil {
 		return nil
 	}
-	return set
+	return &h
+}
+
+func (h *hiddenNames) has(name string) bool {
+	if _, ok := h.exact[name]; ok {
+		return true
+	}
+	for _, p := range h.patterns {
+		if ok, _ := path.Match(p, name); ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) hiddenPath(p string) bool {
@@ -626,8 +654,8 @@ func (a *App) hiddenPath(p string) bool {
 	return a.hiddenPathWith(p, parseHiddenNames(a.cfg.HiddenNames))
 }
 
-func (a *App) hiddenPathWith(p string, hiddenSet map[string]struct{}) bool {
-	if len(hiddenSet) == 0 {
+func (a *App) hiddenPathWith(p string, hidden *hiddenNames) bool {
+	if hidden == nil {
 		return false
 	}
 	if !filepath.IsAbs(p) {
@@ -638,7 +666,7 @@ func (a *App) hiddenPathWith(p string, hiddenSet map[string]struct{}) bool {
 		return false
 	}
 	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
-		if _, ok := hiddenSet[part]; ok {
+		if hidden.has(part) {
 			return true
 		}
 	}

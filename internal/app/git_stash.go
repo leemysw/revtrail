@@ -492,7 +492,7 @@ func (a *App) stashFileRow(entry git.StashEntry, f git.FileStat, untracked bool)
 		a.stashMenu(m, entry)
 	})
 	row.Children(func() {
-		b := ui.ButtonBase().Style(style.Grow(1), style.Shrink(1), style.Padding(4, 0)).KeepFocus().Label(locales.CommitOpenDiff() + " " + f.Path).Tooltip(f.Path)
+		b := ui.ButtonBase().Style(style.Grow(1), style.Shrink(1), style.Padding(4, 0)).KeepFocus().Label(locales.CommitOpenDiff() + " " + f.Path).TooltipTruncated()
 		b.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
 				glyph.File(filepath.Base(f.Path), 15)

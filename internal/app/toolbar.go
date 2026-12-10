@@ -424,7 +424,7 @@ func (a *App) activityView() {
 			ui.Spinner().Style(s.FontSize(11))
 			ui.Text(a.git.syncing).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted), s.SingleLine(true))
 		case a.notice != "":
-			t := ui.Text(a.notice).Style(s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.Shrink(1)).Tooltip(a.notice)
+			t := ui.Text(a.notice).Style(s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.Shrink(1)).TooltipTruncated()
 			if a.noticeError {
 				t.Style(s.TextColor(theme.Of().Err))
 			}

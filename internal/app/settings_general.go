@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"revtrail/internal/config"
 	"revtrail/internal/glyph"
 	"revtrail/internal/terminalide"
 	"revtrail/internal/theme"
@@ -98,7 +99,7 @@ func (a *App) generalPane() {
 			}, locales.System(), "English", "简体中文"),
 		a.switchRow(locales.MsgReopenTheLastFolderAtLaunch(), locales.MsgOtherwiseTheWelcomeWindowShowsWithTheFolders(), locales.MsgReopenTheLastFolderAtLaunch(), &a.cfg.ReopenLast, a.settingsChanged),
 		a.switchRow(locales.MsgAskBeforeClosingUnsavedFiles(), locales.MsgRevtrailAsksBeforeClosingATabOrWindow(), locales.MsgAskBeforeClosing(), &a.cfg.ConfirmClose, a.settingsChanged),
-		a.textRow(locales.MsgHiddenNames(), locales.MsgHideMatchingFilesAndFoldersInTheProject(), locales.MsgHiddenNames(), ".DS_Store", 200, &a.cfg.HiddenNames, func() {
+		a.textRow(locales.MsgHiddenNames(), locales.MsgHideMatchingFilesAndFoldersInTheProject(), locales.MsgHiddenNames(), config.DefaultHiddenNames, 200, &a.cfg.HiddenNames, func() {
 			a.filter.forQuery = ""
 			a.settingsChanged()
 		}),

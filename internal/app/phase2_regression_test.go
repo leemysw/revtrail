@@ -3,8 +3,10 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	"revtrail/internal/config"
 	"revtrail/internal/git"
 	"revtrail/internal/lsp"
 	"revtrail/internal/nav"
@@ -175,5 +177,29 @@ func TestDirStateEntryCacheAndHiddenNames(t *testing.T) {
 	paths2 := h.a.entryPaths(d)
 	if len(paths2) != 1 || filepath.Base(paths2[0]) != "keep.go" {
 		t.Fatalf("updated visible paths = %v, want [keep.go]", paths2)
+	}
+}
+
+// The project tree hides version control data and compiled leftovers by
+// default, as IntelliJ's ignored files and folders, patterns included.
+func TestTreeHidesVersionControlAndLeftoversByDefault(t *testing.T) {
+	h := newHarness(t, writeTree(t, map[string]string{
+		"main.py": "x\n", ".git/HEAD": "ref\n", ".hg/store": "x", ".svn/x": "x", "CVS/Root": "x",
+		"__pycache__/main.cpython.pyc": "x", "lib.pyc": "x", "notes.txt~": "x", ".DS_Store": "x", ".github/ci.yml": "x",
+	}))
+	h.a.cfg.HiddenNames = config.DefaultHiddenNames
+	h.frame()
+	var shown []string
+	for _, p := range h.a.entryPaths(h.a.dirs[h.a.root]) {
+		shown = append(shown, filepath.Base(p))
+	}
+	if !slices.Equal(shown, []string{".github", "main.py"}) {
+		t.Fatalf("the tree shows %q", shown)
+	}
+	h.a.cfg.HiddenNames = "*.py; .git"
+	if shown := h.a.entryPaths(h.a.dirs[h.a.root]); slices.ContainsFunc(shown, func(p string) bool {
+		return filepath.Base(p) == "main.py" || filepath.Base(p) == ".git"
+	}) || len(shown) != 8 {
+		t.Fatalf("with *.py; .git the tree shows %q", shown)
 	}
 }
