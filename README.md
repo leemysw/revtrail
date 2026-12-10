@@ -64,7 +64,7 @@ Revtrail connects to standard Language Server Protocol servers — using tools o
 | Language | Language Server |
 | --- | --- |
 | **Go** | `gopls` (managed install supported) |
-| **TypeScript / JavaScript** | `tsrs` (managed install supported; JavaScript is off by default, turn it on in **Settings → Code Intelligence**) |
+| **TypeScript / JavaScript** | `tsrs` (managed install supported) |
 | **Python** | `ty` (managed install supported) |
 | **C / C++ / Objective-C** | `clangd` |
 | **CMake** | `cmake-language-server` |
