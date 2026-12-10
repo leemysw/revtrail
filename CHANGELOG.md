@@ -4,6 +4,8 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [1.1.1] - 2026-12-10
+
 ### English
 
 - Find Usages now lists the results in a Find tool window at the bottom, grouped by file with a code preview beside them, as IntelliJ's; Show Usages (and Go to Definition on a declaration) shows them in a compact popup at the caret that closes when you click elsewhere.
