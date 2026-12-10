@@ -24,7 +24,7 @@ revtrail/
 │   └── quit-running-app.js  #   make app-run 先退出正在运行的 App
 ├── locales/                 # 界面文案 en.json（源语言）/ zh-Hans.json，catalog_gen.go 由 mygo generate 生成（L2：doc.go）
 └── internal/                # 实现，每个包的 L2 在各自 doc.go
-    ├── app/                 #   应用层：*App 全部界面状态、每帧绘制、命令 / 按键 / 菜单、项目树、编辑器、搜索、Git、终端、设置
+    ├── app/                 #   应用层：*App 全部界面状态、界面构建、命令 / 按键 / 菜单、项目树、编辑器、搜索、Git、终端、设置
     ├── platform/            #   App 对原生桌面的端口（窗口、对话框、剪贴板、废纸篓、UI 线程）、AppKit 补丁与测试替身
     ├── config/              #   config.json：设置、信任、最近项目、工作区会话
     ├── git/                 #   git 命令的全部读写；git 进程只在 git.go 启动
@@ -32,7 +32,7 @@ revtrail/
     ├── langserver/          #   单个语言服务器的生命周期、文档同步与诊断
     ├── lsp/                 #   LSP 客户端与 JSON-RPC、重构请求、位置编码换算
     ├── search/              #   ripgrep 文本搜索、文件列举与模糊排序
-    ├── terminalide/         #   把编辑器选区共享给终端里的 Claude Code / Codex
+    ├── terminalide/         #   把编辑器选区共享给终端里的 Claude Code / Codex；终端 shell 启动后接入项目的 Go / Python 环境
     ├── tasks/               #   go build / go test 任务
     ├── tools/               #   托管 ripgrep / gopls / ty 的下载、构建与移除
     ├── workspace/           #   目录列举、排序、路径规范化、文件分类与项目树筛选
@@ -40,7 +40,10 @@ revtrail/
     ├── glyph/               #   界面图标：IntelliJ 新界面图标（取自 GoLand）、自绘 SVG、应用图标、文件图标主题
     ├── syntax/              #   编辑器语法高亮语言的选择（补 CMake）
     ├── widget/              #   不依赖 App 的通用控件：图标按钮、通用模态框壳、快捷键写法、匹配高亮、分栏
-    ├── mdview/              #   Markdown 预览与写作子系统：GitHub HTML、纯 Go TeX/Typst 数学公式、大纲与字数统计、并排滚动同步、源码写作辅助
+    ├── mdview/              #   Markdown 预览与写作子系统：GitHub HTML、纯 Go TeX/Typst 数学公式、Mermaid / DOT 图、大纲与字数统计、并排滚动同步、源码写作辅助
+    ├── goenv/               #   Go 环境：发现本机 Go SDK、读版本，按设置的 GOROOT / GOPATH / 环境变量给 gopls、go 任务生成环境
+    ├── pyenv/               #   Python 环境：发现本机与项目的解释器（venv、conda、pyenv、uv…）、读版本与已装的包、新建 .venv、终端激活变量
+    ├── diagram/             #   Mermaid（流程、时序、状态、类图）与 DOT 图的解析与排版（go-graphviz），输出与界面无关的形状和文字
     ├── hexui/ mergeui/      #   十六进制文件查看器 UI；三方合并冲突编辑器 UI
     ├── avatar/ commitai/    #   作者头像；提交信息生成（OpenAI 兼容接口）
     ├── cli/ shellpath/      #   revtrail 命令行；从 Finder 启动时补 PATH
@@ -55,11 +58,11 @@ revtrail/
 
 ```text
 app.go → internal/app → 其余 internal 包 → 叶子包
-languages → langserver → lsp / uri；languages → appdir / shellpath / workspace
+languages → langserver → lsp / uri；languages → appdir / goenv / shellpath / workspace
 git / search → workspace；config / avatar → appdir
-tools → appdir / shellpath；terminalide → lsp；widget → glyph / theme
-mdview → glyph / theme / widget；hexui → hexview / theme / widget；mergeui → git / glyph / theme / widget
-叶子包：appdir、cli、commitai、glyph、hexview、logs、lsp、nav、platform、shellpath、syntax、tasks、theme、uri、workspace、locales
+tools → appdir / goenv / shellpath；terminalide → lsp；widget → glyph / theme
+mdview → diagram / glyph / theme / widget；hexui → hexview / theme / widget；mergeui → git / glyph / theme / widget
+叶子包：appdir、cli、commitai、diagram、glyph、goenv、pyenv、hexview、logs、lsp、nav、platform、shellpath、syntax、tasks、theme、uri、workspace、locales
 ```
 
 - 没有任何包依赖 `internal/app`；它只做装配与界面，下层包不知道窗口的存在。
@@ -70,12 +73,14 @@ mdview → glyph / theme / widget；hexui → hexview / theme / widget；mergeui
 
 ## 工程规则
 
-**界面（MyGo 即时模式）**
-- 每帧从 `view.go` 的 `view` 往下画，状态都在 `*App`；不造组件树或全局单例。不需要 App 状态的控件放 `internal/widget`。
-- 颜色只在 `internal/theme`：随外观变的进 `Palette`，不变的进 `fixed.go`；界面里用 `theme.Of(c)`，不写 `ui.RGB` / `ui.Hex`。
+**界面（MyGo 1.0 保留式）**
+- 界面从 `view.go` 的 `view` 构建一次，状态都在 `*App` 的普通字段；不造组件树或全局单例。不需要 App 状态的控件放 `internal/widget`。
+- 字段与界面经 `bridge.go` 相连：改状态的处理器包在 `a.do` 里，或在结尾调 `a.touch()`（后台结果经 `a.post` 已自动 touch）；随状态变的区域用 `a.live` / `on` / `a.when`，绑定用 `a.text` / `a.flag` / `bind`；需要跟着状态做的副作用（取焦点、同步编辑器选项）用 `a.sync`。区域体内读信号不被追踪，要追踪就用 `ui.Dynamic` 或把它放进 `on` 的键。
+- `ui.Row()` 默认 `Align(Center)`：子元素要撑满行高就写 `Align(Stretch)` 或给子元素 `Height(Fill)`。
+- 颜色只在 `internal/theme`：随外观变的进 `Palette`，不变的进 `fixed.go`；界面里用 `theme.Of()`（其颜色随外观自动切换），不写 `ui.RGB` / `ui.Hex`。
 - 文案只走 `locales`：en.json 与 zh-Hans.json 同时加键后 `go tool mygo generate`；不用的键删掉。
-- MyGo API 以锁定版本的源码为准（`go list -m -f '{{.Dir}}' github.com/egoist/mygo`，先读 `ui/doc.go`）。`ui.Element` 与 `*ui.Context` 只在本次构建内有效，不进状态；跨帧身份用 `c.Key`、`ui.Handle`、列表的 `.ItemKey`。
-- 视图可能一次事件重建多遍：副作用放在 `OnClick` / `OnShortcut` 里；慢 I/O 与 git 放后台，结果经 `a.post.Post` 回 UI 线程，用 `a.gen` / 序号丢弃过期结果。
+- MyGo API 以锁定版本的源码为准（`go list -m -f '{{.Dir}}' github.com/egoist/mygo`，先读 `ui/doc.go`）。`ui.Element` 随元素存在，可用 `.Ref(&el)` 留住，但不进 `*App` 的长期状态；列表身份用 `ui.List` 的 key 函数。改完跑 `go tool mygo vet .`，它会指出构建体里只读一次的信号。
+- 区域可能随一次 touch 重建：副作用放在 `OnClick` / `OnShortcut` 里；慢 I/O 与 git 放后台，结果经 `a.post.Post` 回 UI 线程，用 `a.gen` / 序号丢弃过期结果。
 
 **交互对齐 IntelliJ IDEA**
 - 行为、命名与菜单顺序以 IntelliJ 为准（macOS 键位）；偏离时在 README 写明原因。
@@ -88,7 +93,7 @@ mdview → glyph / theme / widget；hexui → hexview / theme / widget；mergeui
 - 外部工具路径的环境变量用 `REVTRAIL_` 前缀（`REVTRAIL_RG`、`REVTRAIL_GOPLS` 等）。
 
 **测试**
-- 界面行为用 `internal/app/harness_test.go` 的夹具驱动真实的 `*App`，测行为不测实现。回归测试先确定用户看到的错误结果，从最近的公开入口复现；异步结果等完成信号，不用固定 sleep。
+- 界面行为用 `internal/app/harness_test.go` 的夹具驱动真实的 `*App`，测行为不测实现；测试直接改了 App 字段后用 `h.frame()`（先 touch 再出一帧）。回归测试先确定用户看到的错误结果，从最近的公开入口复现；异步结果等完成信号，不用固定 sleep。
 - 夹具不开系统窗口：原生对话框、真实文件监听、shell 命令安装、单实例、自动更新与终端渲染要在目标系统上手动验证。
 - `verify.sh` 需要 Go、Git、ripgrep、gopls，缺工具会失败而不是跳过（`REVTRAIL_RG` / `REVTRAIL_GOPLS` 可指定路径）；快速反馈用 `CGO_ENABLED=0 go test ./...`，集成测试缺工具时跳过。没有测试 CI，本机门禁就是唯一的检查。
 - 删功能时连同测试、文案、文档一起删。

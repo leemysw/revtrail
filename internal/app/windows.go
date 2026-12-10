@@ -6,7 +6,6 @@
 package app
 
 import (
-	"fmt"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
@@ -29,14 +28,13 @@ type windows struct {
 	a                       *App
 	main, welcome           window
 	mainShown, welcomeShown bool
-	seen                    string      // the state both windows last drew
 	welcomeUp               atomic.Bool // the welcome window shows, for other goroutines
 }
 
-// sync shows and hides the windows as the app's state says: run it after
-// whatever may change the state, as each window's frame and the results
-// of background work. from is the window that drew just now, or nil.
-func (w *windows) sync(from window) {
+// sync shows and hides the windows as the app's state says: the app runs
+// it as its state changes (App.onTouch). Both windows follow the state
+// themselves.
+func (w *windows) sync() {
 	a := w.a
 	// A folder or an open file makes the main window, with or without the
 	// welcome window over it. Otherwise closing the welcome window leaves
@@ -59,25 +57,6 @@ func (w *windows) sync(from window) {
 	}
 	w.mainShown, w.welcomeShown = wantMain, wantWelcome
 	w.welcomeUp.Store(wantWelcome)
-
-	// The other window draws what changed here, as a folder opened from
-	// the welcome window, or the recent folders after one opens; only when
-	// it changed, or the two would draw each other forever.
-	if s := w.state(); s != w.seen {
-		w.seen = s
-		if from != w.main && w.mainShown {
-			w.main.Update(func() {})
-		}
-		if from != w.welcome && w.welcomeShown {
-			w.welcome.Update(func() {})
-		}
-	}
-}
-
-// state is what of the app the windows show of each other's doing.
-func (w *windows) state() string {
-	a := w.a
-	return fmt.Sprint(a.gen, a.root, a.showWelcome, a.welcomeNote, a.cfg.ReopenLast, a.cfg.Recent)
 }
 
 // closeWelcome is the welcome window's close button: it hides, and the app
@@ -85,7 +64,7 @@ func (w *windows) state() string {
 // where there is no Dock to bring it back from.
 func (w *windows) closeWelcome(keepRunning bool) (quit bool) {
 	w.a.showWelcome = false
-	w.sync(nil)
+	w.sync()
 	return w.a.root == "" && !keepRunning
 }
 
@@ -97,22 +76,28 @@ func (w *windows) reopen() {
 	} else {
 		w.mainShown = false // shown again
 	}
-	w.sync(nil)
+	w.sync()
 }
 
 // welcomeView is the welcome window's content.
-func (a *App) welcomeView(c *ui.Context) {
-	a.applyAppearance(c)
-	c.SetTheme(a.theme)
-	switch {
-	case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyN):
-		a.host.OpenProjectWindow("")
-	case c.Shortcut(ui.Cmd, ui.KeyO):
-		a.openFolderDialog()
-	case c.Shortcut(ui.Cmd, ui.KeyComma):
-		a.host.OpenSettings()
-	case a.root != "" && c.Shortcut(0, ui.KeyEscape):
-		a.showWelcome = false
+func (a *App) welcomeView() {
+	a.appearance()
+	for _, k := range []keyHit{{ui.Cmd | ui.Shift, ui.KeyN}, {ui.Cmd, ui.KeyO}, {ui.Cmd, ui.KeyComma}, {0, ui.KeyEscape}} {
+		ui.Shortcut(k.m, k.k, func() {
+			defer a.touch()
+			switch k {
+			case keyHit{ui.Cmd | ui.Shift, ui.KeyN}:
+				a.host.OpenProjectWindow("")
+			case keyHit{ui.Cmd, ui.KeyO}:
+				a.openFolderDialog()
+			case keyHit{ui.Cmd, ui.KeyComma}:
+				a.host.OpenSettings()
+			case keyHit{0, ui.KeyEscape}:
+				if a.root != "" {
+					a.showWelcome = false
+				}
+			}
+		})
 	}
-	a.welcomeWindow(c)
+	a.welcomeWindow()
 }

@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 
 	"revtrail/internal/avatar"
 	"revtrail/internal/config"
+	"revtrail/internal/goenv"
 	"revtrail/internal/langserver"
 	"revtrail/internal/lsp"
 	"revtrail/internal/platform"
@@ -76,9 +79,9 @@ func newHarness(t *testing.T, root string) *harness {
 	h.a = newApp(&config.Config{GitAutoFetch: true})
 	h.a.hasWelcome = true
 	h.a.host = h.host
-	h.a.post = platform.SchedulerFunc(func(fn func()) { h.q <- fn })
+	h.a.setPost(platform.SchedulerFunc(func(fn func()) { h.q <- fn }))
 	h.a.logf = testLogf(t)
-	h.a.startLSP = func(func(string, ...any)) langserver.Starter {
+	h.a.startLSP = func(func(string, ...any), goenv.Settings) langserver.Starter {
 		return func(ctx context.Context, root string, onExit func(error)) (langserver.Client, error) {
 			if h.fc.startErr != nil {
 				return nil, h.fc.startErr
@@ -115,12 +118,7 @@ func testLogf(t *testing.T) func(string, ...any) {
 
 // treeHas reports whether the file tree shows a row of p.
 func (h *harness) treeHas(p string) bool {
-	for i := range h.a.tree.Rows() {
-		if h.a.tree.Item(i) == p {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(h.a.treeItems(), p)
 }
 
 // settle runs queued results until cond holds, then draws a frame.
@@ -136,7 +134,7 @@ func (h *harness) settle(cond func() bool) {
 			h.t.Fatal("condition never held")
 		}
 	}
-	h.tt.Frame()
+	h.frame()
 }
 
 // open opens a file as from the tree and waits for it to load.
@@ -221,6 +219,7 @@ type fakeHost struct {
 	platform.NoDesktop
 	newFile     func(root string) (string, error)
 	pickFile    func() (string, error)
+	pickFolder  func(initial string) (string, error)
 	openFile    func() (string, error)
 	confirm     func(message string) (int, error)
 	trash       func(path string) error
@@ -229,7 +228,7 @@ type fakeHost struct {
 	openProject func(path string) bool
 	resize      func(width, height int)
 	appearance  func(string)
-	fontPopover func(anchor ui.Rect)
+	fontPopover func()
 	closed      int // CloseWindow calls
 }
 
@@ -274,6 +273,13 @@ func (f *fakeHost) OpenProjectWindow(path string) bool {
 	return f.openProject != nil && f.openProject(path)
 }
 
+func (f *fakeHost) PickFolder(initial string) (string, error) {
+	if f.pickFolder != nil {
+		return f.pickFolder(initial)
+	}
+	return f.NoDesktop.PickFolder(initial)
+}
+
 func (f *fakeHost) PickFile() (string, error) {
 	if f.pickFile != nil {
 		return f.pickFile()
@@ -298,6 +304,36 @@ func (f *fakeHost) SetAppearance(appearance string) {
 
 func (f *fakeHost) OpenFontPopover(anchor ui.Rect) {
 	if f.fontPopover != nil {
-		f.fontPopover(anchor)
+		f.fontPopover()
 	}
+}
+
+// clickWith clicks the element labeled s holding the modifier keys mods.
+func (h *harness) clickWith(mods ui.Modifiers, s string) error {
+	r, ok := h.tt.Find(s)
+	if !ok {
+		return fmt.Errorf("no element shows %q", s)
+	}
+	h.tt.HoldModifiers(mods)
+	h.tt.ClickAt(r.Center())
+	h.tt.HoldModifiers(0)
+	return nil
+}
+
+// frame draws a frame after the test changed the app's fields itself, as
+// the app's handlers do.
+func (h *harness) frame() {
+	h.a.touch()
+	h.tt.Frame()
+}
+
+// clickLink clicks the link named s within a text, which is no element
+// of its own.
+func (h *harness) clickLink(s string) error {
+	n, ok := h.tt.AccessByRole(ui.RoleLink, s)
+	if !ok {
+		return fmt.Errorf("no link %q among %q", s, h.tt.Texts())
+	}
+	h.tt.ClickAt(n.Bounds.Center())
+	return nil
 }

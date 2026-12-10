@@ -1,4 +1,4 @@
-// INPUT: Go 工具链（PATH 中的 go）。
+// INPUT: Go 工具链（设置里选的 GOROOT，否则 PATH 中的 go）。
 // OUTPUT: GoplsDir / GoplsPath / GoplsExists、GoplsInstallCommand、InstallGopls：用 go install 构建到暂存目录再原子落盘。
 // POS: 托管 gopls 的唯一安装处。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"revtrail/internal/goenv"
 	"revtrail/internal/shellpath"
 )
 
@@ -29,9 +30,10 @@ func GoplsInstallCommand() string {
 	return "go install golang.org/x/tools/gopls@" + goplsVersion
 }
 
-// InstallGopls builds gopls into a stage with the Go toolchain, which is
-// what ships gopls: installing Go alone does not bring it.
-func InstallGopls(ctx context.Context, dest string) error {
+// InstallGopls builds gopls into a stage with the Go toolchain of the Go
+// environment goEnv, which is what ships gopls: installing Go alone does
+// not bring it.
+func InstallGopls(ctx context.Context, dest string, goEnv goenv.Settings) error {
 	if err := shellpath.Wait(ctx); err != nil {
 		return err
 	}
@@ -43,7 +45,7 @@ func InstallGopls(ctx context.Context, dest string) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	gocmd, err := exec.LookPath("go")
+	gocmd, err := goEnv.Go()
 	if err != nil {
 		return errors.New("install Go first: gopls is built by the Go toolchain")
 	}
@@ -61,7 +63,7 @@ func InstallGopls(ctx context.Context, dest string) error {
 	}
 	cmd := exec.CommandContext(ctx, gocmd, "install", "golang.org/x/tools/gopls@"+goplsVersion)
 	hideWindow(cmd)
-	cmd.Env = append(os.Environ(), "GOBIN="+bin)
+	cmd.Env = append(goEnv.Environ(os.Environ()), "GOBIN="+bin)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("installation failed: %s", lastLine(string(output)))

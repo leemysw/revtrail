@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -29,7 +31,6 @@ type fileHistoryWindow struct {
 	path    string
 	root    string
 	commits []git.Commit
-	list    ui.ListState
 	err     string
 	seq     uint64
 }
@@ -41,7 +42,6 @@ type compareWindow struct {
 	base    string
 	target  string
 	tab     int // 0: Files, 1: Incoming (base..target), 2: Outgoing (target..base)
-	list    ui.ListState
 	result  git.CompareResult
 	err     string
 	seq     uint64
@@ -128,69 +128,83 @@ func (a *App) toggleGitBlame() {
 	}()
 }
 
-func (a *App) blameStrip(c *ui.Context, d *doc, st *editor.State) {
-	if !d.blameOpen {
-		return
-	}
-	pal := theme.Of(c)
-	ui.Column(c).Width(175).FillHeight().Background(pal.TabBar).BorderWidth(0, 1, 0, 0).BorderColor(pal.Hairline).Clip().Children(func() {
-		switch {
-		case d.blameLoading && len(d.blameLines) == 0:
-			ui.Box(c).Fill().Center().Children(func() {
-				ui.Text(c, locales.MsgReadingHistory()).FontSize(widget.FontSize(c, 11)).TextColor(pal.Muted)
-			})
-		case d.blameErr != "":
-			ui.Box(c).Fill().Padding(8, 8).Children(func() {
-				ui.Text(c, d.blameErr).FontSize(widget.FontSize(c, 11)).TextColor(pal.Muted)
-			})
-		default:
-			first, last := st.VisibleLines()
-			prevHash := ""
-			scrollY := st.ScrollY()
+// blameView is where the blame strip's rows are: the editor's view, and
+// what the strip shows of the file's blame.
+type blameView struct {
+	scrollY, viewH float64
+	version        uint64
+	lines          int
+	loading        bool
+	err            string
+}
+
+// blameStrip is the annotations beside a file's lines, as IntelliJ's
+// Annotate with Git Blame. moved changes as the editor's view moves.
+func (a *App) blameStrip(d *doc, st *editor.State, moved *ui.Signal[int]) {
+	pal := theme.Of()
+	ui.Column().Style(s.Width(175), s.Height(s.Fill), s.Background(pal.TabBar), s.BorderColor(pal.Hairline), s.Overflow(s.Clip), s.BorderWidth(0, 1, 0, 0)).Children(func() {
+		ui.DynamicOn(func() blameView {
+			moved.Get()
+			a.track()
+			return blameView{st.ScrollY(), st.ViewportHeight(), d.buf.Version(), len(d.blameLines), d.blameLoading, d.blameErr}
+		}, func(v blameView) {
+			switch {
+			case v.loading && v.lines == 0:
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text(locales.MsgReadingHistory()).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Muted))
+				})
+				return
+			case v.err != "":
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8, 8)).Children(func() {
+					ui.Text(v.err).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Muted))
+				})
+				return
+			}
 			lineCount := d.buf.LineCount()
-			for line := first; line <= last && line < lineCount; line++ {
-				bl, ok := d.blameLines[line+1]
-				top := float32(st.LineTop(line) - scrollY)
-				bottom := float32(st.LineTop(line+1) - scrollY)
-				h := bottom - top
+			// first is the first line the view shows any of.
+			first := sort.Search(lineCount, func(line int) bool { return st.LineTop(line+1) > v.scrollY })
+			prevHash := ""
+			repoRoot, _, _ := a.repoRelativePath(d.path)
+			for line := first; line < lineCount; line++ {
+				top := float32(st.LineTop(line) - v.scrollY)
+				if float64(top) >= v.viewH {
+					break
+				}
+				h := float32(st.LineTop(line+1)-v.scrollY) - top
 				if h <= 0 {
 					continue
 				}
+				bl, ok := d.blameLines[line+1]
 				same := ok && bl.Hash == prevHash
 				if ok {
 					prevHash = bl.Hash
 				} else {
 					prevHash = ""
 				}
-				row := ui.Row(c.Key(line)).Absolute().Left(0).Top(top).Width(175).Height(h).Padding(0, 6).Gap(4).AlignItems(ui.Center)
+				row := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(top), s.Width(175), s.Height(h), s.Padding(0, 6), s.Gap(4), s.Align(s.Center))
 				if !same {
-					row.BorderWidth(1, 0, 0, 0).BorderColor(pal.Hairline.Alpha(0.5))
+					row.Style(s.BorderWidth(1, 0, 0, 0), s.BorderColor(pal.Hairline.Alpha(0.5)))
 				}
 				if ok && bl.Hash != strings.Repeat("0", 40) {
-					row.Cursor(ui.CursorPointer).Tooltip(fmt.Sprintf("%s · %s · %s\n%s", bl.Short, bl.Author, shortDate(bl.Time, time.Now()), bl.Summary))
+					row.Style(s.Cursor(s.CursorPointer)).Tooltip(fmt.Sprintf("%s · %s · %s\n%s", bl.Short, bl.Author, shortDate(bl.Time, time.Now()), bl.Summary))
 					hash := bl.Hash
-					repoRoot, _, _ := a.repoRelativePath(d.path)
-					row.OnClick(func() { a.openCommitByHashIn(repoRoot, hash) })
+					row.OnClick(a.do(func() { a.openCommitByHashIn(repoRoot, hash) }))
+				}
+				if !ok || same {
+					continue
 				}
 				row.Children(func() {
-					if !ok || same {
-						return
-					}
-					date := ""
-					if !bl.Time.IsZero() {
-						date = shortDate(bl.Time, time.Now())
-					}
 					label := bl.Short
 					if bl.Author != "" {
 						label += " " + bl.Author
 					}
-					ui.Text(c, label).FontSize(widget.FontSize(c, 10)).SingleLine().Grow(1).Shrink(1).TextColor(pal.Text)
-					if date != "" {
-						ui.Text(c, date).FontSize(widget.FontSize(c, 10)).SingleLine().TextColor(pal.Muted)
+					ui.Text(label).Style(s.FontSize(widget.FontSize(10)), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.TextColor(pal.Text))
+					if !bl.Time.IsZero() {
+						ui.Text(shortDate(bl.Time, time.Now())).Style(s.FontSize(widget.FontSize(10)), s.SingleLine(true), s.TextColor(pal.Muted))
 					}
 				})
 			}
-		}
+		})
 	})
 }
 
@@ -252,48 +266,52 @@ func (a *App) openFileHistoryOf(path string) {
 	}()
 }
 
-func (a *App) fileHistoryModal(c *ui.Context) {
+func (a *App) fileHistoryModal() {
 	f := &a.git.fileHistory
 	if !f.open {
 		return
 	}
 	dismiss := func() { f.open = false }
-	modal(c, locales.GitFileHistory(), 680, 440, dismiss, nil, func() {
-		modalHeader(c, fmt.Sprintf(locales.GitHistoryOf(), filepath.Base(f.path)), f.path, dismiss)
-		switch {
-		case f.loading:
-			modalHint(c, locales.MsgReadingHistory())
-		case f.err != "":
-			modalHint(c, f.err)
-		case len(f.commits) == 0:
-			modalHint(c, locales.MsgNoCommits())
-		default:
-			a.commitList(c, &f.list, f.commits, dismiss)
-		}
+	a.modal(locales.GitFileHistory(), 680, 440, dismiss, nil, func() {
+		a.modalHeader(fmt.Sprintf(locales.GitHistoryOf(), filepath.Base(f.path)), f.path, dismiss)
+		on(a, func() string {
+			switch {
+			case f.loading:
+				return locales.MsgReadingHistory()
+			case f.err != "":
+				return f.err
+			case len(f.commits) == 0:
+				return locales.MsgNoCommits()
+			}
+			return ""
+		}, func(hint string) {
+			if hint != "" {
+				modalHint(hint)
+				return
+			}
+			a.commitList(func() []git.Commit { return f.commits }, dismiss)
+		})
 	})
 }
 
 // commitList is a dialog's list of commits; choosing one opens it.
-func (a *App) commitList(c *ui.Context, list *ui.ListState, commits []git.Commit, dismiss func()) {
-	pal := theme.Of(c)
-	ui.Column(c).Grow(1).FillWidth().Border(1, pal.Hairline).Radius(5).Clip().Children(func() {
-		ui.List(c, list, len(commits), func(i int) {
-			cm := commits[i]
-			row := ui.Row(c).FillWidth().Padding(6, 8).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(cm.Subject)
-			if row.Hovered() {
-				row.Background(pal.Pill)
-			}
-			row.OnClick(func() {
+func (a *App) commitList(commits func() []git.Commit, dismiss func()) {
+	pal := theme.Of()
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(pal.Hairline), s.Radius(5), s.Overflow(s.Clip)).Children(func() {
+		items := func() []git.Commit { a.track(); return commits() }
+		ui.List(items, commitKey, func(cm git.Commit, _ ui.ListRow) {
+			row := ui.Row().Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(pal.Pill))).Label(cm.Subject)
+			row.OnClick(a.do(func() {
 				dismiss()
 				a.openCommit(cm)
-			})
+			}))
 			row.Children(func() {
-				ui.Text(c, cm.Short).FontSize(widget.FontSize(c, 11)).TextColor(pal.Muted)
-				ui.Text(c, cm.Subject).SingleLine().Grow(1).Shrink(1)
-				ui.Text(c, cm.Author).MaxWidth(110).SingleLine().TextColor(pal.Muted)
-				ui.Text(c, shortDate(cm.Date, time.Now())).SingleLine().TextColor(pal.Muted)
+				ui.Text(cm.Short).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Muted))
+				ui.Text(cm.Subject).Style(s.SingleLine(true), s.Grow(1), s.Shrink(1))
+				ui.Text(cm.Author).Style(s.MaxWidth(110), s.SingleLine(true), s.TextColor(pal.Muted))
+				ui.Text(shortDate(cm.Date, time.Now())).Style(s.SingleLine(true), s.TextColor(pal.Muted))
 			})
-		}).Grow(1).FillWidth()
+		}).Style(s.Grow(1), s.Width(s.Fill))
 	})
 }
 
@@ -394,60 +412,72 @@ func compareLabel(base, target string) string {
 	return base + " ↔ " + target
 }
 
-func (a *App) compareBranchesModal(c *ui.Context) {
+func (a *App) compareBranchesModal() {
 	w := &a.git.compare
 	if !w.open {
 		return
 	}
-	pal := theme.Of(c)
+	pal := theme.Of()
 	dismiss := func() { w.open = false }
-	modal(c, locales.GitCompareBranches(), 740, 480, dismiss, nil, func() {
-		modalHeader(c, compareLabel(w.base, w.target), "", dismiss)
+	a.modal(locales.GitCompareBranches(), 740, 480, dismiss, nil, func() {
+		a.modalHeader(compareLabel(w.base, w.target), "", dismiss)
 		if w.target != "" {
-			ui.Segmented(c, &w.tab,
-				fmt.Sprintf(locales.GitChangedFiles(), len(w.result.Files)),
-				fmt.Sprintf(locales.GitOnlyInBranch(), w.target, len(w.result.Forward)),
-				fmt.Sprintf(locales.GitOnlyInBranch(), w.base, len(w.result.Backward)),
-			)
-		}
-		commits := w.result.Forward
-		if w.tab == 2 {
-			commits = w.result.Backward
-		}
-		switch {
-		case w.loading:
-			modalHint(c, locales.MsgLoading())
-		case w.err != "":
-			modalHint(c, w.err)
-		case w.tab == 0 && len(w.result.Files) == 0:
-			modalHint(c, locales.GitNoFileDiffs())
-		case w.tab == 0:
-			ui.Column(c).Grow(1).FillWidth().Border(1, pal.Hairline).Radius(5).Clip().Children(func() {
-				ui.List(c, &w.list, len(w.result.Files), func(i int) {
-					f := w.result.Files[i]
-					row := ui.Row(c).FillWidth().Padding(5, 8).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(f.Path)
-					if row.Hovered() {
-						row.Background(pal.Pill)
-					}
-					row.OnClick(func() {
-						dismiss()
-						a.openCompareFileDiff(w.root, w.base, w.target, f)
-					})
-					row.Children(func() {
-						glyph.File(c, filepath.Base(f.Path), 14)
-						ui.Text(c, f.Path).SingleLine().Grow(1).Shrink(1)
-						if f.Added >= 0 {
-							ui.Text(c, fmt.Sprintf("+%d", f.Added)).TextColor(a.edTheme.Added)
-							ui.Text(c, fmt.Sprintf("−%d", f.Deleted)).TextColor(a.edTheme.Deleted)
-						}
-					})
-				}).Grow(1).FillWidth()
+			// The tabs name their counts, which come as the comparison does.
+			on(a, func() [3]int { return [3]int{len(w.result.Files), len(w.result.Forward), len(w.result.Backward)} }, func(n [3]int) {
+				ui.Segmented(bind(a, &w.tab, nil),
+					fmt.Sprintf(locales.GitChangedFiles(), n[0]),
+					fmt.Sprintf(locales.GitOnlyInBranch(), w.target, n[1]),
+					fmt.Sprintf(locales.GitOnlyInBranch(), w.base, n[2]),
+				)
 			})
-		case len(commits) == 0:
-			modalHint(c, locales.MsgNoCommits())
-		default:
-			a.commitList(c, &w.list, commits, dismiss)
 		}
+		commits := func() []git.Commit {
+			if w.tab == 2 {
+				return w.result.Backward
+			}
+			return w.result.Forward
+		}
+		on(a, func() string {
+			switch {
+			case w.loading:
+				return locales.MsgLoading()
+			case w.err != "":
+				return w.err
+			case w.tab == 0 && len(w.result.Files) == 0:
+				return locales.GitNoFileDiffs()
+			case w.tab == 0:
+				return "files"
+			case len(commits()) == 0:
+				return locales.MsgNoCommits()
+			}
+			return "commits"
+		}, func(state string) {
+			switch state {
+			case "commits":
+				a.commitList(commits, dismiss)
+			case "files":
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(pal.Hairline), s.Radius(5), s.Overflow(s.Clip)).Children(func() {
+					files := func() []git.FileStat { a.track(); return w.result.Files }
+					ui.List(files, func(f git.FileStat) git.FileStat { return f }, func(f git.FileStat, _ ui.ListRow) {
+						row := ui.Row().Style(s.Width(s.Fill), s.Padding(5, 8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(pal.Pill))).Label(f.Path)
+						row.OnClick(a.do(func() {
+							dismiss()
+							a.openCompareFileDiff(w.root, w.base, w.target, f)
+						}))
+						row.Children(func() {
+							glyph.File(filepath.Base(f.Path), 14)
+							ui.Text(f.Path).Style(s.SingleLine(true), s.Grow(1), s.Shrink(1))
+							if f.Added >= 0 {
+								ui.Textf("+%d", f.Added).Style(s.TextColor(a.edTheme.Added))
+								ui.Textf("−%d", f.Deleted).Style(s.TextColor(a.edTheme.Deleted))
+							}
+						})
+					}).Style(s.Grow(1), s.Width(s.Fill))
+				})
+			default:
+				modalHint(state)
+			}
+		})
 	})
 }
 

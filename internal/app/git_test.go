@@ -57,11 +57,11 @@ func TestGitRangeSelectionAndCommitInclusion(t *testing.T) {
 	h := newHarness(t, root)
 	h.readGit()
 	h.a.navigator = navGit
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Open Diff in Tab a.txt"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.tt.ClickWith(ui.Shift, "Open Diff in Tab c.txt"); err != nil {
+	if err := h.clickWith(ui.Shift, "Open Diff in Tab c.txt"); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
@@ -74,7 +74,7 @@ func TestGitRangeSelectionAndCommitInclusion(t *testing.T) {
 		t.Fatalf("refresh lost selection: %v", h.a.git.selected)
 	}
 	h.tt.Key(0, ui.KeySpace)
-	h.tt.Frame()
+	h.frame()
 	if got := len(h.a.git.includedChanges()); got != 0 {
 		t.Fatalf("included %d after excluding range", got)
 	}
@@ -83,7 +83,7 @@ func TestGitRangeSelectionAndCommitInclusion(t *testing.T) {
 		t.Fatal("refresh changed inclusion")
 	}
 	h.tt.Key(0, ui.KeySpace)
-	h.tt.Frame()
+	h.frame()
 	if got := len(h.a.git.includedChanges()); got != 3 {
 		t.Fatalf("included %d after including range", got)
 	}
@@ -109,9 +109,9 @@ func TestBranchPickerSwitchesAndCreates(t *testing.T) {
 		t.Fatalf("the picker shows %q", h.tt.Texts())
 	}
 	h.tt.Type("feat")
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(0, ui.KeyEnter)
-	h.tt.Frame()
+	h.frame()
 	if h.a.git.branch != "main" || !h.tt.HasText("Checkout") {
 		t.Fatalf("missing branch actions: %v", h.tt.Texts())
 	}
@@ -125,36 +125,36 @@ func TestBranchPickerSwitchesAndCreates(t *testing.T) {
 	}
 
 	// During a fetch the branch still opens its actions; they stay greyed.
-	h.a.openBranchPicker(h.a.git.picker.anchor)
+	h.a.openBranchPicker()
 	h.settle(func() bool { return !h.a.git.picker.loading })
 	h.a.git.busy = true
 	if err := h.tt.Click("main"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("Checkout") {
 		t.Fatalf("a fetch blocks the branch: %v", h.tt.Texts())
 	}
 	_ = h.tt.Click("Checkout")
-	h.tt.Frame()
+	h.frame()
 	if h.a.git.branch != "feature" || !h.a.git.picker.open {
 		t.Fatalf("checkout ran during a fetch: on %q", h.a.git.branch)
 	}
 	h.a.git.busy = false
 
-	h.a.openBranchPicker(h.a.git.picker.anchor)
+	h.a.openBranchPicker()
 	h.settle(func() bool { return !h.a.git.picker.loading })
 	if err := h.tt.Click("New Branch…"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	h.tt.Type("topic/new")
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("Checkout branch") {
 		t.Fatalf("no Create New Branch dialog in %q", h.tt.Texts())
 	}
 	h.tt.Key(0, ui.KeyEnter)
-	h.tt.Frame()
+	h.frame()
 	h.settle(func() bool { return !h.a.git.busy })
 	h.readGit()
 	if h.a.git.branch != "topic/new" {
@@ -197,7 +197,7 @@ func TestGitNavigatorShowsChanges(t *testing.T) {
 	h := newHarness(t, historyRepo(t))
 	h.readGit()
 	h.a.navigator = navGit
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("a.go") || h.tt.HasText("Merge side") {
 		t.Fatalf("unexpected commit sidebar: %v", h.tt.Texts())
 	}
@@ -214,7 +214,7 @@ func TestHistoryOpensACommitAndItsFile(t *testing.T) {
 	h.readGit()
 	h.a.navigator = navGit
 	h.a.openGitLog()
-	h.tt.Frame()
+	h.frame()
 	h.settleLog(h.logTab())
 	for _, s := range []string{"Merge side", "Add B on the side", "Add A", "first"} {
 		if !h.tt.HasText(s) {
@@ -330,7 +330,7 @@ func TestGitAutoFetchUpdatesNavigatorTitleAndLog(t *testing.T) {
 	h.a.git.autoFetch = true
 	h.readGit() // the same status refresh used by the periodic poll
 	h.a.openGitLog()
-	h.tt.Frame()
+	h.frame()
 	h.settleLog(h.logTab())
 	if h.a.git.behind != 1 || !h.tt.HasText("Incoming commits: 1") || !h.tt.HasText("incoming work") || !h.tt.HasText("↓") {
 		t.Fatalf("incoming state: behind=%d, UI=%q", h.a.git.behind, h.tt.Texts())
@@ -343,7 +343,7 @@ func TestGitAutoFetchUpdatesNavigatorTitleAndLog(t *testing.T) {
 	}
 	h.a.openGitLog()
 	h.a.sidebarOff = true
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("incoming work") || !h.tt.HasText("↓") {
 		t.Fatalf("log omits incoming commits: %q", h.tt.Texts())
 	}
@@ -422,7 +422,7 @@ func TestExternalGitRefsRefreshHistoryWithoutMovingHead(t *testing.T) {
 	h.a.navigator = navGit
 	h.readGit()
 	h.a.openGitLog()
-	h.tt.Frame()
+	h.frame()
 	h.settleLog(h.logTab())
 	head := h.a.git.head
 	if !h.logTab().outgoing[head] || !h.tt.HasText("Outgoing commits: 1") {
@@ -603,7 +603,7 @@ func TestDiffLayoutAndChanges(t *testing.T) {
 	if err := h.tt.Click("Show Changes Inline"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if v.state.Layout != editor.DiffUnified || !h.a.cfg.DiffUnified {
 		t.Fatal("the button did not show the diff inline")
 	}
@@ -670,7 +670,7 @@ func TestChangeFolderKeyboardDeleteAndUndo(t *testing.T) {
 	h.readGit()
 	h.a.navigator = navGit
 	h.a.git.groupByDirectory = true
-	h.tt.Frame()
+	h.frame()
 	bin := t.TempDir()
 	h.host.trash = func(path string) error { return os.Rename(path, filepath.Join(bin, filepath.Base(path))) }
 	if err := h.tt.Click("src"); err != nil {
@@ -680,19 +680,19 @@ func TestChangeFolderKeyboardDeleteAndUndo(t *testing.T) {
 		t.Fatalf("folder click toggled expansion or failed to select: %v", h.a.git.selected)
 	}
 	h.tt.Key(0, ui.KeyLeft)
-	h.tt.Frame()
+	h.frame()
 	if h.tt.HasText("other") {
 		t.Fatal("Left did not collapse the selected folder")
 	}
 	h.tt.Key(0, ui.KeyRight)
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("other") {
 		t.Fatal("Right did not expand the selected folder")
 	}
 	if err := h.tt.Click("Open Diff in Tab src/other"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.tt.ClickWith(ui.Shift, "src"); err != nil {
+	if err := h.clickWith(ui.Shift, "src"); err != nil {
 		t.Fatal(err)
 	}
 	if !h.a.git.selected[gitChangeKey(filepath.Join(h.a.git.root, "src", "other"))] || len(h.a.git.selected) < 3 {
@@ -702,7 +702,7 @@ func TestChangeFolderKeyboardDeleteAndUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Key(0, ui.KeyDelete)
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Move to Trash"); err != nil {
 		t.Fatal(err)
 	}
@@ -721,7 +721,7 @@ func TestChangeFolderKeyboardDeleteAndUndo(t *testing.T) {
 	check("src/local.ignored", "ignored")
 	writeFile(t, root, "src/other", "replacement")
 	h.tt.Key(ui.Ctrl, ui.KeyZ)
-	h.tt.Frame()
+	h.frame()
 	h.settle(func() bool { return !h.a.git.busy && !h.a.git.loading })
 	check("src/nested/work", "untracked")
 	check("src/other", "replacement")
@@ -729,7 +729,7 @@ func TestChangeFolderKeyboardDeleteAndUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Command("undo")
-	h.tt.Frame()
+	h.frame()
 	h.settle(func() bool { return !h.a.git.busy && !h.a.git.loading })
 	check("src/other", "other")
 	if len(h.a.git.deletions) != 0 {
@@ -754,12 +754,12 @@ func TestBranchActionsMergeRebaseRenameDeleteAndBanner(t *testing.T) {
 
 	openBranchSubmenu := func(name string) {
 		t.Helper()
-		h.a.openBranchPicker(h.a.git.picker.anchor)
+		h.a.openBranchPicker()
 		h.settle(func() bool { return !h.a.git.picker.loading })
 		h.tt.Type(name)
-		h.tt.Frame()
+		h.frame()
 		h.tt.Key(0, ui.KeyEnter)
-		h.tt.Frame()
+		h.frame()
 	}
 
 	// Rename feature -> feat2.
@@ -767,9 +767,9 @@ func TestBranchActionsMergeRebaseRenameDeleteAndBanner(t *testing.T) {
 	if err := h.tt.Click("Rename…"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	h.a.git.prompt.value = "feat2"
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(0, ui.KeyEnter)
 	h.settle(func() bool { return !h.a.git.busy && !h.a.git.loading })
 	h.readGit()
@@ -862,7 +862,7 @@ func TestGitLogCommitContextActions(t *testing.T) {
 	h := newHarness(t, root)
 	h.readGit()
 	h.a.openGitLog()
-	h.tt.Frame()
+	h.frame()
 	h.settleLog(h.logTab())
 
 	// Cherry-pick "side change" onto main via commit context menu.
@@ -886,7 +886,7 @@ func TestGitLogCommitContextActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.a.git.prompt.value = "v0.2.0"
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Create Tag"); err != nil {
 		t.Fatal(err)
 	}
@@ -903,7 +903,7 @@ func TestGitLogCommitContextActions(t *testing.T) {
 		return string(out)
 	}
 	reload := func() {
-		h.tt.Frame()
+		h.frame()
 		h.settleLog(h.logTab())
 	}
 
@@ -920,7 +920,7 @@ func TestGitLogCommitContextActions(t *testing.T) {
 		t.Fatalf("prompt starts with %q", h.a.git.prompt.value)
 	}
 	h.a.git.prompt.value = "main commit, edited"
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
@@ -1004,10 +1004,10 @@ func TestStashUIAndUpdateMode(t *testing.T) {
 
 	// Stash dirty & untracked changes via Stash Changes prompt.
 	h.a.promptStashChanges()
-	h.tt.Frame()
+	h.frame()
 	h.a.git.prompt.value = "wip edits"
 	h.a.git.prompt.toggle = true
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Stash"); err != nil {
 		t.Fatal(err)
 	}
@@ -1018,7 +1018,7 @@ func TestStashUIAndUpdateMode(t *testing.T) {
 
 	// Update Project using Rebase radio option and persist preference.
 	h.a.reviewUpdate()
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Rebase the current branch on top of the incoming changes"); err != nil {
 		t.Fatal(err)
 	}
@@ -1079,7 +1079,7 @@ func TestBlameFileHistoryCompareAndPatchUI(t *testing.T) {
 		t.Fatalf("blame strip missing Revtrail: %q", h.tt.Texts())
 	}
 	h.a.toggleGitBlame()
-	h.tt.Frame()
+	h.frame()
 
 	// File history lists initial note commit.
 	h.a.openFileHistory()
@@ -1088,7 +1088,7 @@ func TestBlameFileHistoryCompareAndPatchUI(t *testing.T) {
 		t.Fatalf("file history modal missing initial note: %q", h.tt.Texts())
 	}
 	h.a.git.fileHistory.open = false
-	h.tt.Frame()
+	h.frame()
 
 	// Compare main with feature shows changed file and commits.
 	h.a.openCompareWith("feature")
@@ -1097,7 +1097,7 @@ func TestBlameFileHistoryCompareAndPatchUI(t *testing.T) {
 		t.Fatalf("compare modal unexpected UI: %q", h.tt.Texts())
 	}
 	h.a.git.compare.open = false
-	h.tt.Frame()
+	h.frame()
 
 	// Copy commit patch from feature and apply to main working tree.
 	h.a.copyCommitPatch(h.a.git.root, featureHash)
@@ -1105,7 +1105,7 @@ func TestBlameFileHistoryCompareAndPatchUI(t *testing.T) {
 		return strings.Contains(h.a.services.ReadClipboard(), "+gamma")
 	})
 	h.a.promptApplyPatch()
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Apply Patch"); err != nil {
 		t.Fatal(err)
 	}
@@ -1135,14 +1135,14 @@ func TestStashTab(t *testing.T) {
 	if err := h.tt.Click("Stash"); err != nil {
 		t.Fatal(err)
 	}
-	h.settle(func() bool { h.tt.Frame(); return len(h.a.git.stash.entries) == 1 })
-	h.tt.Frame()
+	h.settle(func() bool { h.frame(); return len(h.a.git.stash.entries) == 1 })
+	h.frame()
 	if err := h.tt.Click("work in progress ▸"); err != nil {
 		t.Fatalf("%v in %q", err, h.tt.Texts())
 	}
 	hash := h.a.git.stash.entries[0].Hash
 	h.settle(func() bool { _, ok := h.a.git.stash.files[hash]; return ok })
-	h.tt.Frame()
+	h.frame()
 	for _, name := range []string{"a.txt", "new.txt"} {
 		if err := h.tt.Click("Open Diff in Tab " + name); err != nil {
 			t.Fatalf("%v in %q", err, h.tt.Texts())
@@ -1159,7 +1159,7 @@ func TestStashTab(t *testing.T) {
 	if err := h.tt.Click("work in progress"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Apply"); err != nil {
 		t.Fatal(err)
 	}
@@ -1211,14 +1211,14 @@ func TestTreeCatchesUpWithIgnoredFolders(t *testing.T) {
 	}
 	h := newHarness(t, root)
 	h.settle(func() bool {
-		h.tt.Frame()
+		h.frame()
 		return h.a.watching && h.a.ignored != nil && h.treeHas(filepath.Join(root, "out"))
 	})
 	if !h.a.unwatched(filepath.Join(root, "out")) || h.a.unwatched(root) {
 		t.Fatal("the ignored folder counts as watched")
 	}
 	h.a.tree.Open.Add(filepath.Join(root, "out"))
-	h.settle(func() bool { h.tt.Frame(); return h.treeHas(filepath.Join(root, "out", "gone")) })
+	h.settle(func() bool { h.frame(); return h.treeHas(filepath.Join(root, "out", "gone")) })
 	h.a.foreground(false)
 	for _, d := range []string{"out/gone", "out/later"} {
 		if err := os.RemoveAll(filepath.Join(root, d)); err != nil {
@@ -1226,7 +1226,7 @@ func TestTreeCatchesUpWithIgnoredFolders(t *testing.T) {
 		}
 	}
 	h.a.foreground(true)
-	h.settle(func() bool { h.tt.Frame(); return !h.treeHas(filepath.Join(root, "out", "gone")) })
+	h.settle(func() bool { h.frame(); return !h.treeHas(filepath.Join(root, "out", "gone")) })
 	if !h.treeHas(filepath.Join(root, "out", "keep")) {
 		t.Fatal("the refresh dropped a folder still there")
 	}
@@ -1234,7 +1234,7 @@ func TestTreeCatchesUpWithIgnoredFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.a.tree.Open.Add(filepath.Join(root, "out", "keep"))
-	h.settle(func() bool { h.tt.Frame(); return !h.treeHas(filepath.Join(root, "out", "keep")) })
+	h.settle(func() bool { h.frame(); return !h.treeHas(filepath.Join(root, "out", "keep")) })
 	if h.tt.HasText("Retry") {
 		t.Fatal("opening a folder that is gone showed an error")
 	}

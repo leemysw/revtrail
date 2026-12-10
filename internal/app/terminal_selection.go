@@ -1,5 +1,5 @@
-// INPUT: 编辑器选区与 terminalide 服务。
-// OUTPUT: 把当前选区同步给终端里的 AI 代理。
+// INPUT: 编辑器选区、terminalide 服务与项目的 Python 环境。
+// OUTPUT: 终端的启动环境（用户变量、激活的 Python 环境、AI 代理集成），把当前选区同步给终端里的 AI 代理。
 // POS: 编辑器与终端代理的桥。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -29,7 +29,7 @@ func (a *App) terminalLaunch(command []string) ([]string, []string) {
 			a.logf("Terminal IDE: %v", err)
 		}
 		if ide == nil {
-			return command, a.cfg.TermEnv
+			return a.withProjectEnvironment(command, slices.Clone(a.cfg.TermEnv))
 		}
 		tp.ide = ide
 		a.syncTerminalSelection()
@@ -38,7 +38,7 @@ func (a *App) terminalLaunch(command []string) ([]string, []string) {
 	if err != nil {
 		a.logf("Codex terminal integration: %v", err)
 	}
-	return cmd, append(slices.Clone(a.cfg.TermEnv), env...)
+	return a.withProjectEnvironment(cmd, slices.Concat(a.cfg.TermEnv, env))
 }
 
 func (a *App) syncTerminalSelection() {

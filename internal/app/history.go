@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -32,7 +33,7 @@ type commitView struct {
 	details git.CommitDetails
 	loading bool
 	err     string
-	scroll  ui.ScrollState
+	scroll  *ui.ScrollState
 }
 
 // commitTab and commitFileTab are the keys of a commit's tab and of the
@@ -50,7 +51,7 @@ const (
 
 func graphX(lane int) float32 { return graphPad + float32(lane)*graphLane }
 
-func laneColor(i int) ui.Color { return theme.GraphLanes[i%len(theme.GraphLanes)] }
+func laneColor(i int) s.Color { return theme.GraphLanes[i%len(theme.GraphLanes)] }
 
 // authors names who made a commit, as Peek: the author, and one
 // co-author by name or more by their number.
@@ -85,12 +86,12 @@ func shortDate(t, now time.Time) string {
 }
 
 // refBadge is a branch or tag pointing at a commit.
-func refBadge(c *ui.Context, name string, current bool) {
-	bg, fg := theme.Of(c).Pill, theme.Of(c).Muted
+func refBadge(name string, current bool) {
+	bg, fg := theme.Of().Pill, theme.Of().Muted
 	if current {
-		bg, fg = c.Theme().Accent.Alpha(0.18), c.Theme().Accent
+		bg, fg = s.Palette.Accent.Alpha(0.18), s.Palette.Accent
 	}
-	ui.Text(c, name).Bold().TextColor(fg).Background(bg).Padding(0, 5).Radius(4).SingleLine().Ellipsis("…").MaxWidth(160).Shrink(2)
+	ui.Text(name).Style(s.FontWeight(s.Bold), s.TextColor(fg), s.Background(bg), s.Padding(0, 5), s.Radius(4), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(160), s.Shrink(2))
 }
 
 // drawGraphRow draws a commit's row of the graph: the lanes passing by,
@@ -98,7 +99,7 @@ func refBadge(c *ui.Context, name string, current bool) {
 func drawGraphRowLanes(p *ui.Painter, r ui.Rect, cm git.Commit, laneLimit int) {
 	mid := r.Y + r.H/2
 	x := func(lane int) float32 { return r.X + graphX(min(lane, laneLimit-1)) }
-	curve := func(x0, y0, x1, y1 float32, color ui.Color) {
+	curve := func(x0, y0, x1, y1 float32, color s.Color) {
 		var path ui.Path
 		if x0 == x1 {
 			path.MoveTo(x0, y0).LineTo(x1, y1)
@@ -243,119 +244,117 @@ func (a *App) openCommitFile(root string, g *group, cm git.Commit, f git.FileSta
 
 // commitContent is a commit's tab: its message, who made it and when,
 // and the files it changed.
-func (a *App) commitContent(c *ui.Context, g *group, v *commitView) {
-	cm, d := v.commit, v.details
-	ui.Scroll(c.Key(cm.Hash)).Grow(1).FillWidth().TrackScroll(&v.scroll).Children(func() {
-		ui.Column(c).FillWidth().Padding(20, 24).Gap(14).Children(func() {
-			ui.Text(c, cm.Subject).FontSize(widget.FontSize(c, 18)).Bold().Selectable()
-			when := cm.Date.Format("Monday, January 2, 2006 at 15:04")
-			if d.Committer != "" && d.Committer != cm.Author {
-				when += " · committed by " + d.Committer
-			}
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				a.personLine(c, git.Person{Name: cm.Author, Email: cm.Email}, "", when)
-				for _, p := range cm.CoAuthors {
-					a.personLine(c.Key(p.Email), p, "Co-author", p.Email)
+func (a *App) commitContent(g *group, v *commitView) {
+	c := ui.Current()
+	ui.ScrollView().Key(v.commit.Hash).Style(s.Grow(1), s.Width(s.Fill)).TrackScroll(scrollOf(&v.scroll)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(20, 24), s.Gap(14)).Children(func() {
+			a.live(func() {
+				cm, d := v.commit, v.details
+				ui.Text(cm.Subject).Style(s.FontSize(widget.FontSize(18)), s.FontWeight(s.Bold)).Selectable()
+				when := cm.Date.Format("Monday, January 2, 2006 at 15:04")
+				if d.Committer != "" && d.Committer != cm.Author {
+					when += " · committed by " + d.Committer
 				}
-			})
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
-				ui.Text(c, cm.Hash).TextColor(theme.Of(c).Muted).Selectable()
-				if widget.GlyphButton(c, glyph.Copy, "Copy Commit Hash", "Copy Commit Hash", false, false).Clicked() {
-					c.Services().WriteClipboard(cm.Hash)
-					a.note(locales.MsgCopied()+cm.Short+".", false)
-				}
-				for _, ref := range cm.Refs {
-					if ref != "HEAD" {
-						refBadge(c, ref, ref == a.git.branch)
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					a.personLine(git.Person{Name: cm.Author, Email: cm.Email}, "", when)
+					for _, p := range cm.CoAuthors {
+						a.personLine(p, "Co-author", p.Email)
 					}
-				}
-				if link := a.commitLink(cm.Hash); link != "" && v.root == a.git.root {
-					ui.Box(c).Grow(1)
-					host := hostName(a.git.web)
-					if ui.Button(c, locales.MsgOpenOn()+host).Tooltip(link).Clicked() {
-						c.Services().OpenURL(link)
-					}
-				}
-			})
-			if len(cm.Parents) > 0 {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					label := "Parent"
-					if len(cm.Parents) > 1 {
-						label = "Parents"
-					}
-					ui.Text(c, label).TextColor(theme.Of(c).Muted)
-					for _, parent := range cm.Parents {
-						short := parent[:min(len(parent), len(cm.Short))]
-						link := ui.ButtonBase(c.Key(parent)).Label(locales.MsgOpenParent() + short).Cursor(ui.CursorPointer)
-						link.Children(func() { ui.Text(c, short).TextColor(c.Theme().Accent) })
-						if link.Clicked() {
-							a.openParentCommit(v.root, parent)
+				})
+				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+					ui.Text(cm.Hash).Style(s.TextColor(theme.Of().Muted)).Selectable()
+					widget.GlyphButton(glyph.Copy, "Copy Commit Hash", "Copy Commit Hash", false, false).OnClick(a.do(func() {
+						services{c}.WriteClipboard(cm.Hash)
+						a.note(locales.MsgCopied()+cm.Short+".", false)
+					}))
+					for _, ref := range cm.Refs {
+						if ref != "HEAD" {
+							refBadge(ref, ref == a.git.branch)
 						}
 					}
+					if link := a.commitLink(cm.Hash); link != "" && v.root == a.git.root {
+						ui.Box().Style(s.Grow(1))
+						host := hostName(a.git.web)
+						ui.Button(locales.MsgOpenOn() + host).Tooltip(link).OnClick(a.do(func() {
+							services{c}.OpenURL(link)
+						}))
+					}
 				})
-			}
-			if body := messageBody(d.Body, cm.Subject); body != "" {
-				ui.Text(c, body).Selectable().FillWidth()
-			}
-			ui.Box(c).Height(1).FillWidth().Background(theme.Of(c).Separator)
-			switch {
-			case v.loading:
-				ui.Row(c).Gap(8).Children(func() {
-					ui.Spinner(c)
-					ui.Text(c, locales.MsgReadingTheCommit()).TextColor(theme.Of(c).Muted)
-				})
-			case v.err != "":
-				ui.Text(c, v.err).TextColor(theme.Of(c).Err)
-			default:
-				a.commitFiles(c, g, v)
-			}
+				if len(cm.Parents) > 0 {
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						label := "Parent"
+						if len(cm.Parents) > 1 {
+							label = "Parents"
+						}
+						ui.Text(label).Style(s.TextColor(theme.Of().Muted))
+						for _, parent := range cm.Parents {
+							short := parent[:min(len(parent), len(cm.Short))]
+							link := ui.ButtonBase().Key(parent).Label(locales.MsgOpenParent() + short).Style(s.Cursor(s.CursorPointer))
+							link.Children(func() { ui.Text(short).Style(s.TextColor(s.Palette.Accent)) })
+							link.OnClick(a.do(func() {
+								a.openParentCommit(v.root, parent)
+							}))
+						}
+					})
+				}
+				if body := messageBody(d.Body, cm.Subject); body != "" {
+					ui.Text(body).Selectable().Style(s.Width(s.Fill))
+				}
+				ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(theme.Of().Separator))
+				switch {
+				case v.loading:
+					ui.Row().Style(s.Align(s.Stretch), s.Gap(8)).Children(func() {
+						ui.Spinner()
+						ui.Text(locales.MsgReadingTheCommit()).Style(s.TextColor(theme.Of().Muted))
+					})
+				case v.err != "":
+					ui.Text(v.err).Style(s.TextColor(theme.Of().Err))
+				default:
+					a.commitFiles(g, v)
+				}
+			})
 		})
 	})
 }
 
 // commitFiles lists a commit's files, with the lines each added and
 // deleted; a click opens the file's diff.
-func (a *App) commitFiles(c *ui.Context, g *group, v *commitView) {
+func (a *App) commitFiles(g *group, v *commitView) {
 	files := v.details.Files
 	added, deleted := 0, 0
 	for _, f := range files {
 		added += max(f.Added, 0)
 		deleted += max(f.Deleted, 0)
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.MsgDFileSChanged(len(files))).Bold()
-		ui.Text(c, fmt.Sprintf("+%d", added)).TextColor(a.edTheme.Added)
-		ui.Text(c, fmt.Sprintf("−%d", deleted)).TextColor(a.edTheme.Deleted)
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.MsgDFileSChanged(len(files))).Style(s.FontWeight(s.Bold))
+		ui.Textf("+%d", added).Style(s.TextColor(a.edTheme.Added))
+		ui.Textf("−%d", deleted).Style(s.TextColor(a.edTheme.Deleted))
 	})
-	ui.Column(c).FillWidth().Gap(1).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(1)).Children(func() {
 		for _, f := range files {
 			key := commitFileTab(v.commit.Hash, f.Path)
-			row := ui.Row(c.Key(f.Path)).FillWidth().Padding(5, 8).Gap(8).Radius(6).AlignItems(ui.Center).
-				Cursor(ui.CursorPointer).Label(f.Path).Tooltip(f.Path)
-			if g.has(key) {
-				row.Background(theme.Of(c).SelectedRow)
-			} else if row.Hovered() {
-				row.Background(theme.Of(c).Pill)
-			}
-			row.OnClick(func() { a.openCommitFile(v.root, g, v.commit, f) })
+			row := ui.Row().Style(s.Align(s.Stretch)).Key(f.Path).Style(s.Width(s.Fill), s.Padding(5, 8), s.Gap(8), s.Radius(6), s.Align(s.Center), s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(theme.Of().Pill)), s.When(func() bool { a.track(); return g.has(key) }, s.Background(theme.Of().SelectedRow))).Label(f.Path).Tooltip(f.Path)
+			row.OnClick(a.do(func() { a.openCommitFile(v.root, g, v.commit, f) }))
 			row.Children(func() {
-				glyph.File(c, filepath.Base(f.Path), 15)
-				ui.Text(c, filepath.Base(f.Path)).SingleLine().Shrink(0)
+				glyph.File(filepath.Base(f.Path), 15)
+				ui.Text(filepath.Base(f.Path)).Style(s.SingleLine(true), s.NoShrink(true))
 				dir := filepath.Dir(f.Path)
 				if f.OldPath != "" {
 					dir = f.OldPath + " →"
 				}
 				if dir != "." {
-					ui.Text(c, filepath.ToSlash(dir)).TextColor(theme.Of(c).Dim).SingleLine().Shrink(1)
+					ui.Text(filepath.ToSlash(dir)).Style(s.TextColor(theme.Of().Dim), s.SingleLine(true), s.Shrink(1))
 				}
-				ui.Box(c).Grow(1)
+				ui.Box().Style(s.Grow(1))
 				if f.Added < 0 {
-					ui.Text(c, locales.MsgBinary()).TextColor(theme.Of(c).Muted)
+					ui.Text(locales.MsgBinary()).Style(s.TextColor(theme.Of().Muted))
 					return
 				}
-				ui.Text(c, fmt.Sprintf("+%d", f.Added)).TextColor(a.edTheme.Added)
-				ui.Text(c, fmt.Sprintf("−%d", f.Deleted)).TextColor(a.edTheme.Deleted)
-				statBar(c, f.Added, f.Deleted, a.edTheme.Added, a.edTheme.Deleted, theme.Of(c).Pill)
+				ui.Textf("+%d", f.Added).Style(s.TextColor(a.edTheme.Added))
+				ui.Textf("−%d", f.Deleted).Style(s.TextColor(a.edTheme.Deleted))
+				statBar(f.Added, f.Deleted, a.edTheme.Added, a.edTheme.Deleted, theme.Of().Pill)
 			})
 		}
 	})
@@ -363,14 +362,14 @@ func (a *App) commitFiles(c *ui.Context, g *group, v *commitView) {
 
 // statBar is GitHub's five squares: how much of a file's change was
 // added and how much deleted.
-func statBar(c *ui.Context, added, deleted int, add, del, none ui.Color) {
+func statBar(added, deleted int, add, del, none s.Color) {
 	const n = 5
 	total := added + deleted
 	greens := 0
 	if total > 0 {
 		filled := min(n, max(1, total*n/max(total, 20)))
 		greens = (added*filled + total/2) / total
-		ui.Row(c).Gap(1).Shrink(0).Children(func() {
+		ui.Row().Style(s.Align(s.Stretch), s.Gap(1), s.NoShrink(true)).Children(func() {
 			for i := range n {
 				color := none
 				switch {
@@ -379,7 +378,7 @@ func statBar(c *ui.Context, added, deleted int, add, del, none ui.Color) {
 				case i < filled:
 					color = del
 				}
-				ui.Box(c).Size(7, 7).Radius(1.5).Background(color)
+				ui.Box().Style(s.Width(7), s.Height(7), s.Radius(1.5), s.Background(color))
 			}
 		})
 	}

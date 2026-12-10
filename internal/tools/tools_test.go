@@ -15,6 +15,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"revtrail/internal/goenv"
 )
 
 // ripgrepArchive builds a release archive as ripgrep's are: a folder with
@@ -143,7 +145,7 @@ func TestInstallGoplsBuildsWithGoToolchain(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin:/bin")
 	dest := filepath.Join(t.TempDir(), "tools", "gopls")
-	if err := InstallGopls(context.Background(), dest); err != nil {
+	if err := InstallGopls(context.Background(), dest, goenv.Settings{}); err != nil {
 		t.Fatal(err)
 	}
 	if !regularFile(filepath.Join(dest, "bin", "gopls")) {
@@ -158,7 +160,7 @@ func TestInstallGoplsBuildsWithGoToolchain(t *testing.T) {
 	}
 	// Without a Go toolchain, the row says what is missing.
 	t.Setenv("PATH", t.TempDir())
-	err = InstallGopls(context.Background(), filepath.Join(t.TempDir(), "gopls"))
+	err = InstallGopls(context.Background(), filepath.Join(t.TempDir(), "gopls"), goenv.Settings{})
 	if err == nil || !strings.Contains(err.Error(), "install Go first") {
 		t.Fatalf("error = %v", err)
 	}

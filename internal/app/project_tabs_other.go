@@ -9,10 +9,9 @@ package app
 
 import (
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
-func (*App) projectTabBar(*ui.Context) {}
+func (*App) projectTabBar() {}
 
 func projectTabMembers(w *mygo.Window) ([]uintptr, uintptr) {
 	return []uintptr{w.NativeHandle()}, w.NativeHandle()

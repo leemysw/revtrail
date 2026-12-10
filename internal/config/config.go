@@ -1,5 +1,5 @@
 // INPUT: appdir 下的 config.json。
-// OUTPUT: Config 全部设置项、Load / Save、信任与最近文件夹。
+// OUTPUT: Config 全部设置项（含 Go 环境：GOROOT、GOPATH、手动添加的 SDK、环境变量；手动添加的 Python 解释器）、Load / Save、信任与最近文件夹。
 // POS: 设置的唯一持久化处；新增设置项在这里加字段与默认值。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -67,7 +67,6 @@ type Config struct {
 	EditorLineHeight     float64              `json:"editorLineHeight,omitempty"`
 	EditorNoLigatures    bool                 `json:"editorNoLigatures,omitempty"`
 	EditorFontFeatures   []string             `json:"editorFontFeatures,omitempty"`
-	EditorThicken        bool                 `json:"editorFontThicken,omitempty"`
 	FontSize             float64              `json:"editorFontSize,omitempty"`    // 13 when 0
 	LineNumbers          int                  `json:"editorLineNumbers,omitempty"` // 0 on, 1 relative, 2 off
 	SoftWrap             bool                 `json:"editorSoftWrap,omitempty"`
@@ -97,7 +96,17 @@ type Config struct {
 	RightPanelPct        float64              `json:"rightPanelPercent,omitempty"` // the editors' share beside the right panel
 	TermFontSize         float64              `json:"terminalFontSize,omitempty"`  // 12 when 0
 	TermCopyOnSelect     bool                 `json:"terminalCopyOnSelect,omitempty"`
+	TermNoVenv           bool                 `json:"terminalNoVirtualenv,omitempty"` // off is PyCharm's Activate virtualenv: terminals start in the project's Python environment
 	Workspaces           map[string]Workspace `json:"workspaceSessions,omitempty"`
+	// The Go environment, as GoLand's Go settings: the GOROOT and GOPATH
+	// gopls and Go tasks run with ("" for the go command's on PATH), the
+	// SDK folders added by hand, and further variables (GOPROXY…).
+	GoRoot string   `json:"goRoot,omitempty"`
+	GoPath string   `json:"goPath,omitempty"`
+	GoSDKs []string `json:"goSDKs,omitempty"`
+	GoEnv  []string `json:"goEnv,omitempty"`
+	// Python interpreters added by hand, offered to every project.
+	PythonInterpreters []string `json:"pythonInterpreters,omitempty"`
 
 	path     string // where it is saved; "" saves nowhere, as in tests
 	onRecent func() // called when the recent folders change

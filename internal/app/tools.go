@@ -9,8 +9,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"revtrail/internal/langserver"
 	"revtrail/internal/languages"
 	"revtrail/internal/search"
@@ -25,7 +23,7 @@ func findRipgrep(root string) (string, error) {
 
 // runInstallJob runs fn off the UI thread, marks the tool's row as working,
 // and hands the result back on it.
-func (a *App) runInstallJob(id string, services ui.Services, fn func(context.Context) error, done func()) {
+func (a *App) runInstallJob(id string, fn func(context.Context) error, done func()) {
 	if a.serverJob {
 		return
 	}
@@ -43,19 +41,18 @@ func (a *App) runInstallJob(id string, services ui.Services, fn func(context.Con
 			if done != nil {
 				done()
 			}
-			services.Invalidate()
 		})
 	}()
 }
 
 // removeManagedTool deletes one of Revtrail's installations, keeping the folder
 // when it cannot be deleted so its row stays honest.
-func (a *App) removeManagedTool(id string, services ui.Services, dir string, done func()) {
-	a.runInstallJob(id, services, func(context.Context) error { return tools.Remove(dir) }, done)
+func (a *App) removeManagedTool(id string, dir string, done func()) {
+	a.runInstallJob(id, func(context.Context) error { return tools.Remove(dir) }, done)
 }
 
-func (a *App) installManagedRipgrep(services ui.Services) {
-	a.runInstallJob("ripgrep", services, func(ctx context.Context) error {
+func (a *App) installManagedRipgrep() {
+	a.runInstallJob("ripgrep", func(ctx context.Context) error {
 		return tools.InstallRipgrep(ctx, tools.RipgrepDir())
 	}, func() {
 		// The next find, and the file list, use the new binary.
@@ -67,8 +64,8 @@ func (a *App) installManagedRipgrep(services ui.Services) {
 	})
 }
 
-func (a *App) removeManagedRipgrep(services ui.Services) {
-	a.removeManagedTool("ripgrep", services, tools.RipgrepDir(), func() {
+func (a *App) removeManagedRipgrep() {
+	a.removeManagedTool("ripgrep", tools.RipgrepDir(), func() {
 		if a.find.cancel != nil {
 			a.find.cancel()
 		}
@@ -78,9 +75,10 @@ func (a *App) removeManagedRipgrep(services ui.Services) {
 	})
 }
 
-func (a *App) installManagedGopls(services ui.Services) {
-	a.runInstallJob("gopls", services, func(ctx context.Context) error {
-		return tools.InstallGopls(ctx, tools.GoplsDir())
+func (a *App) installManagedGopls() {
+	goEnv := a.goEnv()
+	a.runInstallJob("gopls", func(ctx context.Context) error {
+		return tools.InstallGopls(ctx, tools.GoplsDir(), goEnv)
 	}, func() {
 		if a.serverJobErr == "" {
 			a.retryServer(langGo)
@@ -88,7 +86,7 @@ func (a *App) installManagedGopls(services ui.Services) {
 	})
 }
 
-func (a *App) removeManagedGopls(services ui.Services) {
+func (a *App) removeManagedGopls() {
 	if a.serverJob {
 		return
 	}
@@ -99,7 +97,7 @@ func (a *App) removeManagedGopls(services ui.Services) {
 	sl.state, sl.err = langserver.Off, nil
 	gen := a.gen
 	dest := tools.GoplsDir()
-	a.runInstallJob("gopls", services, func(context.Context) error {
+	a.runInstallJob("gopls", func(context.Context) error {
 		if old != nil {
 			old.StopWait(2 * time.Second)
 		}
@@ -117,8 +115,8 @@ func findGopls(root string) (string, error) {
 	return languages.FindGopls(root, tools.GoplsPath())
 }
 
-func (a *App) installManagedTy(services ui.Services) {
-	a.runInstallJob("ty", services, func(ctx context.Context) error {
+func (a *App) installManagedTy() {
+	a.runInstallJob("ty", func(ctx context.Context) error {
 		return tools.InstallTy(ctx, tools.TyDir())
 	}, func() {
 		if a.serverJobErr == "" {
@@ -127,7 +125,7 @@ func (a *App) installManagedTy(services ui.Services) {
 	})
 }
 
-func (a *App) removeManagedTy(services ui.Services) {
+func (a *App) removeManagedTy() {
 	if a.serverJob {
 		return
 	}
@@ -138,7 +136,7 @@ func (a *App) removeManagedTy(services ui.Services) {
 	sl.state, sl.err = langserver.Off, nil
 	gen := a.gen
 	dest := tools.TyDir()
-	a.runInstallJob("ty", services, func(context.Context) error {
+	a.runInstallJob("ty", func(context.Context) error {
 		if old != nil {
 			old.StopWait(2 * time.Second)
 		}

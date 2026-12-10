@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/egoist/mygo/ui/editor"
@@ -19,6 +20,7 @@ import (
 	"revtrail/internal/glyph"
 	"revtrail/internal/langserver"
 	"revtrail/internal/languages"
+	"revtrail/internal/mdview"
 	"revtrail/internal/theme"
 	"revtrail/internal/widget"
 	"revtrail/internal/workspace"
@@ -33,104 +35,112 @@ const toolbarHeight = 32
 // toolbar, which stays as it is when the UI font grows.
 const toolbarFontSize = 13
 
-func (a *App) toolbar(c *ui.Context) {
+func (a *App) toolbar() {
+	c := ui.Current()
 	bar := c.TitleBar()
-	pal := theme.Of(c)
-	left := max(bar.Left, 6) + 6
-	if h, ok := a.host.(*windowHost); ok && bar.Left > 0 && placeTrafficLights(h.win) {
-		left = trafficLightsEnd
+	pal := theme.Of()
+	padding := func() s.Edges {
+		b := bar.Get()
+		left := max(b.Left, 6) + 6
+		if h, ok := a.host.(*windowHost); ok && b.Left > 0 && placeTrafficLights(h.win) {
+			left = trafficLightsEnd
+		}
+		return s.Edges{Right: b.Right + 6, Left: left}
 	}
-	ui.Row(c).FillWidth().Height(max(bar.Height, toolbarHeight)).Padding(0, bar.Right+6, 0, left).
-		Gap(4).AlignItems(ui.Center).Background(pal.TitleBar).BorderWidth(0, 0, 1, 0).BorderColor(pal.Hairline).DragWindow().Children(func() {
-		if a.root != "" {
-			a.projectTitle(c)
-			a.branchButton(c)
-		}
-		if a.git.root != "" {
-			if widget.IconButtonWithState(c, glyph.Pull, locales.BranchUpdate(), locales.BranchUpdate()+" ("+widget.KeyLabel("Cmd+", "T")+")", false, a.git.busy || len(a.tracked()) == 0, 5).Clicked() {
-				a.reviewUpdate()
-			}
-			if widget.IconButtonWithState(c, glyph.Push, locales.BranchPush(), locales.BranchPush()+" ("+widget.KeyLabel("Shift+Cmd+", "K")+")", false, a.git.busy, 5).Clicked() {
-				a.reviewPush()
-			}
-		} else {
-			if widget.IconButtonWithState(c, glyph.Back, "Go Back", "Go Back", false, len(a.hist.Back) == 0, 6).Clicked() {
-				a.goBack()
-			}
-			if widget.IconButtonWithState(c, glyph.Forward, "Go Forward", "Go Forward", false, len(a.hist.Forward) == 0, 6).Clicked() {
-				a.goForward()
-			}
-		}
-		ui.Box(c).Grow(1)
-		if widget.IconButton(c, glyph.Search, locales.Search(), commandLabel("Search Everywhere"), false).Clicked() {
-			a.searchEverywhere()
-		}
-		if widget.IconButton(c, glyph.Gear, locales.Settings(), locales.Settings(), false).Clicked() {
-			a.host.OpenSettings()
-		}
-
+	ui.Row().Style(s.Width(s.Fill), s.Height(func() float32 { return max(bar.Get().Height, toolbarHeight) }), s.Padding(padding), s.Gap(4), s.Align(s.Center), s.Background(pal.TitleBar), s.BorderColor(pal.Hairline), s.BorderWidth(0, 0, 1, 0)).DragWindow().Children(func() {
+		a.when(func() bool { return a.root != "" }, func() {
+			a.projectTitle()
+			a.branchButton()
+		})
+		a.when(func() bool { return a.git.root != "" }, func() {
+			widget.IconButtonWithState(glyph.Pull, locales.BranchUpdate(), locales.BranchUpdate()+" ("+widget.KeyLabel("Cmd+", "T")+")", false, a.flag(func() bool { return a.git.busy || len(a.tracked()) == 0 }), 5).OnClick(a.do(a.reviewUpdate))
+			widget.IconButtonWithState(glyph.Push, locales.BranchPush(), locales.BranchPush()+" ("+widget.KeyLabel("Shift+Cmd+", "K")+")", false, a.flag(func() bool { return a.git.busy }), 5).OnClick(a.do(a.reviewPush))
+		}, func() {
+			widget.IconButtonWithState(glyph.Back, "Go Back", "Go Back", false, a.flag(func() bool { return len(a.hist.Back) == 0 }), 6).OnClick(a.do(a.goBack))
+			widget.IconButtonWithState(glyph.Forward, "Go Forward", "Go Forward", false, a.flag(func() bool { return len(a.hist.Forward) == 0 }), 6).OnClick(a.do(a.goForward))
+		})
+		ui.Box().Style(s.Grow(1))
+		widget.IconButton(glyph.Search, locales.Search(), commandLabel("Search Everywhere"), false).OnClick(a.do(a.searchEverywhere))
+		widget.IconButton(glyph.Gear, locales.Settings(), locales.Settings(), false).OnClick(a.do(a.host.OpenSettings))
 	})
 }
 
 // statusBar is IntelliJ's: where the file is, as a path of folders that
 // each choose their row in the project view, what the app is doing, and
 // the editor's caret, line separator, encoding and indent.
-func (a *App) statusBar(c *ui.Context) {
-	pal := theme.Of(c)
-	ui.Row(c).Height(24).FillWidth().Padding(0, 10).Gap(10).AlignItems(ui.Center).
-		Background(pal.Toolbar).BorderWidth(1, 0, 0, 0).BorderColor(pal.Hairline).Children(func() {
-		ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).AlignItems(ui.Center).Clip().Children(func() { a.statusPath(c) })
-		a.activityView(c)
-		st := a.activeEditor()
-		d := a.docs[a.activePath()]
-		if st == nil || d == nil || d.buf == nil {
-			return
+func (a *App) statusBar() {
+	pal := theme.Of()
+	ui.Row().Style(s.Height(24), s.Width(s.Fill), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Background(pal.Toolbar), s.BorderColor(pal.Hairline), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2), s.Align(s.Center), s.Overflow(s.Clip)).Children(func() { a.live(a.statusPath) })
+		a.live(a.activityView)
+		on(a, func() *editor.State {
+			if st, d := a.activeEditor(), a.docs[a.activePath()]; st != nil && d != nil && d.buf != nil {
+				return st
+			}
+			return nil
+		}, func(st *editor.State) {
+			if st != nil {
+				a.editorStatus(st, a.docs[a.activePath()])
+			}
+		})
+	})
+}
+
+// editorStatus is the status bar's widgets of the editor st of d.
+func (a *App) editorStatus(st *editor.State, d *doc) {
+	if isMarkdown(d.path) {
+		stats := func() mdview.Stats {
+			st.Version()
+			return markdownWordStats(d)
 		}
-		if isMarkdown(d.path) {
-			stats := markdownWordStats(d)
-			statusWidget(c, "md-words",
-				fmt.Sprintf(locales.MdWords(), stats.Words),
-				fmt.Sprintf(locales.MdWordStatsTip(), stats.Words, stats.Chars, stats.CJK),
-			)
-		}
+		statusWidget("md-words",
+			func() string { return fmt.Sprintf(locales.MdWords(), stats().Words) },
+			func() string {
+				w := stats()
+				return fmt.Sprintf(locales.MdWordStatsTip(), w.Words, w.Chars, w.CJK)
+			},
+		)
+	}
+	statusWidget("caret", func() string {
 		pos := st.CursorPos()
 		line := st.Buffer.Line(pos.Line)
 		column := utf8.RuneCountInString(line[:min(pos.Col, len(line))]) + 1
-		if statusWidget(c, "caret", fmt.Sprintf("%d:%d", pos.Line+1, column), commandLabel("Go to Line")).Clicked() {
-			a.openQuickPanel(":")
-		}
-		separator := "LF"
+		return fmt.Sprintf("%d:%d", pos.Line+1, column)
+	}, func() string { return commandLabel("Go to Line") }).OnClick(a.do(func() {
+		a.openQuickPanel(":")
+	}))
+	statusWidget("line-separator", a.text(func() string {
 		if d.buf.LineEnding() == "\r\n" {
-			separator = "CRLF"
+			return "CRLF"
 		}
-		statusWidget(c, "line-separator", separator, locales.StatusLineSeparator())
-		encoding := "UTF-8"
+		return "LF"
+	}), locales.StatusLineSeparator)
+	statusWidget("encoding", a.text(func() string {
 		if d.bom {
-			encoding = "UTF-8 BOM"
+			return "UTF-8 BOM"
 		}
-		statusWidget(c, "encoding", encoding, locales.StatusEncoding())
-		statusWidget(c, "indent", indentLabel(st), locales.StatusIndent())
-	})
+		return "UTF-8"
+	}), locales.StatusEncoding)
+	statusWidget("indent", a.text(func() string { return indentLabel(st) }), locales.StatusIndent)
 }
 
 // statusPath is the status bar's path of the file, or of the row chosen
 // in the project view while it has the keyboard.
-func (a *App) statusPath(c *ui.Context) {
-	pal := theme.Of(c)
+func (a *App) statusPath() {
+	pal := theme.Of()
 	path := a.activePath()
-	if a.navigator == navFiles && !a.sidebarOff && a.treeRow >= 0 && a.treeRow < a.tree.Rows() {
-		selected := a.tree.Item(a.treeRow)
-		if !isPlaceholder(selected) && (path == "" || a.tree.List.Handle.FocusWithin(c)) {
+	if a.navigator == navFiles && !a.sidebarOff {
+		if selected, ok := a.treeSelected(); ok && !isPlaceholder(selected) && (path == "" || a.treeFocused()) {
 			path = selected
 		}
 	}
 	if d := a.docs[path]; d != nil && d.untitled {
-		ui.Text(c, d.name).FontSize(widget.FontSize(c, 12)).TextColor(pal.Muted).SingleLine()
+		ui.Text(d.name).Style(s.FontSize(widget.FontSize(12)), s.TextColor(pal.Muted), s.SingleLine(true))
 		return
 	}
 	if a.root == "" || !workspace.Within(a.root, path) {
 		if path != "" {
-			ui.Text(c, tildePath(path)).FontSize(widget.FontSize(c, 12)).TextColor(pal.Muted).SingleLine().Shrink(1)
+			ui.Text(tildePath(path)).Style(s.FontSize(widget.FontSize(12)), s.TextColor(pal.Muted), s.SingleLine(true), s.Shrink(1))
 		}
 		return
 	}
@@ -145,33 +155,27 @@ func (a *App) statusPath(c *ui.Context) {
 	}
 	for i, p := range crumbs {
 		if i > 0 {
-			glyph.Draw(c, glyph.Chevron, 9, pal.Dim)
+			glyph.Draw(glyph.Chevron, 9, pal.Dim)
 		}
-		b := ui.ButtonBase(c.Key(p)).Label(filepath.Base(p)).Tooltip(tildePath(p)).Height(20).Padding(0, 4).Gap(4).Radius(4).AlignItems(ui.Center).MinWidth(0).Shrink(1).KeepFocus()
-		if b.Hovered() {
-			b.Background(pal.Pill)
-		}
+		b := ui.ButtonBase().Key(p).Label(filepath.Base(p)).Tooltip(tildePath(p)).Style(s.Height(20), s.Padding(0, 4), s.Gap(4), s.Radius(4), s.Align(s.Center), s.MinWidth(0), s.Shrink(1), s.Hover(s.Background(pal.Pill))).KeepFocus()
 		b.Children(func() {
 			last := i == len(crumbs)-1
 			if p == a.root {
-				glyph.DrawFolder(c, 13)
+				glyph.DrawFolder(13)
 			} else if last && !a.isTreeDir(p) {
-				glyph.File(c, filepath.Base(p), 13)
+				glyph.File(filepath.Base(p), 13)
 			}
-			ui.Text(c, filepath.Base(p)).FontSize(widget.FontSize(c, 12)).TextColor(pal.Muted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+			ui.Text(filepath.Base(p)).Style(s.FontSize(widget.FontSize(12)), s.TextColor(pal.Muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 		})
-		b.OnClick(func() { a.selectInProject(p) })
+		b.OnClick(a.do(func() { a.selectInProject(p) }))
 	}
 }
 
 // statusWidget is one of the status bar's widgets on the right.
-func statusWidget(c *ui.Context, key, label, tip string) ui.Element {
-	b := ui.ButtonBase(c.Key(key)).Label(tip).Tooltip(tip).Height(20).Padding(0, 5).Radius(4).Center().Shrink(0).KeepFocus()
-	if b.Hovered() {
-		b.Background(theme.Of(c).Pill)
-	}
+func statusWidget[L, T s.StringValue](key string, label L, tip T) ui.Element {
+	b := ui.ButtonBase().Key(key).Label(tip).Tooltip(tip).Style(s.Height(20), s.Padding(0, 5), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Hover(s.Background(theme.Of().Pill))).KeepFocus()
 	b.Children(func() {
-		ui.Text(c, label).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).SingleLine()
+		ui.Text(label).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted), s.SingleLine(true))
 	})
 	return b
 }
@@ -193,142 +197,157 @@ func indentLabel(st *editor.State) string {
 	return fmt.Sprintf(locales.StatusSpaces(), size)
 }
 
-func titleMenuButton(c *ui.Context, label, tip string, open bool) ui.Element {
-	b := ui.ButtonBase(c.Key(label)).Label(label).Tooltip(tip).Height(26).Padding(0, 10).Gap(6).Radius(6).MinWidth(0).Shrink(1).KeepFocus()
-	if open || b.Hovered() || b.Pressed() {
-		b.Background(theme.Of(c).Pill)
-	}
-	return b
+func titleMenuButton(label, tip string, open func() bool) ui.Element {
+	return ui.ButtonBase().Key(label).Label(label).Tooltip(tip).Style(s.Height(26), s.Padding(0, 10), s.Gap(6), s.Radius(6), s.MinWidth(0), s.Shrink(1),
+		s.When(open, s.Background(theme.Of().Pill)), s.Hover(s.Background(theme.Of().Pill)), s.Pressed(s.Background(theme.Of().Pill))).KeepFocus()
 }
 
 type projectPicker struct {
-	open     bool
-	button   ui.Handle
-	query    string
-	selected int
-	list     ui.ListState
+	open   bool
+	button ui.Element
 }
 
-func titlePickerPanel(c *ui.Context, anchor ui.Rect, preferredWidth float32, open *bool, body func(float32)) {
-	width, height := c.Size()
-	w := min(preferredWidth, width-12)
-	top := anchor.Y + anchor.H + 4
-	ui.Overlay(c, func() {
-		back := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Modal()
-		back.OnClick(func() { *open = false })
-		panel := ui.Column(c).Absolute().Left(max(6, min(anchor.X, width-w-6))).Top(top).Width(w).Padding(6).Gap(4).Radius(7).
-			Background(theme.Of(c).Popover).Border(1, theme.Of(c).PopoverEdge).Shadow(0, 6, 20, 0, theme.Shade(.28))
-		panel.OnClick(func() {})
-		panel.Children(func() { body(height - top - 6) })
+// titlePickerPanel is a panel of a title bar's button anchor, as the
+// project and branch pickers: a press outside it closes it.
+func titlePickerPanel(a *App, anchor ui.Element, preferredWidth float32, open *bool, body func(available func() float32)) {
+	size := ui.Current().Size()
+	rect := anchor.Bounds()
+	width := func() float32 { return min(preferredWidth, size.Get().Width-12) }
+	top := rect.Y + rect.H + 4
+	ui.Overlay(func() {
+		back := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0)).Modal()
+		back.OnClick(a.do(func() { *open = false }))
+		// The panel goes inside the backdrop: what a Modal leaves out is inert.
+		back.Children(func() {
+			panel := ui.Column().Style(s.Position(s.Absolute), s.Left(func() float32 { return max(6, min(rect.X, size.Get().Width-width()-6)) }), s.Top(top), s.Width(width), s.Padding(6), s.Gap(4), s.Radius(7), s.Background(theme.Of().Popover), s.BorderWidth(1), s.BorderColor(theme.Of().PopoverEdge), s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 20, Spread: 0, Color: theme.Shade(.28)}))
+			panel.OnClick(a.do(func() {}))
+			panel.Children(func() { body(func() float32 { return size.Get().Height - top - 6 }) })
+		})
 	})
 }
 
-func (a *App) projectTitle(c *ui.Context) {
+func (a *App) projectTitle() {
 	p := &a.projectPicker
-	b := titleMenuButton(c, locales.MsgSwitchProject(), tildePath(a.root), p.open).Bind(&p.button)
-	b.OnClick(func() {
+	b := titleMenuButton(locales.MsgSwitchProject(), tildePath(a.root), a.flag(func() bool { return p.open })).Ref(&p.button)
+	b.OnClick(a.do(func() {
 		a.git.picker.open = false
 		p.open = !p.open
-		p.query = ""
-		p.selected = max(0, slices.Index(a.cfg.Recent, a.root))
-		p.list.ScrollTo(p.selected, ui.Center)
-	})
-	b.Padding(0, 8, 0, 4)
+	}))
+	b.Style(s.Padding(0, 8, 0, 4))
 	b.Children(func() {
-		projectBadge(c, a.root, 16)
-		ui.Text(c, filepath.Base(a.root)).FontSize(toolbarFontSize).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-		glyph.Draw(c, glyph.Restore, 16, theme.Of(c).Muted)
+		projectBadge(a.root, 16)
+		ui.Text(a.text(func() string { return filepath.Base(a.root) })).Style(s.FontSize(toolbarFontSize), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+		glyph.Draw(glyph.Restore, 16, theme.Of().Muted)
 	})
 }
 
-func (a *App) projectPickerPanel(c *ui.Context) {
+// openFolderItem is the project picker's last row, which opens the folder
+// chooser.
+const openFolderItem = "\x00open"
+
+func (a *App) projectPickerPanel() {
 	p := &a.projectPicker
-	titlePickerPanel(c, p.button.Bounds(c), 320, &p.open, func(available float32) {
-		pal := theme.Of(c)
-		var field ui.Element
-		ui.Row(c).FillWidth().Height(29).Padding(0, 6).Gap(5).AlignItems(ui.Center).Radius(4).Border(1, pal.PopoverEdge).Children(func() {
-			glyph.Draw(c, glyph.Search, 14, pal.Muted)
-			field = ui.TextInput(c.Key("project-search"), &p.query).Placeholder(locales.Search()).Label(locales.MsgRecentProjects()).Grow(1).MinWidth(0).AutoFocus().BorderWidth(0).Background(ui.Transparent)
-		})
-		var paths []string
-		query := strings.ToLower(strings.TrimSpace(p.query))
-		for _, path := range a.cfg.Recent {
-			if strings.Contains(strings.ToLower(tildePath(path)), query) {
-				paths = append(paths, path)
+	titlePickerPanel(a, p.button, 320, &p.open, func(available func() float32) {
+		pal := theme.Of()
+		query := ui.NewSignal("")
+		items := ui.NewMemoFunc(func() []string {
+			a.track()
+			q := strings.ToLower(strings.TrimSpace(query.Get()))
+			var paths []string
+			for _, path := range a.cfg.Recent {
+				if strings.Contains(strings.ToLower(tildePath(path)), q) {
+					paths = append(paths, path)
+				}
 			}
-		}
-		// The final row always opens the folder chooser.
-		last := len(paths)
-		p.selected = min(p.selected, last)
-		choose := func(i int) {
+			// The final row always opens the folder chooser.
+			return append(paths, openFolderItem)
+		}, slices.Equal)
+		selected := ui.NewSignal(max(0, slices.Index(a.cfg.Recent, a.root)))
+		var list *ui.ListElement[string, string]
+		choose := a.do(func() {
+			paths := items.Peek()
+			i := min(selected.Peek(), len(paths)-1)
 			p.open = false
-			if i == last {
+			if paths[i] == openFolderItem {
 				a.openFolderDialog()
 			} else {
 				a.openRecent(paths[i])
 			}
+		})
+		step := func(by int) {
+			selected.Set(max(0, min(len(items.Peek())-1, selected.Peek()+by)))
+			list.ScrollTo(selected.Peek(), s.Center)
 		}
-		previous := p.selected
-		switch {
-		case field.Shortcut(0, ui.KeyEscape):
-			p.open = false
-		case field.Shortcut(ui.Cmd, ui.KeyO):
-			choose(last)
-		case field.Submitted():
-			choose(p.selected)
-		case field.Changed():
-			p.selected = 0
-		case field.Shortcut(0, ui.KeyDown):
-			p.selected = min(last, p.selected+1)
-		case field.Shortcut(0, ui.KeyUp):
-			p.selected = max(0, p.selected-1)
-		}
-		if previous != p.selected {
-			p.list.ScrollTo(p.selected, ui.Center)
-		}
-		ui.List(c, &p.list, last+1, func(i int) {
+		ui.Row().Style(s.Width(s.Fill), s.Height(29), s.Padding(0, 6), s.Gap(5), s.Align(s.Center), s.Radius(4), s.BorderWidth(1), s.BorderColor(pal.PopoverEdge)).Children(func() {
+			glyph.Draw(glyph.Search, 14, pal.Muted)
+			ui.TextInput(query).Placeholder(locales.Search()).OnSubmit(a.do(choose)).OnChange(a.do(func() { selected.Set(0) })).
+				Key("project-search").Label(locales.MsgRecentProjects()).Style(s.Grow(1), s.MinWidth(0), s.BorderWidth(0), s.Background(s.Transparent)).AutoFocus().
+				OnKey(func(ev ui.KeyEvent) bool {
+					switch {
+					case ev.Mods == 0 && ev.Key == ui.KeyEscape:
+						a.do(func() { p.open = false })()
+					case ev.Mods == ui.Cmd && ev.Key == ui.KeyO:
+						selected.Set(len(items.Peek()) - 1)
+						choose()
+					case ev.Mods == 0 && ev.Key == ui.KeyDown:
+						step(1)
+					case ev.Mods == 0 && ev.Key == ui.KeyUp:
+						step(-1)
+					default:
+						return false
+					}
+					return true
+				})
+		})
+		list = ui.List(items, func(path string) string { return path }, func(path string, r ui.ListRow) {
 			label, tip := locales.MsgOpenFolder(), locales.MsgOpenFolder()
-			if i < last {
-				label, tip = projectLabel(a.cfg.Recent, paths[i]), tildePath(paths[i])
+			if path != openFolderItem {
+				label, tip = projectLabel(a.cfg.Recent, path), tildePath(path)
 			}
-			row := ui.ButtonBase(c.Key(i)).KeepFocus().FillWidth().Height(24).Padding(1, 8).Gap(6).Radius(4).AlignItems(ui.Center).Label(label).Tooltip(tip)
-			if i == p.selected {
-				row.Background(pal.ListSelection)
-			} else if row.Hovered() {
-				row.Background(pal.Pill)
-			}
-			if i == last && i > 0 {
-				row.BorderWidth(1, 0, 0, 0).BorderColor(pal.Separator)
+			row := ui.ButtonBase().KeepFocus().Style(s.Width(s.Fill), s.Height(24), s.Padding(1, 8), s.Gap(6), s.Radius(4), s.Align(s.Center),
+				s.Dynamic(func() s.Attr {
+					if selected.Get() == r.Index() {
+						return s.Background(pal.ListSelection)
+					}
+					return s.Hover(s.Background(pal.Pill))
+				})).Label(label).Tooltip(tip)
+			if path == openFolderItem && len(a.cfg.Recent) > 0 {
+				row.Style(s.BorderWidth(1, 0, 0, 0), s.BorderColor(pal.Separator))
 			}
 			row.Children(func() {
-				if i < last {
-					projectBadge(c, paths[i], 16)
+				if path != openFolderItem {
+					projectBadge(path, 16)
 				} else {
-					glyph.Draw(c, glyph.WelcomeOpen, 14, pal.Muted)
+					glyph.Draw(glyph.WelcomeOpen, 14, pal.Muted)
 				}
-				ui.Text(c, label).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
-				if i < last && paths[i] == a.root {
-					glyph.Draw(c, glyph.Check, 12, pal.Muted)
+				ui.Text(label).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Grow(1))
+				if path == a.root {
+					glyph.Draw(glyph.Check, 12, pal.Muted)
 				}
-				if i == last {
-					ui.Text(c, widget.KeyLabel("Cmd+", "O")).TextColor(pal.Muted)
+				if path == openFolderItem {
+					ui.Text(widget.KeyLabel("Cmd+", "O")).Style(s.TextColor(pal.Muted))
 				}
 			})
-			row.OnClick(func() { choose(i) })
-		}).FillWidth().Height(min(float32((last+1)*24), 360, max(24, available-50)))
+			row.OnClick(a.do(func() {
+				selected.Set(r.Index())
+				choose()
+			}))
+		})
+		list.Style(s.Width(s.Fill), s.Height(func() float32 { return min(float32(len(items.Get())*24), 360, max(24, available()-50)) }))
+		list.ScrollTo(selected.Peek(), s.Center)
 	})
 }
 
 // projectBadge is the project's tile, as IntelliJ's beside the project's
 // name: its initials on a color that its path picks.
-func projectBadge(c *ui.Context, root string, size float32) {
+func projectBadge(root string, size float32) {
 	sum := 0
 	for _, r := range root {
 		sum = sum*31 + int(r)
 	}
 	color := theme.ProjectBadges[(sum%len(theme.ProjectBadges)+len(theme.ProjectBadges))%len(theme.ProjectBadges)]
-	ui.Box(c).Size(size, size).Radius(5).Background(color).Center().Shrink(0).Children(func() {
-		ui.Text(c, projectInitials(filepath.Base(root))).FontSize(size * 0.5).Bold().TextColor(theme.OnAccent).SingleLine()
+	ui.Box().Style(s.Width(size), s.Height(size), s.Radius(5), s.Background(color), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Text(projectInitials(filepath.Base(root))).Style(s.FontSize(size*0.5), s.FontWeight(s.Bold), s.TextColor(theme.OnAccent), s.SingleLine(true))
 	})
 }
 
@@ -378,57 +397,55 @@ func (a *App) activeLang() (langKind, string) {
 
 // activityView is the pill in the middle of the toolbar, as Xcode's: what
 // the app is doing, and what went wrong.
-func (a *App) activityView(c *ui.Context) {
+func (a *App) activityView() {
 	kind, name := a.activeLang()
 	sl := a.langs[kind]
 	state, serverErr := sl.state, sl.err
 	retry := func() { a.retryServer(kind) }
-	pill := ui.Row(c).Height(16).MaxWidth(420).Shrink(1).Gap(5).AlignItems(ui.Center)
+	pill := ui.Row().Style(s.Height(16), s.MaxWidth(420), s.Shrink(1), s.Gap(5), s.Align(s.Center))
 	pill.Children(func() {
 		// The dot tells the state at a glance, as Peek's toolbar does: the
 		// accent while work goes on, red when it went wrong.
-		dot := theme.Of(c).Muted
+		dot := theme.Of().Muted
 		switch {
 		case a.finding, a.git.syncing != "", a.find.running, state == langserver.Starting:
-			dot = c.Theme().Accent
+			dot = s.Palette.Accent
 		case a.noticeError, state == langserver.Failed, a.watchErr != nil:
-			dot = theme.Of(c).Err
+			dot = theme.Of().Err
 		}
-		if dot != theme.Of(c).Muted {
-			ui.Box(c).Size(6, 6).Radius(3).Background(dot).Shrink(0)
+		if dot != theme.Of().Muted {
+			ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dot), s.NoShrink(true))
 		}
 		switch {
 		case a.finding:
-			ui.Spinner(c).FontSize(11)
-			ui.Text(c, a.findingLabel).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).SingleLine()
+			ui.Spinner().Style(s.FontSize(11))
+			ui.Text(a.findingLabel).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted), s.SingleLine(true))
 		case a.git.syncing != "":
-			ui.Spinner(c).FontSize(11)
-			ui.Text(c, a.git.syncing).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).SingleLine()
+			ui.Spinner().Style(s.FontSize(11))
+			ui.Text(a.git.syncing).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted), s.SingleLine(true))
 		case a.notice != "":
-			t := ui.Text(c, a.notice).FontSize(widget.FontSize(c, 12)).SingleLine().Shrink(1).Tooltip(a.notice)
+			t := ui.Text(a.notice).Style(s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.Shrink(1)).Tooltip(a.notice)
 			if a.noticeError {
-				t.TextColor(theme.Of(c).Err)
+				t.Style(s.TextColor(theme.Of().Err))
 			}
-			if state == langserver.Failed && ui.Button(c, locales.Retry()).Label(locales.MsgRetry()+name).Padding(0, 6).FontSize(widget.FontSize(c, 11)).Clicked() {
-				retry()
+			if state == langserver.Failed {
+				ui.Button(locales.Retry()).Label(locales.MsgRetry()+name).Style(s.Padding(0, 6), s.FontSize(widget.FontSize(11))).OnClick(a.do(retry))
 			}
 		case a.find.running:
-			ui.Spinner(c).FontSize(11)
-			ui.Text(c, locales.Searching()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted)
+			ui.Spinner().Style(s.FontSize(11))
+			ui.Text(locales.Searching()).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted))
 		case state == langserver.Starting:
-			ui.Spinner(c).FontSize(11)
-			ui.Text(c, locales.MsgStarting()+name+"…").FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted)
+			ui.Spinner().Style(s.FontSize(11))
+			ui.Text(locales.MsgStarting()+name+"…").Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted))
 		case state == langserver.Failed:
 			msg := name + " unavailable"
 			if serverErr != nil {
 				msg = name + ": " + widget.ShortErr(serverErr)
 			}
-			ui.Text(c, msg).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Err).SingleLine().Shrink(1)
-			if ui.Button(c, locales.Retry()).Label(locales.MsgRetry()+name).Padding(0, 6).FontSize(widget.FontSize(c, 11)).Clicked() {
-				retry()
-			}
+			ui.Text(msg).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Err), s.SingleLine(true), s.Shrink(1))
+			ui.Button(locales.Retry()).Label(locales.MsgRetry()+name).Style(s.Padding(0, 6), s.FontSize(widget.FontSize(11))).OnClick(a.do(retry))
 		case a.watchErr != nil:
-			ui.Text(c, locales.MsgNotWatchingForChanges()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Tooltip(a.watchErr.Error())
+			ui.Text(locales.MsgNotWatchingForChanges()).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted)).Tooltip(a.watchErr.Error())
 		}
 	})
 }

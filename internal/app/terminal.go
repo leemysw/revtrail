@@ -1,12 +1,11 @@
 // INPUT: mygo 终端控件与 terminalide。
-// OUTPUT: 终端面板、标签、分屏与启动（编辑器底色），终端链接（路径、file:// 与编辑器 URL）在 Revtrail 中打开，Move To 底部 / 右侧，以及编辑区与底部 / 右侧工具窗口（Notifications 在上、Terminal 在下）的分栏。
+// OUTPUT: 终端面板、标签与启动（编辑器底色，分成标签组见 terminal_groups.go），终端链接（路径、file:// 与编辑器 URL）在 Revtrail 中打开，Move To 底部 / 右侧，以及编辑区与底部 / 右侧工具窗口（Notifications 在上、Terminal 在下）的分栏。
 // POS: Terminal 工具窗口（底部或右侧）与编辑区四周工具窗口的布局。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
 package app
 
 import (
-	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -17,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -55,13 +55,12 @@ type termPanel struct {
 	selection terminalSelection
 	open      bool // the Terminal tool window is shown
 	view      panelView
-	log       bool    // the Git tool window is shown
-	maximized toolWin // the tool window taking the editors' place
-	tabs      []*termTab
-	active    *termTab
-	pct       float32 // the editors' share of the height, as a percentage
-	rightPct  float32 // the editors' share of the width beside the right panel
-	lastShown *termTab
+	log       bool        // the Git tool window is shown
+	maximized toolWin     // the tool window taking the editors' place
+	layout    *termLayout // the groups of tabs (terminal_groups.go); nil without a terminal
+	group     *termGroup  // the group last used, which New Terminal adds to
+	pct       float32     // the editors' share of the height, as a percentage
+	rightPct  float32     // the editors' share of the width beside the right panel
 	profiles  []termProfile
 	agents    []termProfile
 	agent     int
@@ -70,14 +69,15 @@ type termPanel struct {
 	loading   bool  // the emulator's library is loading
 	loadErr   error // it could not
 	focus     *termPane
-	focused   bool // a terminal had the keyboard in the last frame
+	focused   bool         // a terminal had the keyboard in the last frame
+	dropTo    stripeTarget // the stripe the Terminal's button is dragged over (tool_window_bar.go)
 }
 
-// Each session tab owns its split layout and remembers the focused terminal.
+// termTab is a tab of the Terminal, as IntelliJ's: one terminal.
 type termTab struct {
-	name   string
-	layout *termLayout
-	active *termPane
+	name string // as the tab bar shows it, "Local (2)"
+	base string // the name of what it runs, "Local", numbered into name
+	pane *termPane
 }
 
 // termPane is one terminal.
@@ -86,6 +86,7 @@ type termPane struct {
 	title   string
 	command []string
 	dir     string
+	find    termFind // the find bar (terminal_find.go)
 }
 
 // newTerm makes a terminal running the user's shell in the workspace.
@@ -184,9 +185,23 @@ func (a *App) newTerm(p *termPane) error {
 			})
 		},
 		OpenLink: func(link string) bool { return a.openTermLink(p, link) },
+		OnKey: func(mods ui.Modifiers, key ui.Key) bool {
+			if !termFindKey(mods, key) {
+				return false
+			}
+			a.openTermFind(p)
+			return true
+		},
+		OnSearch: func(s terminal.SearchStatus) {
+			a.post.Post(func() {
+				if a.gen == gen {
+					p.find.status = s
+				}
+			})
+		},
 	})
 	if err != nil {
-		if len(a.term.tabs) == 0 {
+		if a.term.layout == nil {
 			a.term.closeIDE()
 		}
 		return err
@@ -290,12 +305,12 @@ func (a *App) moveTerminal(right bool) {
 // options and stripe button menus have it.
 func (a *App) terminalMoveTo(m *ui.Menu) {
 	m.Submenu(locales.ToolMoveTo(), func(sub *ui.Menu) {
-		if sub.Item(locales.ToolSideBottom()).Checked(!a.cfg.TerminalRight).Chosen() {
+		sub.Item(locales.ToolSideBottom()).Checked(!a.cfg.TerminalRight).OnClick(a.do(func() {
 			a.moveTerminal(false)
-		}
-		if sub.Item(locales.ToolSideRight()).Checked(a.cfg.TerminalRight).Chosen() {
+		}))
+		sub.Item(locales.ToolSideRight()).Checked(a.cfg.TerminalRight).OnClick(a.do(func() {
 			a.moveTerminal(true)
-		}
+		}))
 	})
 }
 
@@ -327,8 +342,8 @@ func (a *App) showTerminal() {
 	tp := &a.term
 	a.openTerminalWindow(panelTerminal)
 	a.focusEditor = nil
-	if tp.active != nil {
-		tp.focus = tp.active.active
+	if t := tp.current(); t != nil {
+		tp.focus = t.pane
 	} else if !tp.loading {
 		a.newTerminalTab()
 	}
@@ -349,6 +364,12 @@ func (a *App) newTerminalTabIn(dir string) {
 func (a *App) startTerminal(profile termProfile) { a.startTerminalIn(profile, "") }
 
 func (a *App) startTerminalIn(profile termProfile, dir string) {
+	a.openTerminal(profile, dir, a.term.group, termInto)
+}
+
+// openTerminal starts profile in dir, the workspace when "", in a tab put
+// at side of g.
+func (a *App) openTerminal(profile termProfile, dir string, g *termGroup, side termSide) {
 	if a.root == "" {
 		return
 	}
@@ -364,133 +385,39 @@ func (a *App) startTerminalIn(profile termProfile, dir string) {
 			a.note(locales.MsgCouldNotStartATerminal()+err.Error(), true)
 			return
 		}
-		name := profile.name
-		for i := 2; slices.ContainsFunc(tp.tabs, func(t *termTab) bool { return t.name == name }); i++ {
-			name = fmt.Sprintf("%s (%d)", profile.name, i)
-		}
-		tab := &termTab{name: name, layout: &termLayout{pane: p}, active: p}
-		tp.tabs = append(tp.tabs, tab)
-		tp.active = tab
+		tab := &termTab{name: tp.uniqueTermName(profile.name), base: profile.name, pane: p}
+		tp.placeTab(tab, g, side)
 		if tp.open && tp.view == panelTerminal {
 			tp.focus = p
 		}
 	})
 }
 
-func (a *App) splitTerminal() { a.splitTerminalPane(false) }
-
-func (a *App) splitTerminalPane(below bool) {
-	tp := &a.term
-	tab := tp.active
-	if tab == nil {
-		a.newTerminalTab()
-		return
-	}
-	old := tab.active
-	dir := old.dir
-	if cwd := old.term.Dir(); filepath.IsAbs(cwd) && (len(old.command) == 0 || old.command[0] != "ssh") {
-		dir = cwd
-	}
-	p := &termPane{command: old.command, dir: dir, title: tab.name}
-	if err := a.newTerm(p); err != nil {
-		a.note(locales.MsgCouldNotStartATerminal()+err.Error(), true)
-		return
-	}
-	n := tab.layout.node(old)
-	*n = termLayout{first: &termLayout{pane: old}, second: &termLayout{pane: p}, pct: 50, below: below}
-	a.openTerminalWindow(panelTerminal)
-	tab.active, tp.focus = p, p
-}
-
-type termLayout struct {
-	pane          *termPane
-	first, second *termLayout
-	below         bool
-	pct           float32
-}
-
-func (n *termLayout) node(p *termPane) *termLayout {
-	if n.pane != nil {
-		if n.pane == p {
-			return n
-		}
-		return nil
-	}
-	if v := n.first.node(p); v != nil {
-		return v
-	}
-	return n.second.node(p)
-}
-func (n *termLayout) leaves(out []*termPane) []*termPane {
-	if n.pane != nil {
-		return append(out, n.pane)
-	}
-	return n.second.leaves(n.first.leaves(out))
-}
-func (n *termLayout) remove(p *termPane) *termLayout {
-	if n.pane == p {
-		return nil
-	}
-	if n.pane != nil {
-		return n
-	}
-	n.first = n.first.remove(p)
-	n.second = n.second.remove(p)
-	if n.first == nil {
-		return n.second
-	}
-	if n.second == nil {
-		return n.first
-	}
-	return n
-}
-
+// closePane closes the tab of p, as its shell exits.
 func (a *App) closePane(p *termPane) {
-	tp := &a.term
-	for _, tab := range tp.tabs {
-		if tab.layout.node(p) == nil {
-			continue
-		}
-		if tab.layout.pane == p {
-			a.closeTermTab(tab)
-			return
-		}
-		p.term.Close()
-		tab.layout = tab.layout.remove(p)
-		if tab.active == p {
-			tab.active = tab.layout.leaves(nil)[0]
-			if tp.active == tab && tp.open && tp.view == panelTerminal {
-				tp.focus = tab.active
-			}
-		}
-		return
+	if t := a.term.tabOf(p); t != nil {
+		a.closeTermTab(t)
 	}
 }
 
 func (a *App) closeTermTab(tab *termTab) {
 	tp := &a.term
-	i := slices.Index(tp.tabs, tab)
-	if i < 0 {
+	if tp.groupOf(tab) == nil {
 		return
 	}
-	tp.tabs = slices.Delete(tp.tabs, i, i+1)
-	for _, p := range tab.layout.leaves(nil) {
-		p.term.Close()
-	}
-	if tp.active != tab {
-		return
-	}
-	tp.active = nil
-	tp.focus = nil
-	if len(tp.tabs) == 0 {
+	tab.pane.term.Close()
+	tp.takeTab(tab)
+	switch {
+	case tp.layout == nil:
+		tp.focus = nil
 		tp.closeIDE()
 		if tp.view == panelTerminal {
 			a.hideTerminal()
 		}
-	} else {
-		tp.active = tp.tabs[min(i, len(tp.tabs)-1)]
+	case tp.focus == tab.pane:
+		tp.focus = nil
 		if tp.open && tp.view == panelTerminal {
-			tp.focus = tp.active.active
+			tp.focus = tp.current().pane
 		}
 	}
 }
@@ -498,11 +425,9 @@ func (a *App) closeTermTab(tab *termTab) {
 // closeTerminals ends every terminal, as the workspace closes.
 func (a *App) closeTerminals() {
 	a.term.closeIDE()
-	for _, tab := range a.term.tabs {
-		for _, p := range tab.layout.leaves(nil) {
-			if p.term != nil {
-				p.term.Close()
-			}
+	for _, tab := range a.term.tabs() {
+		if tab.pane.term != nil {
+			tab.pane.term.Close()
 		}
 	}
 	pct := a.term.pct
@@ -636,7 +561,32 @@ func (a *App) openTermLink(p *termPane, link string) bool {
 // Terminal, when it is moved there, and at the bottom the Terminal or
 // the Git tool window, under the editors and the right ones both. A
 // maximized tool window takes the place of all.
-func (a *App) editorsAndPanel(c *ui.Context, editors func()) {
+// panelLayout is which tool windows are around the editors.
+type panelLayout struct {
+	maximized          int // 0, or 1 for the Terminal, 2 for Git
+	notices, termRight bool
+	bottom             int // 0, or 1 for the Terminal, 2 for Git
+}
+
+func (a *App) panelLayout() panelLayout {
+	tp := &a.term
+	switch {
+	case tp.maximized == terminalWin && tp.open:
+		return panelLayout{maximized: 1}
+	case tp.maximized == gitWin && tp.log:
+		return panelLayout{maximized: 2}
+	}
+	l := panelLayout{notices: a.notices.open, termRight: tp.open && a.cfg.TerminalRight}
+	switch {
+	case tp.open && !a.cfg.TerminalRight:
+		l.bottom = 1
+	case tp.log:
+		l.bottom = 2
+	}
+	return l
+}
+
+func (a *App) editorsAndPanel(editors func()) {
 	tp := &a.term
 	if tp.pct <= 0 {
 		tp.pct = float32(a.cfg.EditorPanelPct())
@@ -644,119 +594,112 @@ func (a *App) editorsAndPanel(c *ui.Context, editors func()) {
 	if tp.rightPct <= 0 {
 		tp.rightPct = float32(a.cfg.EditorRightPanelPct())
 	}
-	switch {
-	case tp.maximized == terminalWin && tp.open:
-		a.terminalPanel(c)
-		return
-	case tp.maximized == gitWin && tp.log:
-		a.gitPanel(c)
-		return
-	}
-	terminalRight := tp.open && a.cfg.TerminalRight
-	var right func()
-	switch {
-	case a.notices.open && terminalRight:
-		right = func() {
-			widget.SplitPanes(c, ui.SplitVerticalPercent, &a.notices.pct, func() { a.notificationsPanel(c) }, func() { a.terminalPanel(c) }).Fill()
+	on(a, a.panelLayout, func(l panelLayout) {
+		switch l.maximized {
+		case 1:
+			a.terminalPanel()
+			return
+		case 2:
+			a.gitPanel()
+			return
 		}
-	case a.notices.open:
-		right = func() { a.notificationsPanel(c) }
-	case terminalRight:
-		right = func() { a.terminalPanel(c) }
-	}
-	top := editors
-	if right != nil {
-		top = func() {
-			// The editors' background meets the right tool windows' in
-			// the dark appearance: GoLand draws the separator color
-			// between them.
-			if widget.SplitPanesLine(c, theme.Of(c).Separator, ui.SplitPercent, &tp.rightPct, editors, right).Fill().Changed() {
-				a.cfg.RightPanelPct = float64(tp.rightPct)
-				a.saveConfigSoon()
+		var right func()
+		switch {
+		case l.notices && l.termRight:
+			right = func() {
+				widget.SplitPanes(ui.SplitVerticalPercent, bind(a, &a.notices.pct, nil), a.notificationsPanel, a.terminalPanel).Style(style.Width(style.Fill), style.Height(style.Fill))
+			}
+		case l.notices:
+			right = a.notificationsPanel
+		case l.termRight:
+			right = a.terminalPanel
+		}
+		top := editors
+		if right != nil {
+			top = func() {
+				// The editors' background meets the right tool windows' in
+				// the dark appearance: GoLand draws the separator color
+				// between them.
+				share := bind(a, &tp.rightPct, func() {
+					a.cfg.RightPanelPct = float64(tp.rightPct)
+					a.saveConfigSoon()
+				})
+				widget.SplitPanesLine(theme.Of().Separator, ui.SplitPercent, share, editors, right).Style(style.Width(style.Fill), style.Height(style.Fill))
 			}
 		}
-	}
-	var bottom func()
-	switch {
-	case tp.open && !a.cfg.TerminalRight:
-		bottom = func() { a.terminalPanel(c) }
-	case tp.log:
-		bottom = func() { a.gitPanel(c) }
-	}
-	if bottom == nil {
-		top()
-		return
-	}
-	if widget.SplitPanes(c, ui.SplitVerticalPercent, &tp.pct, top, bottom).Grow(1).FillWidth().Changed() {
-		a.cfg.PanelPct = float64(tp.pct)
-		a.saveConfigSoon()
-	}
+		var bottom func()
+		switch l.bottom {
+		case 1:
+			bottom = a.terminalPanel
+		case 2:
+			bottom = a.gitPanel
+		}
+		if bottom == nil {
+			top()
+			return
+		}
+		share := bind(a, &tp.pct, func() {
+			a.cfg.PanelPct = float64(tp.pct)
+			a.saveConfigSoon()
+		})
+		widget.SplitPanes(ui.SplitVerticalPercent, share, top, bottom).Style(style.Grow(1), style.Width(style.Fill))
+	})
 }
 
 // terminalPanel is the Terminal tool window: GoLand draws it in the
 // editor's background, its split's divider or the toolbar's border when
-// maximized its edge.
-func (a *App) terminalPanel(c *ui.Context) {
+// maximized its edge. Its terminals' groups have each a tab bar; Output,
+// Tasks and the terminal while it loads, the one of the group last used.
+func (a *App) terminalPanel() {
 	tp := &a.term
-	panel := ui.Column(c.Key("terminal-window")).Fill().Background(theme.Of(c).Editor)
+	panel := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(theme.Of().Editor))
 	panel.Children(func() {
-		a.terminalHeader(c)
-		ui.Column(c).Grow(1).FillWidth().Children(func() {
+		on(a, func() any {
 			switch {
 			case tp.view == panelTasks:
-				a.taskView(c)
+				return "tasks"
 			case tp.view == panelOutput:
-				a.logView(c)
+				return "output"
 			case tp.loadErr != nil:
-				a.message(c, locales.TerminalUnavailable(), tp.loadErr.Error(), "", nil)
+				return tp.loadErr
 			case tp.loading:
-				ui.Row(c).Grow(1).FillWidth().Center().Gap(8).Children(func() {
-					ui.Spinner(c)
-					ui.Text(c, locales.MsgLoadingTheTerminal()).TextColor(theme.Of(c).Muted)
-				})
-			case tp.active != nil:
-				a.paneSplit(c, tp.active, tp.active.layout)
+				return "loading"
+			case tp.layout != nil:
+				return tp.layout.shape()
 			}
+			return nil
+		}, func(any) {
+			if tp.view == panelTerminal && tp.loadErr == nil && !tp.loading && tp.layout != nil {
+				a.termGroups(tp.layout)
+				return
+			}
+			always := func() bool { return true }
+			a.terminalHeader(func() *termGroup { return tp.group }, always, always)
+			ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+				switch {
+				case tp.view == panelTasks:
+					a.taskView()
+				case tp.view == panelOutput:
+					a.logView()
+				case tp.loadErr != nil:
+					a.message(locales.TerminalUnavailable(), tp.loadErr.Error(), "", nil)
+				case tp.loading:
+					ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
+						ui.Spinner()
+						ui.Text(locales.MsgLoadingTheTerminal()).Style(style.TextColor(theme.Of().Muted))
+					})
+				}
+			})
 		})
 	})
-	focused := tp.view == panelTerminal && panel.FocusWithin()
-	if focused && !tp.focused {
-		a.saveOnFocusLoss()
-	}
-	tp.focused = focused
-}
-
-func (a *App) paneSplit(c *ui.Context, tab *termTab, n *termLayout) {
-	if n.pane != nil {
-		a.termPaneView(c, tab, n.pane)
-		return
-	}
-	split := ui.SplitPercent
-	if n.below {
-		split = ui.SplitVerticalPercent
-	}
-	widget.SplitPanes(c.Key(n), split, &n.pct, func() { a.paneSplit(c, tab, n.first) }, func() { a.paneSplit(c, tab, n.second) }).Fill()
-}
-
-func (a *App) termPaneView(c *ui.Context, tab *termTab, p *termPane) {
-	tp := &a.term
-	box := ui.Column(c.Key(p)).Grow(1).Fill()
-	if tab.layout.pane == nil && tab.active == p {
-		box.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, c.Theme().Accent, 0)
-		})
-	}
-	var paneFocused bool
-	box.Children(func() {
-		v := terminal.View(c, p.term).Grow(1).Fill().Label(locales.MsgTerminal()+p.title).FocusBind(&tp.focus, p)
-		paneFocused = v.FocusWithin()
-		if paneFocused {
-			tab.active = p
+	ui.Watch(func() bool { a.track(); return tp.view == panelTerminal && panel.FocusWithin() }, func(focused, _ bool) {
+		if focused && !tp.focused {
+			a.saveOnFocusLoss()
+		}
+		if tp.focused != focused {
+			a.do(func() { tp.focused = focused })()
 		}
 	})
-	if a.cfg.TermDimUnfocused && !paneFocused {
-		box.Opacity(0.72)
-	}
 }
 
 func (a *App) terminalScrollMultiplier() terminal.ScrollMultiplier {
@@ -798,14 +741,12 @@ func (a *App) applyTerminalPrefs() {
 		cos = terminal.CopyOnSelectClipboard
 	}
 	scroll := a.terminalScrollMultiplier()
-	for _, tab := range a.term.tabs {
-		for _, p := range tab.layout.leaves(nil) {
-			if p.term != nil {
-				p.term.SetFont(a.terminalFont())
-				p.term.SetCopyOnSelect(cos)
-				p.term.SetMinimumContrast(float32(a.cfg.TermMinContrast))
-				p.term.SetScrollMultiplier(scroll)
-			}
+	for _, tab := range a.term.tabs() {
+		if p := tab.pane; p.term != nil {
+			p.term.SetFont(a.terminalFont())
+			p.term.SetCopyOnSelect(cos)
+			p.term.SetMinimumContrast(float32(a.cfg.TermMinContrast))
+			p.term.SetScrollMultiplier(scroll)
 		}
 	}
 }

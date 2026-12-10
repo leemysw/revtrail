@@ -17,7 +17,7 @@ func TestTrashConfirmationDialog(t *testing.T) {
 
 	open := func() {
 		h.a.requestTrash(path)
-		h.tt.Frame()
+		h.frame()
 		bounds, ok := h.tt.Find(locales.Cancel())
 		if !ok || bounds.Y < harnessHeight/3 {
 			t.Fatalf("expected Cancel in the centered dialog, got %v", bounds)
@@ -26,7 +26,7 @@ func TestTrashConfirmationDialog(t *testing.T) {
 	for _, key := range []ui.Key{ui.KeyEscape, ui.KeyEnter} {
 		open()
 		h.tt.Key(0, key)
-		h.tt.Frame()
+		h.frame()
 		if h.a.actionConfirm != nil {
 			t.Fatalf("%v left the dialog open", key)
 		}

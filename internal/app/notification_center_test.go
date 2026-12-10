@@ -1,10 +1,11 @@
 package app
 
 import (
+	"github.com/egoist/mygo/ui"
 	"image/color"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 
 	"revtrail/internal/theme"
 	"revtrail/locales"
@@ -21,7 +22,7 @@ func TestGitNotificationsGoToTheNotificationsToolWindow(t *testing.T) {
 	}
 
 	h.a.gitFetch() // no remote to fetch from
-	h.tt.Frame()
+	h.frame()
 	msg := locales.GitNoRemotes()
 	if !h.tt.HasText(msg) || !h.a.notices.unread {
 		t.Fatalf("no balloon %q (unread %v): %v", msg, h.a.notices.unread, h.tt.Texts())
@@ -30,7 +31,7 @@ func TestGitNotificationsGoToTheNotificationsToolWindow(t *testing.T) {
 		t.Fatal("the notification also shows in the status bar")
 	}
 	h.tt.Advance(balloonTime)
-	h.tt.Frame()
+	h.frame()
 	if h.tt.HasText(msg) {
 		t.Fatal("the balloon did not hide")
 	}
@@ -38,13 +39,13 @@ func TestGitNotificationsGoToTheNotificationsToolWindow(t *testing.T) {
 	if err := h.tt.Click("Show Notifications"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText(msg) || h.a.notices.unread {
 		t.Fatalf("the window does not list %q (unread %v): %v", msg, h.a.notices.unread, h.tt.Texts())
 	}
 	// Shown, the window takes new notifications without a balloon.
 	h.a.notify("second", false)
-	h.tt.Frame()
+	h.frame()
 	if h.a.notices.balloon != nil || h.a.notices.unread || !h.tt.HasText("second") {
 		t.Fatalf("balloon %v, unread %v", h.a.notices.balloon, h.a.notices.unread)
 	}
@@ -54,7 +55,7 @@ func TestGitNotificationsGoToTheNotificationsToolWindow(t *testing.T) {
 	if err := h.tt.ChooseMenuItem(locales.NotificationsClearAll()); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if h.tt.HasText(msg) || !h.tt.HasText(locales.NotificationsEmpty()) {
 		t.Fatalf("not cleared: %v", h.tt.Texts())
 	}
@@ -66,16 +67,16 @@ func TestNotificationErrorsStayAndActionsDismiss(t *testing.T) {
 	h := newHarness(t, writeTree(t, map[string]string{"a.txt": "a"}))
 	ran := false
 	h.a.notify("Git: it failed", true, action{"Show Output", func() { ran = true }})
-	h.tt.Frame()
+	h.frame()
 	h.tt.Advance(3 * balloonTime)
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("Git: it failed") || !h.a.notices.unreadErr {
 		t.Fatalf("the error's balloon hid: %v", h.tt.Texts())
 	}
 	if err := h.tt.Click("Show Output"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if !ran || len(h.a.notices.list) != 0 || h.tt.HasText("Git: it failed") {
 		t.Fatalf("ran %v, left %d", ran, len(h.a.notices.list))
 	}
@@ -92,7 +93,7 @@ func TestRightToolWindowsDivider(t *testing.T) {
 	if err := h.tt.Click("Show Notifications"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	notes, ok1 := h.tt.Find(locales.NotificationsHide())
 	tasks, ok2 := h.tt.Find(locales.TermHide())
 	if !ok1 || !ok2 || notes.Y >= tasks.Y {
@@ -113,12 +114,12 @@ func TestRightToolWindowsDivider(t *testing.T) {
 		t.Fatal("no divider in the separator color left of the right tool windows")
 	}
 	before := h.a.term.rightPct
-	h.tt.Move(float32(line), y)
-	h.tt.Frame()
-	h.tt.Press(float32(line), y)
-	h.tt.Move(float32(line)-100, y)
-	h.tt.Release(float32(line)-100, y)
-	h.tt.Frame()
+	h.tt.MoveTo(ui.Point{X: float32(line), Y: y})
+	h.frame()
+	h.tt.Press(ui.Point{X: float32(line), Y: y}, 0)
+	h.tt.MoveTo(ui.Point{X: float32(line) - 100, Y: y})
+	h.tt.Release(ui.Point{X: float32(line) - 100, Y: y})
+	h.frame()
 	if h.a.term.rightPct >= before || h.a.cfg.RightPanelPct != float64(h.a.term.rightPct) {
 		t.Fatalf("the divider did not drag: %v -> %v", before, h.a.term.rightPct)
 	}
@@ -136,13 +137,13 @@ func TestDragTerminalButtonBetweenStripes(t *testing.T) {
 		}
 		x, y := b.X+b.W/2, b.Y+b.H/2
 		toY := float32(harnessHeight / 2)
-		h.tt.Press(x, y)
+		h.tt.Press(ui.Point{X: x, Y: y}, 0)
 		for i := float32(1); i <= 4; i++ {
-			h.tt.Move(x+(toX-x)*i/4, y+(toY-y)*i/4)
-			h.tt.Frame()
+			h.tt.MoveTo(ui.Point{X: x + (toX-x)*i/4, Y: y + (toY-y)*i/4})
+			h.frame()
 		}
-		h.tt.Release(toX, toY)
-		h.tt.Frame()
+		h.tt.Release(ui.Point{X: toX, Y: toY})
+		h.frame()
 	}
 	drag(harnessWidth - 16)
 	if !h.a.cfg.TerminalRight || h.a.term.open {
@@ -165,6 +166,6 @@ func TestTerminalUsesTheEditorBackground(t *testing.T) {
 	}
 }
 
-func rgba(c ui.Color) color.RGBA {
+func rgba(c s.Color) color.RGBA {
 	return color.RGBA{c.R, c.G, c.B, c.A}
 }

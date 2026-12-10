@@ -55,7 +55,7 @@ func (h *harness) press(name string) {
 				h.t.Fatalf("%q has no key", name)
 			}
 			h.tt.Key(cmd.shortcutMods, cmd.shortcutKey)
-			h.tt.Frame()
+			h.frame()
 			return
 		}
 	}
@@ -65,7 +65,7 @@ func (h *harness) press(name string) {
 func (h *harness) caretAt(line, col int) {
 	h.t.Helper()
 	h.a.activeEditor().GoTo(editor.Pos{Line: line, Col: col})
-	h.tt.Frame()
+	h.frame()
 }
 
 // Implementation(s) goes to the one implementation, and Type
@@ -148,22 +148,22 @@ func TestQuickDefinitionAndParameterInfo(t *testing.T) {
 	h.open("a.go")
 	h.caretAt(2, 8)
 	h.press("Quick Definition")
-	h.settle(func() bool { h.tt.Frame(); return h.tt.HasText(":4") })
+	h.settle(func() bool { h.frame(); return h.tt.HasText(":4") })
 	if h.a.activePath() != a {
 		t.Fatalf("Quick Definition went to %s", h.a.activePath())
 	}
 	// Escape closes the card, and so does moving the caret.
 	h.tt.Key(0, ui.KeyEscape)
-	h.settle(func() bool { h.tt.Frame(); return !h.tt.HasText(":4") })
+	h.settle(func() bool { h.frame(); return !h.tt.HasText(":4") })
 	h.press("Quick Definition")
-	h.settle(func() bool { h.tt.Frame(); return h.tt.HasText(":4") })
+	h.settle(func() bool { h.frame(); return h.tt.HasText(":4") })
 	h.caretAt(0, 0)
-	h.settle(func() bool { h.tt.Frame(); return !h.tt.HasText(":4") })
+	h.settle(func() bool { h.frame(); return !h.tt.HasText(":4") })
 
 	h.caretAt(2, 8)
 	f.sig = &lsp.Signature{Label: "F(x int, y string)", Start: 9, End: 17}
 	h.press("Parameter Info")
-	h.settle(func() bool { h.tt.Frame(); return h.tt.HasText("y string") })
+	h.settle(func() bool { h.frame(); return h.tt.HasText("y string") })
 	f.sig = nil
 	h.press("Parameter Info")
 	h.settle(func() bool { return h.a.notice == locales.MsgNoParameterInfo() })
@@ -218,11 +218,11 @@ func TestLastEditAndRecentLocations(t *testing.T) {
 	h.open("a.txt")
 	h.caretAt(20, 0)
 	h.tt.Type("x")
-	h.tt.Frame()
+	h.frame()
 	h.open("b.txt")
 	h.caretAt(0, 0)
 	h.tt.Type("y")
-	h.tt.Frame()
+	h.frame()
 	if len(h.a.edits.List) != 2 {
 		t.Fatalf("edits %v", h.a.edits.List)
 	}

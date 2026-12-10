@@ -1,5 +1,5 @@
 // INPUT: App 全部状态。
-// OUTPUT: view：每帧的总绘制、全局快捷键分派与编辑器按键绑定。
+// OUTPUT: view：窗口界面的总构建、全局快捷键分派与编辑器按键绑定。
 // POS: 界面的根；新面板从这里挂入。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -12,9 +12,11 @@ import (
 	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
+	"revtrail/internal/mergeui"
 	"revtrail/internal/widget"
 	"revtrail/locales"
 )
@@ -79,130 +81,194 @@ var startTime = time.Now()
 
 var startTrace = os.Getenv("REVTRAIL_TRACE_STARTUP") != ""
 
-func (a *App) view(c *ui.Context) {
-	defer a.syncTerminalSelection()
+func (a *App) view() {
+	c := ui.Current()
 	if startTrace {
 		startTrace = false
 		a.logf("startup: first frame built %v after process start", time.Since(startTime).Round(time.Millisecond))
 	}
-	a.syncIdleSaveSettings()
-	a.applyAppearance(c)
-	c.SetTheme(a.theme)
-	a.services = c.Services()
+	a.services = services{c}
+	a.appearance()
 	vibrant := c.Vibrancy()
-	if vibrant {
-		defer c.Root().Background(ui.Transparent)
-	}
-	// Cmd held makes hovers links to definitions; letting it go ends one.
-	a.hover.cmd = c.Modifiers()&ui.Cmd != 0
-	if !a.hover.cmd {
-		a.hideLink()
-	}
-	if a.root == "" && a.hasWelcome && len(a.docs) == 0 {
-		// The primary main window hides without a folder; its welcome
-		// window and folderless project windows show these actions.
-		if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyN) {
-			a.host.OpenProjectWindow("")
-		} else if c.Shortcut(ui.Cmd, ui.KeyO) {
-			a.openFolderDialog()
-		} else if c.Shortcut(ui.Cmd, ui.KeyW) {
-			a.host.CloseWindow()
+	c.Root().Style(s.Dynamic(func() s.Attr {
+		if vibrant.Get() {
+			return s.Background(s.Transparent)
 		}
-		a.welcomeWindow(c)
-		return
-	}
-	if !a.hasModalOpen() {
-		a.shortcuts(c)
-	}
-	root := ui.Column(c).Fill()
-	target := float32(1)
-	if a.sidebarOff || a.root == "" {
-		target = 0
-	}
-	progress := min(max(root.AnimateTo("sidebar", target, ui.Animation{Spring: ui.SpringOptions{Duration: 250 * time.Millisecond}}), 0), 1)
-	root.Children(func() {
-		a.toolbar(c)
-		a.projectTabBar(c)
-		ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Children(func() {
-			if a.root != "" {
-				a.toolWindowBar(c)
-			}
-			ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
-				a.editorsAndPanel(c, func() {
-					if progress == 0 {
-						a.editorArea(c)
-						return
-					}
-					shownWidth := a.sidebarW * progress
-					if widget.SplitPanes(c, ui.Split, &shownWidth, func() { a.navigatorPane(c) }, func() { a.editorArea(c) }).Fill().Changed() && !a.sidebarOff && progress == 1 {
-						a.sidebarW = shownWidth
-						a.cfg.SidebarWidth = a.sidebarW
-						a.saveConfigSoon()
-					}
+		return s.Attr{}
+	}))
+	// Cmd held makes hovers links to definitions; letting it go ends one.
+	ui.Watch(func() bool { return c.Modifiers()&ui.Cmd != 0 }, func(cmd, _ bool) {
+		a.hover.cmd = cmd
+		if !cmd {
+			a.hideLink()
+		}
+	})
+	a.shortcuts()
+	on(a, a.welcomeOnly, func(welcome bool) {
+		if welcome {
+			// The primary main window hides without a folder; its welcome
+			// window and folderless project windows show these actions.
+			a.welcomeWindow()
+			return
+		}
+		a.workbench()
+	})
+}
+
+// welcomeOnly reports whether the window shows the welcome actions alone:
+// the primary main window without a folder.
+func (a *App) welcomeOnly() bool {
+	return a.root == "" && a.hasWelcome && len(a.docs) == 0
+}
+
+// workbench is the window of a project: its bars, panes, and what opens
+// over them.
+func (a *App) workbench() {
+	a.sidebarSize = ui.NewSignal(a.sidebarW)
+	progress := ui.AnimateTo(func() float32 {
+		if a.track(); a.sidebarOff || a.root == "" {
+			return 0
+		}
+		return 1
+	}, ui.Animation{Spring: ui.SpringOptions{Duration: 250 * time.Millisecond}})
+	ui.Watch(func() float32 { return min(max(progress.Get(), 0), 1) }, func(p, _ float32) {
+		a.sidebarSize.Set(a.sidebarW * p)
+	})
+	ui.Watch(a.sidebarSize.Get, func(w, _ float32) {
+		if a.sidebarOff || !progress.Settled() || progress.Peek() != 1 || w == a.sidebarW {
+			return
+		}
+		a.sidebarW = w
+		a.cfg.SidebarWidth = w
+		a.saveConfigSoon()
+	})
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		a.toolbar()
+		a.projectTabBar()
+		ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Stretch)).Children(func() {
+			a.when(func() bool { return a.root != "" }, a.toolWindowBar)
+			area := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill))
+			a.toolWindowDropArea(area)
+			area.Children(func() {
+				a.editorsAndPanel(func() {
+					ui.Show(func() bool { return progress.Get() > 0 }, func() {
+						widget.SplitPanes(ui.Split, a.sidebarSize, a.navigatorPane, a.editorArea).Style(s.Width(s.Fill), s.Height(s.Fill))
+					}, a.editorArea)
 				})
 			})
-			if a.root != "" {
-				a.rightToolWindowBar(c)
-				a.notificationBalloon(c)
-			}
+			a.when(func() bool { return a.root != "" }, func() {
+				a.rightToolWindowBar()
+				a.notificationBalloon()
+			})
 		})
-		a.statusBar(c)
+		a.statusBar()
 	})
-	if a.git.push != nil {
-		a.pushPanel(c, a.git.push)
-	}
-	if a.git.merge != nil {
-		a.mergePanel(c, a.git.merge)
-	}
-	if a.term.dialog != nil {
-		a.terminalDialog(c)
-	}
-	if a.quick.open || a.find.open {
-		a.searchPopup(c)
-	}
-	if a.projectPicker.open {
-		a.projectPickerPanel(c)
-	} else if a.git.picker.open {
-		a.branchPickerPanel(c)
-	}
+	on(a, func() *pushWindow { return a.git.push }, func(w *pushWindow) {
+		if w != nil {
+			a.pushPanel(w)
+		}
+	})
+	on(a, func() *mergeui.Window { return a.git.merge }, func(m *mergeui.Window) {
+		if m != nil {
+			a.mergePanel(m)
+		}
+	})
+	on(a, func() *termDialog { return a.term.dialog }, func(d *termDialog) {
+		if d != nil {
+			a.terminalDialog()
+		}
+	})
+	a.when(func() bool { return a.quick.open || a.find.open }, a.searchPopup)
+	a.when(func() bool { return a.recentPop.open }, a.recentFilesPopup)
+	on(a, func() int {
+		switch {
+		case a.projectPicker.open:
+			return 1
+		case a.git.picker.open:
+			return 2
+		}
+		return 0
+	}, func(k int) {
+		switch k {
+		case 1:
+			a.projectPickerPanel()
+		case 2:
+			a.branchPickerPanel()
+		}
+	})
+	on(a, a.modalKey, func(k any) {
+		switch k := k.(type) {
+		case *confirmation:
+			k.dialog(a.do)
+		case *gitPrompt:
+			a.gitPromptModal()
+		case *refactorPopup:
+			a.refactorPopupView()
+		case *gitChoiceDialog:
+			a.gitChoiceModal()
+		case *remotesDialog:
+			a.remotesModal()
+		case *cloneDialog:
+			a.cloneModal()
+		case *rebaseDialog:
+			a.rebaseModal()
+		case string:
+			switch k {
+			case "stashes":
+				a.stashesModal()
+			case "compare":
+				a.compareBranchesModal()
+			case "history":
+				a.fileHistoryModal()
+			case "trust":
+				q := confirmation{
+					message: locales.TrustFolderQuestion(), detail: locales.TrustBanner(filepath.Base(a.root)),
+					actions: []action{
+						{locales.TrustFolder(), a.trust},
+						{locales.NotNow(), func() {
+							a.trustAsk, a.trustDismissed = false, true
+							a.afterTrust = nil
+						}},
+					},
+				}
+				q.dialog(a.do)
+			}
+		}
+	})
+}
+
+// modalKey is the modal open over the window, the first of them that is:
+// what it is, or a pointer to its state, so that another one shows anew.
+func (a *App) modalKey() any {
 	switch {
 	case a.confirm != nil:
 		if a.confirm.inWindow {
-			a.confirm.dialog(c.Key("unsaved-confirmation"))
+			return a.confirm
 		}
 	case a.actionConfirm != nil:
-		a.actionConfirm.dialog(c.Key("destructive-confirmation"))
+		return a.actionConfirm
 	case a.git.prompt != nil:
-		a.gitPromptModal(c)
+		return a.git.prompt
 	case a.refactorPopup != nil:
-		a.refactorPopupView(c)
+		return a.refactorPopup
 	case a.git.choice != nil:
-		a.gitChoiceModal(c)
+		return a.git.choice
 	case a.git.remoteDialog != nil:
-		a.remotesModal(c)
+		return a.git.remoteDialog
 	case a.git.clone != nil:
-		a.cloneModal(c)
+		return a.git.clone
 	case a.git.rebase != nil:
-		a.rebaseModal(c)
+		return a.git.rebase
 	case a.git.stashes.open:
-		a.stashesModal(c)
+		return "stashes"
 	case a.git.compare.open:
-		a.compareBranchesModal(c)
+		return "compare"
 	case a.git.fileHistory.open:
-		a.fileHistoryModal(c)
+		return "history"
 	case a.trustAsk:
-		q := confirmation{
-			message: locales.TrustFolderQuestion(), detail: locales.TrustBanner(filepath.Base(a.root)),
-			actions: []action{
-				{locales.TrustFolder(), a.trust},
-				{locales.NotNow(), func() {
-					a.trustAsk, a.trustDismissed = false, true
-					a.afterTrust = nil
-				}},
-			},
-		}
-		q.dialog(c.Key("trust-confirmation"))
+		return "trust"
 	}
+	return nil
 }
 
 // hasModalOpen reports whether any overlay dialog or modal picker is open
@@ -215,6 +281,7 @@ func (a *App) hasModalOpen() bool {
 		a.confirm != nil ||
 		a.trustAsk ||
 		a.quick.open ||
+		a.recentPop.open ||
 		a.find.open ||
 		a.git.picker.open ||
 		a.projectPicker.open ||
@@ -229,74 +296,117 @@ func (a *App) hasModalOpen() bool {
 		a.git.fileHistory.open
 }
 
-// shortcuts handles the app's keys wherever the focus is.
-func (a *App) shortcuts(c *ui.Context) {
+// keyHit is a key with its modifiers.
+type keyHit struct {
+	m ui.Modifiers
+	k ui.Key
+}
+
+// shortcuts takes the app's keys wherever the focus is: each key that
+// handleKeys asks for runs it, with the state of the app as it is then.
+func (a *App) shortcuts() {
+	var keys []keyHit
+	collect := func(m ui.Modifiers, k ui.Key) bool {
+		if h := (keyHit{m, k}); !slices.Contains(keys, h) {
+			keys = append(keys, h)
+		}
+		return false
+	}
+	a.handleKeys(collect, true, false)
+	a.handleKeys(collect, false, false)
+	a.handleKeys(collect, false, true)
+	for _, h := range keys {
+		ui.Shortcut(h.m, h.k, func() {
+			defer a.touch()
+			hit := func(m ui.Modifiers, k ui.Key) bool { return h == keyHit{m, k} }
+			if a.welcomeOnly() {
+				a.handleKeys(hit, false, true)
+			} else if !a.hasModalOpen() {
+				a.handleKeys(hit, a.term.open && a.term.focused, false)
+			}
+		})
+	}
+}
+
+// handleKeys runs what key, pressed, asks for: inTerm while a terminal
+// has the keyboard, welcome in a window of the welcome actions alone.
+func (a *App) handleKeys(key func(ui.Modifiers, ui.Key) bool, inTerm, welcome bool) {
+	if welcome {
+		switch {
+		case key(ui.Cmd|ui.Shift, ui.KeyN):
+			a.host.OpenProjectWindow("")
+		case key(ui.Cmd, ui.KeyO):
+			a.openFolderDialog()
+		case key(ui.Cmd, ui.KeyW):
+			a.host.CloseWindow()
+		}
+		return
+	}
 	// While a terminal has the keyboard, the shell gets the keys with
 	// Control and Alt: the app asks for none of them, as asking takes
 	// the key (Alt+Left moves by words there, Control+- undoes).
-	inTerm := a.term.open && a.term.focused
 	if inTerm {
 		sessionMods := ui.Cmd
 		if runtime.GOOS != "darwin" {
 			sessionMods = ui.Ctrl | ui.Shift
 		}
 		switch {
-		case c.Shortcut(sessionMods, ui.KeyT):
+		case key(sessionMods, ui.KeyT):
 			a.newTerminalTab()
 			return
-		case c.Shortcut(sessionMods, ui.KeyW):
-			if a.term.active != nil {
-				a.closePane(a.term.active.active)
+		case key(sessionMods, ui.KeyW):
+			if t := a.term.current(); t != nil {
+				a.closeTermTab(t)
 			}
 			return
-		case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyD):
-			a.splitTerminalPane(true)
+		case key(ui.Cmd|ui.Shift, ui.KeyD):
+			a.splitTerminal(termDown)
 			return
-		case c.Shortcut(ui.Cmd, ui.KeyD):
-			a.splitTerminal()
+		case key(ui.Cmd, ui.KeyD):
+			a.splitTerminal(termRight)
 			return
-		case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketRight):
+		case key(ui.Cmd|ui.Shift, ui.KeyBracketRight):
 			a.cycleTerminal(1)
 			return
-		case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketLeft):
+		case key(ui.Cmd|ui.Shift, ui.KeyBracketLeft):
 			a.cycleTerminal(-1)
 			return
-		case c.Shortcut(ui.Shift, ui.KeyEscape):
+		case key(ui.Shift, ui.KeyEscape):
 			a.hideTerminal()
 			return
 		}
 	}
 	switch {
-	case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyY):
+	case key(ui.Cmd|ui.Shift, ui.KeyY):
 		a.toggleTerminal()
-	case c.Shortcut(ui.Cmd|ui.Shift, ui.Key1):
+	case key(ui.Cmd|ui.Shift, ui.Key1):
 		a.showWelcome = true
-	case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP):
+	case key(ui.Cmd|ui.Shift, ui.KeyP):
 		a.openPalette()
-	case c.Shortcut(ui.Cmd, ui.KeyT):
+	case key(ui.Cmd, ui.KeyT):
 		if a.git.root != "" {
 			a.reviewUpdate()
 		} else {
 			a.openQuickPanel("#")
 		}
-	case c.Shortcut(ui.Ctrl, ui.KeyBackquote):
+	case key(ui.Ctrl, ui.KeyBackquote):
 		a.toggleTerminal()
-	case c.Shortcut(ui.Cmd, ui.KeyBackslash):
+	case key(ui.Cmd, ui.KeyBackslash):
 		if inTerm {
-			a.splitTerminal()
+			a.splitTerminal(termRight)
 		} else {
 			a.splitActive(sideRight)
 		}
-	case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyBackslash):
+	case key(ui.Cmd|ui.Shift, ui.KeyBackslash):
 		a.splitActive(sideBottom)
 	}
 	for _, cmd := range commands() {
 		if cmd.shortcutKey == 0 || (inTerm && ((cmd.shortcutMods&ui.Ctrl != 0 && cmd.shortcutKey != ui.KeyBackquote) || cmd.shortcutKey == ui.KeyW)) {
 			continue
 		}
-		hit := c.Shortcut(cmd.shortcutMods, cmd.shortcutKey)
+		hit := key(cmd.shortcutMods, cmd.shortcutKey)
 		for _, k := range commandAliases[cmd.name] {
-			hit = hit || !inTerm && c.Shortcut(k.m, k.k)
+			hit = hit || !inTerm && key(k.m, k.k)
 		}
 		if hit {
 			cmd.run(a)
@@ -305,18 +415,18 @@ func (a *App) shortcuts(c *ui.Context) {
 	if inTerm {
 		return
 	}
-	back := c.Shortcut(ui.Ctrl|ui.Cmd, ui.KeyLeft)
-	fwd := c.Shortcut(ui.Ctrl|ui.Cmd, ui.KeyRight)
+	back := key(ui.Ctrl|ui.Cmd, ui.KeyLeft)
+	fwd := key(ui.Ctrl|ui.Cmd, ui.KeyRight)
 	next := false
 	prev := false
 	if runtime.GOOS == "darwin" {
-		next = c.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketRight) || next
-		prev = c.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketLeft) || prev
+		next = key(ui.Cmd|ui.Shift, ui.KeyBracketRight) || next
+		prev = key(ui.Cmd|ui.Shift, ui.KeyBracketLeft) || prev
 	} else {
-		back = c.Shortcut(ui.Alt, ui.KeyLeft) || back
-		fwd = c.Shortcut(ui.Alt, ui.KeyRight) || fwd
-		next = c.Shortcut(ui.Ctrl, ui.KeyPageDown) || next
-		prev = c.Shortcut(ui.Ctrl, ui.KeyPageUp) || prev
+		back = key(ui.Alt, ui.KeyLeft) || back
+		fwd = key(ui.Alt, ui.KeyRight) || fwd
+		next = key(ui.Ctrl, ui.KeyPageDown) || next
+		prev = key(ui.Ctrl, ui.KeyPageUp) || prev
 	}
 	switch {
 	case back:
@@ -328,14 +438,14 @@ func (a *App) shortcuts(c *ui.Context) {
 	case prev:
 		a.cycleTab(-1)
 	}
-	if c.Shortcut(ui.Cmd, ui.KeyF) {
+	if key(ui.Cmd, ui.KeyF) {
 		if st := a.activeEditor(); st != nil {
 			st.Run(editor.Find)
 		}
 	}
-	if c.Shortcut(0, ui.KeyEscape) {
-		if a.navigator == navFiles && !a.sidebarOff && !a.quick.open && !a.filter.speed.composing() {
-			if a.filter.speed.active() || a.filter.field.Focused(c) || a.filtering() {
+	if key(0, ui.KeyEscape) {
+		if a.navigator == navFiles && !a.sidebarOff && !a.quick.open && !false {
+			if a.filter.speed.active() || a.filter.field.Focused() || a.filtering() {
 				a.filter.speed = treeSearch{}
 				a.filter.query = ""
 				a.filter.toList = true

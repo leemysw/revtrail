@@ -26,6 +26,7 @@ import (
 
 	"revtrail/internal/config"
 	"revtrail/internal/git"
+	"revtrail/internal/goenv"
 	"revtrail/internal/hexui"
 	"revtrail/internal/langserver"
 	"revtrail/internal/languages"
@@ -61,13 +62,19 @@ type langSlot struct {
 // App is the reader's state. It lives on the UI thread: background work
 // hands its results back through post, which runs them there.
 type App struct {
-	post         platform.Scheduler // runs fn on the UI thread, then redraws
-	host         platform.Desktop   // the window and the desktop around it
-	windowWidth  int
-	windowHeight int
-	startLSP     func(logf func(string, ...any)) langserver.Starter
-	cfg          *config.Config
-	logf         func(string, ...any)
+	rev               *ui.Signal[uint64] // the state's version: touch changes it, track reads it (bridge.go)
+	touching, retouch bool
+	syncs             map[*func()]bool   // what keeps a view's state with the app's (sync)
+	onTouch           func()             // runs as the state changes: the windows follow it (windows.sync)
+	post              platform.Scheduler // runs fn on the UI thread, then redraws
+	host              platform.Desktop   // the window and the desktop around it
+	windowWidth       int
+	windowHeight      int
+	pythonStamp       string // the project's environment as watchPython last saw it
+	python            string // the project's Python interpreter, as saved: relative inside the project, "" for Automatic
+	startLSP          func(logf func(string, ...any), goEnv goenv.Settings) langserver.Starter
+	cfg               *config.Config
+	logf              func(string, ...any)
 
 	// The workspace.
 	root       string // as the user opened it
@@ -77,12 +84,9 @@ type App struct {
 	wsCtx      context.Context
 	wsCancel   context.CancelFunc
 	dirs       map[string]*dirState
-	tree       ui.OutlineState[string]
-	treeRow    int
-	treeSel    ui.Selection[string] // the items chosen in the tree
-	treeAnchor string               // the item a Shift-click chooses from
-	cutFiles   []string             // the files Cut put on the clipboard, which Paste moves
-	reveal     string               // a path to choose in the tree once its row shows
+	tree       fileTree
+	cutFiles   []string // the files Cut put on the clipboard, which Paste moves
+	reveal     string   // a path to choose in the tree once its row shows
 	filter     treeFilter
 	watchErr   error
 	watching   bool
@@ -125,7 +129,6 @@ type App struct {
 
 	hover         hoverState
 	task          *taskRun
-	taskList      ui.ListState
 	term          termPanel
 	logs          logs.Store
 	settings      settingsState
@@ -134,6 +137,7 @@ type App struct {
 	problems      problemsState
 	quick         quickOpen
 	recent        []string // the files shown, most recently last, for Recent Files
+	recentPop     recentPopup
 	confirm       *confirmation
 	actionConfirm *confirmation
 	createEntry   *entryPrompt
@@ -143,9 +147,10 @@ type App struct {
 	navigator        int // the sidebar's navigator
 	sidebarOff       bool
 	avatars          map[string]*avatarEntry // authors' pictures, by email
-	services         ui.Services             // the window's clipboard and browser, for menus built without a context
+	sidebarSize      *ui.Signal[float32]     // the sidebar's width as shown, as it animates and is dragged
+	services         services                // the window's clipboard and browser, for menus built without a context
 	projectPicker    projectPicker
-	branchHandle     ui.Handle // the toolbar's branch, under which the branch picker shows
+	branchAnchor     ui.Element // the toolbar's branch, under which the branch picker shows
 	welcomeNote      string
 	showWelcome      bool   // the welcome window over an open workspace
 	hasWelcome       bool   // this app owns the welcome window
@@ -157,8 +162,7 @@ type App struct {
 	restoringSession bool
 	theme            *ui.Theme
 	edTheme          *editor.Theme
-	themeDark        bool
-	themeAccent      ui.Color
+	edThemes         [2]*editor.Theme // the editors' themes, light and dark
 	avatarClock      uint64
 	notifyBadge      int
 	notifyBounceID   int
@@ -282,12 +286,13 @@ func newApp(cfg *config.Config) *App {
 		wsCancel: wsCancel,
 		docs:     map[string]*doc{},
 		dirs:     map[string]*dirState{},
-		post:     platform.SchedulerFunc(func(fn func()) { fn() }),
+		rev:      ui.NewSignal(uint64(0)),
 		host:     platform.NoDesktop{},
 		startLSP: languages.StartGopls,
-		treeRow:  -1,
+		tree:     newFileTree(),
 		sidebarW: 260,
 	}
+	a.setPost(platform.SchedulerFunc(func(fn func()) { fn() }))
 	if cfg.SidebarWidth >= 160 {
 		a.sidebarW = cfg.SidebarWidth
 	}
@@ -296,8 +301,6 @@ func newApp(cfg *config.Config) *App {
 		a.logs.Add(slog.LevelInfo, "app", message)
 		log.Print(message)
 	}
-	a.tree.List.Selected = &a.treeRow
-	a.tree.List.Selection = &a.treeSel
 	a.resetLayout()
 	a.find.init()
 	return a
@@ -378,6 +381,7 @@ func (a *App) openWorkspace(dir string) {
 		a.wsCancel()
 	}
 	a.wsCtx, a.wsCancel = context.WithCancel(context.Background())
+	a.python = a.cfg.Workspaces[root].PythonInterpreter
 	a.resetGoServer()
 	a.resetTypeScriptServer()
 	a.resetPythonServer()
@@ -387,6 +391,7 @@ func (a *App) openWorkspace(dir string) {
 	a.langs[langCMake].server = languages.NewCMakeServer(root, a.serverStateCallback(langCMake, "cmake-language-server", gen, a.langs[langCMake].epoch), diag, a.serverLog("cmake-language-server"))
 	a.loadDir(root)
 	a.startWatch()
+	a.watchPython()
 	a.restoreSession()
 	a.startGit()
 	a.windowWidth, a.windowHeight = config.WorkspaceSize(a.cfg.Workspaces[root])
@@ -415,7 +420,6 @@ func (a *App) closeWorkspace() {
 	a.cancelNav()
 	a.stopGoTask()
 	a.task = nil
-	a.taskList = ui.ListState{}
 	a.closeTerminals()
 	for _, d := range a.docs {
 		d.closeHTMLPreview()
@@ -431,11 +435,9 @@ func (a *App) closeWorkspace() {
 	}
 	a.root, a.realRoot = "", ""
 	a.dirs = map[string]*dirState{}
-	a.tree = ui.OutlineState[string]{}
-	a.treeRow = -1
-	a.treeSel = ui.Selection[string]{}
-	a.tree.List.Selected = &a.treeRow
-	a.tree.List.Selection = &a.treeSel
+	// The tree shows the sets it was given: empty them, not replace them.
+	a.tree.Open.Clear()
+	a.chooseInTree("")
 	a.cutFiles = nil
 	a.reveal = ""
 	a.filter = treeFilter{}
@@ -1004,7 +1006,7 @@ func (a *App) newEditor(g *group, d *doc) *editor.State {
 		Label:    d.name,
 		Bindings: editorBindings(),
 		Theme:    a.edTheme,
-		DiffBase: d.gitBase,
+		DiffBase: diffBase(d),
 	}
 	a.applyEditorPrefs(st)
 	if d.buf.Version() == d.diagnosticVersion {
@@ -1013,7 +1015,7 @@ func (a *App) newEditor(g *group, d *doc) *editor.State {
 	st.OnDefinition = func(offset int) { a.goToDefinition(g, d, offset) }
 	st.ContextMenu = func(menu *ui.Menu) { a.editorMenu(menu, g, d, st) }
 	st.OnHover = func(r editor.HoverRequest) { a.hoverAt(d, st, r) }
-	st.RenderHover = func(c *ui.Context, panel ui.Element, h *editor.HoverCard) { a.renderHover(c, st, panel, h) }
+	st.RenderHover = func(panel ui.Element, h *editor.HoverCard) { a.renderHover(st, panel, h) }
 	return st
 }
 

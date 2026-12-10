@@ -63,7 +63,7 @@ func TestRunFixedArgumentsAndWorkingDirectory(t *testing.T) {
 	root := t.TempDir()
 	for _, kind := range []Kind{Build, Test} {
 		output := &Output{}
-		if err := Run(context.Background(), executable, root, kind, output); err != nil {
+		if err := Run(context.Background(), executable, root, nil, kind, output); err != nil {
 			t.Fatal(err)
 		}
 		text, _ := output.Snapshot()
@@ -71,7 +71,7 @@ func TestRunFixedArgumentsAndWorkingDirectory(t *testing.T) {
 			t.Fatalf("output: %q", text)
 		}
 	}
-	if err := Run(context.Background(), executable, root, Kind("custom"), &Output{}); err == nil {
+	if err := Run(context.Background(), executable, root, nil, Kind("custom"), &Output{}); err == nil {
 		t.Fatal("accepted unsupported task")
 	}
 }
@@ -79,13 +79,13 @@ func TestRunFixedArgumentsAndWorkingDirectory(t *testing.T) {
 func TestRunCancellationAndFailure(t *testing.T) {
 	executable, _ := os.Executable()
 	t.Setenv("REVTRAIL_TASK_HELPER", "fail")
-	if err := Run(context.Background(), executable, t.TempDir(), Build, &Output{}); err == nil {
+	if err := Run(context.Background(), executable, t.TempDir(), nil, Build, &Output{}); err == nil {
 		t.Fatal("exit error lost")
 	}
 	t.Setenv("REVTRAIL_TASK_HELPER", "wait")
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
-	if err := Run(ctx, executable, t.TempDir(), Test, &Output{}); !errors.Is(err, context.DeadlineExceeded) {
+	if err := Run(ctx, executable, t.TempDir(), nil, Test, &Output{}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("cancel: %v", err)
 	}
 }
@@ -134,7 +134,7 @@ func TestRunCancelsDescendants(t *testing.T) {
 	defer cancel()
 	finished := make(chan error, 1)
 	root := t.TempDir()
-	go func() { finished <- Run(ctx, executable, root, Test, &Output{}) }()
+	go func() { finished <- Run(ctx, executable, root, nil, Test, &Output{}) }()
 	conn, err := listener.Accept()
 	if err != nil {
 		t.Fatal("child never connected:", err)

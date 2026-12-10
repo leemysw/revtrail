@@ -19,15 +19,15 @@ func TestEditorGroupKeyboardNavigation(t *testing.T) {
 	right := h.a.focus
 	b := h.open("b.txt")
 	right.eds[b.path].Select(3, 3)
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(0, ui.KeyF6)
-	h.tt.Frame()
+	h.frame()
 	if h.a.focus != left || h.a.activeEditor().Cursor() != 2 {
 		t.Fatalf("next editor: focus=%d left=%d cursor=%d pending=%v", h.a.focus.id, left.id, h.a.activeEditor().Cursor(), h.a.focusGroupTarget)
 	}
 	h.a.runCommand("Focus Previous Editor") // Shift+F6 is Rename
-	h.tt.Frame()
-	h.tt.Frame()
+	h.frame()
+	h.frame()
 	if h.a.focus != right || h.a.activeEditor().Cursor() != 3 {
 		t.Fatal("previous editor did not wrap preserving cursor")
 	}
@@ -36,12 +36,12 @@ func TestEditorGroupKeyboardNavigation(t *testing.T) {
 	h.a.quick.query = ">Move Tab to Next Editor"
 	h.a.rankQuick()
 	h.a.chooseQuick(0)
-	h.tt.Frame()
+	h.frame()
 	if h.a.focus != left || !left.has(b.path) || right.has(b.path) || h.a.docs[b.path] != b || h.a.confirm != nil {
 		t.Fatal("move lost shared buffer or did not focus destination")
 	}
 	h.a.moveTabToNextEditor()
-	h.tt.Frame()
+	h.frame()
 	if !right.has(b.path) || h.a.focus != right {
 		t.Fatal("move did not advance")
 	}
@@ -54,13 +54,13 @@ func TestEditorGroupMoveRemovesEmptySource(t *testing.T) {
 	h.a.splitActive(sideRight)
 	source := h.a.focus
 	h.a.moveTabToNextEditor()
-	h.tt.Frame()
+	h.frame()
 	if len(h.a.groups()) != 1 || h.a.focus != original || source.has(d.path) || h.a.docs[d.path] != d {
 		t.Fatal("empty source not removed safely")
 	}
 	h.tt.Key(0, ui.KeyF6)
 	h.a.runCommand("Focus Previous Editor") // Shift+F6 is Rename
-	h.tt.Frame()
+	h.frame()
 	h.a.moveTabToNextEditor()
 	if h.a.focus != original || !original.has(d.path) {
 		t.Fatal("single-group no-op changed tabs")
@@ -96,43 +96,43 @@ func TestEditorGroupFocusNonTextViews(t *testing.T) {
 				destination.hexPreview = map[string]bool{d.path: true}
 			}
 			h.a.requestGroupFocus(source)
-			h.tt.Frame()
-			h.tt.Frame()
+			h.frame()
+			h.frame()
 			if !originalEditor.Focused() {
 				t.Fatal("source did not receive initial keyboard focus")
 			}
 			h.tt.Key(0, ui.KeyF6)
-			h.tt.Frame()
-			h.tt.Frame()
+			h.frame()
+			h.frame()
 			if h.a.focus != destination || originalEditor.Focused() {
 				t.Fatalf("F6 did not transfer keyboard to %s", kind)
 			}
 			h.tt.Type("X")
-			h.tt.Frame()
+			h.frame()
 			if sourceDoc.buf.String() != "source text" || h.a.focus != destination {
 				t.Fatal("typing reached the previous editor")
 			}
 			h.a.runCommand("Focus Previous Editor") // Shift+F6 is Rename
-			h.tt.Frame()
-			h.tt.Frame()
-			h.tt.Frame()
+			h.frame()
+			h.frame()
+			h.frame()
 			if h.a.focus != source || !originalEditor.Focused() {
 				t.Fatal("reverse traversal did not restore text focus")
 			}
 			if kind != "empty" {
 				h.a.requestGroupFocus(destination)
-				h.tt.Frame()
-				h.tt.Frame()
+				h.frame()
+				h.frame()
 				tab := destination.active
 				h.a.moveTabToNextEditor()
-				h.tt.Frame()
-				h.tt.Frame()
+				h.frame()
+				h.frame()
 				if h.a.focus != source || source.active != tab || !source.has(tab) {
 					t.Fatal("non-text move did not focus destination")
 				}
 				before := sourceDoc.buf.String()
 				h.tt.Type("Y")
-				h.tt.Frame()
+				h.frame()
 				if sourceDoc.buf.String() != before {
 					t.Fatal("non-text move left keyboard in previous text editor")
 				}

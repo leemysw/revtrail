@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -73,7 +74,7 @@ type gitState struct {
 	included                                map[string]bool // explicit choices by repository path
 	selected                                map[string]bool
 	rows, nextRows                          changeTreeRows
-	treeHandle                              ui.Handle
+	treeHandle                              ui.Element
 	refocusTree                             bool
 	treeCursor, scrollToChange              string
 	deletions                               []changeDeletion
@@ -176,7 +177,8 @@ type gitPeek struct {
 	group    *group
 	line     int
 	diff     *editor.DiffState
-	scroll   ui.ScrollState
+	scroll   *ui.ScrollState
+	scrollY  float32 // where scroll starts
 }
 
 type gitDiffTab struct {
@@ -651,6 +653,16 @@ func (a *App) loadGitBase(d *doc) {
 
 type gitBaseRevision struct{ root, head, path string }
 
+// diffBase is what an editor of d compares its text with for its change
+// bars: the text itself until the base is read, which marks nothing but
+// keeps the bars' room in the gutter so the numbers do not move.
+func diffBase(d *doc) *editor.Buffer {
+	if d.gitBase != nil {
+		return d.gitBase
+	}
+	return d.buf
+}
+
 func (a *App) setGitBase(d *doc, base *editor.Buffer) {
 	d.gitBase = base
 	d.gitChanges = nil
@@ -659,7 +671,8 @@ func (a *App) setGitBase(d *doc, base *editor.Buffer) {
 	}
 	for _, g := range a.groups() {
 		if st := g.eds[d.path]; st != nil {
-			st.DiffBase = base
+			st.DiffBase = diffBase(d)
+			st.Refresh()
 		}
 	}
 	if a.git.peek != nil && a.git.peek.doc == d {
@@ -667,9 +680,17 @@ func (a *App) setGitBase(d *doc, base *editor.Buffer) {
 	}
 }
 
+// peekTheme is the editor theme of a change marker's old lines, on the
+// background IntelliJ gives its fragments: the caret row's color.
+func (a *App) peekTheme() *editor.Theme {
+	t := *a.edTheme
+	t.Background = t.ActiveLine
+	return &t
+}
+
 func (a *App) showGitPeek(g *group, d *doc, st *editor.State, line int) {
-	if st.DiffBase != nil {
-		diff := &editor.DiffState{Old: st.DiffBase, New: d.buf, Layout: editor.DiffUnified, Theme: a.edTheme, FitContent: true}
+	if d.gitBase != nil {
+		diff := &editor.DiffState{Old: d.gitBase, New: d.buf, Layout: editor.DiffUnified, Theme: a.edTheme, FitContent: true}
 		a.applyDiffPrefs(diff)
 		for i, h := range diff.Hunks() {
 			if line >= h.NewStart && line < max(h.NewEnd, h.NewStart+1) || h.NewStart >= d.buf.LineCount() && line == d.buf.LineCount()-1 {
@@ -681,10 +702,10 @@ func (a *App) showGitPeek(g *group, d *doc, st *editor.State, line int) {
 					last := diff.Old.Offset(editor.Pos{Line: h.OldEnd - 1, Col: len(diff.Old.Line(h.OldEnd - 1))})
 					buf := editor.NewBuffer(diff.Old.Slice(first, last))
 					buf.SetLanguage(d.buf.Language())
-					original = &editor.State{Buffer: buf, ReadOnly: true, Theme: a.edTheme, Font: st.Font, LineHeight: st.LineHeight, TabSize: st.TabSize, LineNumbers: editor.LineNumbersOff, NoFolding: true}
+					original = &editor.State{Buffer: buf, ReadOnly: true, Theme: a.peekTheme(), Font: st.Font, LineHeight: st.LineHeight, TabSize: st.TabSize, LineNumbers: editor.LineNumbersOff, NoFolding: true, NoIndentGuides: true, NoActiveLine: true, NoScrollbars: true, NoPointerHover: true}
 				}
 				a.git.peek = &gitPeek{doc: d, group: g, line: line, diff: diff, index: i, version: d.buf.Version(), original: original}
-				a.git.peek.scroll.Y = diffHunkOffset(st, diff, i)
+				a.git.peek.scrollY = float32(diffHunkOffset(st, diff, i))
 				return
 			}
 		}
@@ -1009,20 +1030,74 @@ func (a *App) showGitDiffIn(ch git.Change, staged bool, target *group, placement
 	}()
 }
 
-func (a *App) gitNavigator(c *ui.Context) {
-	a.commitHeading(c)
-	if a.git.root == "" {
-		msg := "Looking for a Git repository…"
-		if a.git.err != "" {
-			msg = "No Git repository found, or Git is unavailable."
+func (a *App) gitNavigator() {
+	a.commitHeading()
+	on(a, func() int {
+		switch {
+		case a.git.root == "":
+			return 0
+		case a.git.stashTab:
+			return 1
 		}
-		ui.Text(c, msg).TextColor(theme.Of(c).Muted).Padding(12, 10).Tooltip(a.git.err)
-		return
+		return 2
+	}, func(mode int) {
+		switch mode {
+		case 0:
+			a.live(func() {
+				msg := "Looking for a Git repository…"
+				if a.git.err != "" {
+					msg = "No Git repository found, or Git is unavailable."
+				}
+				ui.Text(msg).Style(s.TextColor(theme.Of().Muted), s.Padding(12, 10)).Tooltip(a.git.err)
+			})
+		case 1:
+			a.stashView()
+		default:
+			a.commitPanel()
+		}
+	})
+}
+
+// commitPanel is the Commit tab: its toolbar, the changes, and the
+// commit message below them.
+func (a *App) commitPanel() {
+	a.commitToolbar()
+	a.live(a.repoOpBanner)
+	if a.git.commitSplit == 0 {
+		a.git.commitSplit = 70
 	}
-	if a.git.stashTab {
-		a.stashView(c)
-		return
-	}
+	panel := widget.SplitPanes(ui.SplitVerticalPercent, bind(a, &a.git.commitSplit, a.saveConfigSoon),
+		func() { ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(a.changeTree) },
+		a.commitBar)
+	panel.Style(s.Grow(1), s.Width(s.Fill))
+	panel.OnShortcut(ui.Cmd, ui.KeyEnter, a.do(func() {
+		if a.canCommit(len(a.git.includedChanges())) {
+			a.submitCommit(false)
+		}
+	}))
+}
+
+// changeTree is the Commit tab's changes, by section, repository and
+// folder, as IntelliJ's.
+func (a *App) changeTree() {
+	tree := ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Focusable().Ref(&a.git.treeHandle)
+	a.changeTreeShortcuts(tree)
+	a.sync(func() {
+		if a.git.refocusTree {
+			a.git.treeHandle.Focus()
+			a.git.refocusTree = false
+		}
+	})
+	tree.Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(0, 0, 6, 0)).Children(func() {
+			a.live(a.changeTreeRows)
+		})
+	})
+}
+
+// changeTreeRows makes the change tree's rows, and keeps them in
+// a.git.rows for the keys and the toolbar.
+func (a *App) changeTreeRows() {
 	var conflicts, tracked, untracked []git.Change
 	for _, ch := range a.git.changes {
 		if ch.Status() == '!' {
@@ -1035,111 +1110,84 @@ func (a *App) gitNavigator(c *ui.Context) {
 		}
 		tracked = append(tracked, ch)
 	}
-	a.commitToolbar(c)
-	a.repoOpBanner(c)
-	changes := func() {
-		tree := ui.Scroll(c.Key("change-tree")).Grow(1).FillWidth().Focusable().Bind(&a.git.treeHandle)
-		a.git.nextRows.order = a.git.nextRows.order[:0]
-		if a.git.nextRows.byKey == nil {
-			a.git.nextRows.byKey = make(map[string]changeTreeRow)
-		}
-		clear(a.git.nextRows.byKey)
-		tree.Children(func() {
-			ui.Column(c).FillWidth().Padding(0, 0, 6, 0).Children(func() {
-				if len(a.git.changes) == 0 {
-					ui.Text(c, locales.MsgNoChanges()).TextColor(theme.Of(c).Muted).SingleLine().Ellipsis("…").FillWidth().Padding(4, 16, 8, 16)
-				}
-				a.commitFilesSection(c, locales.MergeSection(), conflicts)
-				a.commitFilesSection(c, locales.CommitModified(), tracked)
-				a.commitFilesSection(c, locales.CommitUnversioned(), untracked)
-				if a.git.showIgnored && len(a.git.ignored) > 0 {
-					a.gitSection(c, locales.CommitIgnoredFiles(), len(a.git.ignored))
-					for _, ch := range a.git.ignored {
-						name := ch.Path
-						if len(a.git.roots) > 1 {
-							name = a.repoLabel(ch.Root) + "/" + name
-						}
-						ui.Text(c, name).SingleLine().TextColor(theme.Of(c).GitIgnored).Tooltip(name).Padding(2, 16)
-					}
-				}
-			})
-		})
-		a.git.rows, a.git.nextRows = a.git.nextRows, a.git.rows
-		for key := range a.git.selected {
-			if _, ok := a.git.rows.byKey[key]; !ok {
-				delete(a.git.selected, key)
+	a.git.nextRows.order = a.git.nextRows.order[:0]
+	if a.git.nextRows.byKey == nil {
+		a.git.nextRows.byKey = make(map[string]changeTreeRow)
+	}
+	clear(a.git.nextRows.byKey)
+	if len(a.git.changes) == 0 {
+		ui.Text(locales.MsgNoChanges()).Style(s.TextColor(theme.Of().Muted), s.SingleLine(true), s.Ellipsis("…"), s.Width(s.Fill), s.Padding(4, 16, 8, 16))
+	}
+	a.commitFilesSection(locales.MergeSection(), conflicts)
+	a.commitFilesSection(locales.CommitModified(), tracked)
+	a.commitFilesSection(locales.CommitUnversioned(), untracked)
+	if a.git.showIgnored && len(a.git.ignored) > 0 {
+		a.gitSection(locales.CommitIgnoredFiles(), len(a.git.ignored))
+		for _, ch := range a.git.ignored {
+			name := ch.Path
+			if len(a.git.roots) > 1 {
+				name = a.repoLabel(ch.Root) + "/" + name
 			}
+			ui.Text(name).Style(s.SingleLine(true), s.TextColor(theme.Of().GitIgnored), s.Padding(2, 16)).Tooltip(name)
 		}
-		if a.git.refocusTree {
-			a.git.treeHandle.Focus(c)
-			a.git.refocusTree = false
+	}
+	a.git.rows, a.git.nextRows = a.git.nextRows, a.git.rows
+	for key := range a.git.selected {
+		if _, ok := a.git.rows.byKey[key]; !ok {
+			delete(a.git.selected, key)
 		}
-		a.changeTreeShortcuts(tree)
-	}
-	if a.git.commitSplit == 0 {
-		a.git.commitSplit = 70
-	}
-	panel := widget.SplitPanes(c.Key("changes-message"), ui.SplitVerticalPercent, &a.git.commitSplit,
-		func() { ui.Column(c).Fill().Children(changes) },
-		func() { a.commitBar(c, len(a.git.includedChanges())) }).Grow(1).FillWidth()
-	if a.canCommit(len(a.git.includedChanges())) {
-		panel.OnShortcut(ui.Cmd, ui.KeyEnter, func() { a.submitCommit(false) })
-	}
-	if panel.Changed() {
-		a.saveConfigSoon()
 	}
 }
 
-func (a *App) gitSection(c *ui.Context, name string, count int) {
-	ui.Row(c).FillWidth().Padding(9, 16, 4, 16).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, name).Bold().TextColor(theme.Of(c).Muted)
-		ui.Text(c, fmt.Sprint(count)).TextColor(theme.Of(c).Dim)
+func (a *App) gitSection(name string, count int) {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(9, 16, 4, 16), s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Text(name).Style(s.FontWeight(s.Bold), s.TextColor(theme.Of().Muted))
+		ui.Text(fmt.Sprint(count)).Style(s.TextColor(theme.Of().Dim))
 	})
 }
 
-func (a *App) gitRow(c *ui.Context, ch git.Change, depth int, parent string) {
+func (a *App) gitRow(ch git.Change, depth int, parent string) {
 	key := gitChangeKey(changeID(ch))
 	a.git.addTreeRow(key, changeTreeRow{files: []git.Change{ch}, parent: parent, root: ch.Root})
 	status := ch.Status()
-	pal := theme.Of(c)
+	pal := theme.Of()
 	nameColor := pal.GitFileColor(status)
 	indent := float32(sidebarInset + 16*(depth+1))
-	container := ui.Row(c.Key(key)).FillWidth().Padding(1, 8, 1, indent).Gap(2).Radius(4).AlignItems(ui.Center)
+	container := ui.Row().Style(s.Width(s.Fill), s.Padding(1, 8, 1, indent), s.Gap(2), s.Radius(4), s.Align(s.Center), s.Hover(s.Background(pal.Pill)))
 	a.git.revealChange(key, container)
-	hovered := container.Hovered()
+	hovered := ui.NewSignal(false)
+	container.OnHover(hovered.Set)
 	if a.git.selected[key] || len(a.git.selected) == 0 && a.focus.active == a.repoTabKey(ch.Root, diffTab(ch.Path, false)) {
-		container.Background(a.git.selectionColor(c))
+		container.Style(s.Background(a.git.selectionColor))
 		nameColor = pal.Text
-	} else if hovered {
-		container.Background(pal.Pill)
 	}
 	container.Children(func() {
-		a.inclusionCheckbox(c, key, ch.Path, []git.Change{ch})
+		a.inclusionCheckbox(key, ch.Path, []git.Change{ch})
 		openLabel := locales.CommitOpenDiff()
 		if status == '!' {
 			openLabel = locales.MergeTitle()
 		}
-		row := ui.ButtonBase(c).Label(openLabel+" "+ch.Path).Tooltip(ch.Path).Grow(1).Padding(4, 4).Radius(4)
+		row := ui.ButtonBase().Label(openLabel+" "+ch.Path).Tooltip(ch.Path).Style(s.Grow(1), s.Padding(4, 4), s.Radius(4))
 		row.Drag(&tabDrag{change: &ch})
 		row.Children(func() {
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-				glyph.File(c, filepath.Base(ch.Path), 15)
-				ui.Text(c, filepath.Base(ch.Path)).TextColor(nameColor).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+				glyph.File(filepath.Base(ch.Path), 15)
+				ui.Text(filepath.Base(ch.Path)).Style(s.TextColor(nameColor), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 				dir := filepath.Dir(ch.Path)
 				if dir != "." && !a.git.groupByDirectory {
 					// The folder gives way before the name, as IntelliJ's.
-					ui.Text(c, filepath.ToSlash(dir)).TextColor(theme.Of(c).Dim).SingleLine().Ellipsis("…").MinWidth(0).Basis(0).Grow(1)
+					ui.Text(filepath.ToSlash(dir)).Style(s.TextColor(theme.Of().Dim), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Basis(0), s.Grow(1))
 				}
 			})
 		})
-		mods := row.ClickModifiers()
-		if row.Clicked() {
+		row.OnClick(a.do(func() {
+			mods := ui.Current().Modifiers()
 			a.git.selectChange(key, mods)
-			a.git.treeHandle.Focus(c)
+			a.git.treeHandle.Focus()
 			if mods&(ui.Cmd|ui.Ctrl|ui.Shift) == 0 {
 				a.showGitDiffIn(ch, false, a.focus, sideNone, len(a.focus.order), true)
 			}
-		}
+		}))
 		discard := func() {
 			a.git.selectContextRow(key)
 			a.discardGitChanges(a.git.selectedFiles())
@@ -1147,46 +1195,45 @@ func (a *App) gitRow(c *ui.Context, ch git.Change, depth int, parent string) {
 		canOpen := ch.Work != 'D' && !(ch.Index == 'D' && ch.Work == ' ')
 		container.ContextMenu(func(m *ui.Menu) {
 			a.git.selectContextRow(key)
-			if m.Item(openLabel).Chosen() {
+			a.touch()
+			m.Item(openLabel).OnClick(a.do(func() {
 				a.showGitDiff(ch, false)
-			}
-			if m.Item(locales.MsgOpenFile()).Disabled(!canOpen).Chosen() {
+			}))
+			m.Item(locales.MsgOpenFile()).Disabled(!canOpen).OnClick(a.do(func() {
 				a.openGitFile(ch)
-			}
+			}))
 			m.Separator()
 			a.inclusionMenu(m)
 			a.changeDeleteMenu(m)
-			if status != '!' && m.Item(locales.DiscardChanges()).Disabled(a.git.busy).Chosen() {
-				discard()
+			if status != '!' {
+				m.Item(locales.DiscardChanges()).Disabled(a.git.busy).OnClick(a.do(func() {
+					discard()
+				}))
 			}
 		})
-		if hovered {
-			if canOpen && widget.GlyphButton(c, glyph.GitOpen, "Open file "+ch.Path, "Open File", false, false).Clicked() {
-				a.openGitFile(ch)
+		ui.Show(hovered.Get, func() {
+			if canOpen {
+				widget.GlyphButton(glyph.GitOpen, "Open file "+ch.Path, "Open File", false, false).OnClick(a.do(func() { a.openGitFile(ch) }))
 			}
-			if status != '!' && widget.GlyphButton(c, glyph.GitDiscard, "Discard changes "+ch.Path, "Discard Changes", false, a.git.busy).Clicked() {
-				discard()
+			if status != '!' {
+				widget.GlyphButton(glyph.GitDiscard, "Discard changes "+ch.Path, "Discard Changes", false, a.git.busy).OnClick(a.do(discard))
 			}
-		}
-		if !hovered {
-			a.lineCounts(c, ch)
-		}
-		ui.Text(c, string(status)).FontSize(widget.FontSize(c, 11)).TextColor(nameColor).Padding(0, 4)
+		}, func() { a.lineCounts(ch) })
 	})
 }
 
 // lineCounts shows the lines a change adds and deletes, as Peek's list.
-func (a *App) lineCounts(c *ui.Context, ch git.Change) {
+func (a *App) lineCounts(ch git.Change) {
 	f, ok := a.git.counts[changeID(ch)]
 	if !ok || f.Added < 0 {
 		return
 	}
-	ui.Row(c).Gap(4).Shrink(0).Children(func() {
+	ui.Row().Style(s.Align(s.Stretch), s.Gap(4), s.NoShrink(true)).Children(func() {
 		if f.Added > 0 {
-			ui.Text(c, fmt.Sprintf("+%d", f.Added)).TextColor(a.edTheme.Added).SingleLine()
+			ui.Textf("+%d", f.Added).Style(s.TextColor(a.edTheme.Added), s.SingleLine(true))
 		}
 		if f.Deleted > 0 {
-			ui.Text(c, fmt.Sprintf("−%d", f.Deleted)).TextColor(a.edTheme.Deleted).SingleLine()
+			ui.Textf("−%d", f.Deleted).Style(s.TextColor(a.edTheme.Deleted), s.SingleLine(true))
 		}
 	})
 }
@@ -1244,27 +1291,27 @@ func (a *App) abortGitOp() {
 	}
 }
 
-func (a *App) repoOpBanner(c *ui.Context) {
+func (a *App) repoOpBanner() {
 	if a.git.op == git.OpNormal {
 		return
 	}
-	pal := theme.Of(c)
+	pal := theme.Of()
 	hasConflicts := a.hasMergeConflict()
-	ui.Column(c).FillWidth().Padding(8, sidebarInset).Gap(6).Background(pal.Pill).BorderWidth(0, 0, 1, 0).BorderColor(pal.Hairline).Children(func() {
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-			glyph.Draw(c, glyph.Git, 13, c.Theme().Accent)
-			ui.Text(c, fmt.Sprintf(locales.GitInProgress(), a.git.op.Label())).Bold().FontSize(widget.FontSize(c, 12))
-			ui.Box(c).Grow(1)
+	ui.Column().Style(s.Width(s.Fill), s.Padding(8, sidebarInset), s.Gap(6), s.Background(pal.Pill), s.BorderColor(pal.Hairline), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+			glyph.Draw(glyph.Git, 13, s.Palette.Accent)
+			ui.Textf(locales.GitInProgress(), a.git.op.Label()).Style(s.FontWeight(s.Bold), s.FontSize(widget.FontSize(12)))
+			ui.Box().Style(s.Grow(1))
 		})
-		ui.Row(c).FillWidth().Gap(4).Wrap().Children(func() {
+		ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Gap(4), s.Wrap(true)).Children(func() {
 			if hasConflicts {
-				ui.Button(c, locales.GitResolve()).OnClick(a.showMergeConflicts)
+				ui.Button(locales.GitResolve()).OnClick(a.do(a.showMergeConflicts))
 			}
-			ui.Button(c, locales.GitContinue()).Disabled(a.git.busy || hasConflicts).OnClick(a.continueGitOp)
+			ui.Button(locales.GitContinue()).Disabled(a.git.busy || hasConflicts).OnClick(a.do(a.continueGitOp))
 			if a.git.op.CanSkip() {
-				ui.Button(c, locales.GitSkip()).Disabled(a.git.busy).OnClick(a.skipGitOp)
+				ui.Button(locales.GitSkip()).Disabled(a.git.busy).OnClick(a.do(a.skipGitOp))
 			}
-			ui.Button(c, locales.GitAbort()).Disabled(a.git.busy).OnClick(a.abortGitOp)
+			ui.Button(locales.GitAbort()).Disabled(a.git.busy).OnClick(a.do(a.abortGitOp))
 		})
 	})
 }
@@ -1297,11 +1344,13 @@ func (a *App) submitCommit(push bool) {
 	a.commitSelected(push, args)
 }
 
-func (a *App) commitBar(c *ui.Context, included int) {
-	can := a.canCommit(included)
-	ui.Column(c).Fill().Padding(6, sidebarInset).Gap(5).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(3).Children(func() {
-			if ui.Checkbox(c, &a.git.amend, locales.CommitAmend()).Disabled(a.git.head == "" || a.git.busy).Changed() {
+func (a *App) commitBar() {
+	included := func() int { return len(a.git.includedChanges()) }
+	can := a.flag(func() bool { return a.canCommit(included()) })
+	busy := a.flag(func() bool { return a.git.busy })
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(6, sidebarInset), s.Gap(5)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(3)).Children(func() {
+			amend := bind(a, &a.git.amend, func() {
 				if a.git.amend && a.git.message == "" {
 					a.git.message = a.git.headMessage
 					a.git.amendFilled = true
@@ -1311,39 +1360,40 @@ func (a *App) commitBar(c *ui.Context, included int) {
 					}
 					a.git.amendFilled = false
 				}
-			}
-
-			a.commitMessageActions(c, included)
+			})
+			ui.Checkbox(amend, locales.CommitAmend()).Disabled(a.flag(func() bool { return a.git.head == "" || a.git.busy }))
+			a.commitMessageActions(included)
 		})
-		if a.git.commitError != "" {
-			ui.Text(c, a.git.commitError).MaxLines(2).Tooltip(a.git.commitError).TextColor(theme.Of(c).Err)
-		}
+		a.when(func() bool { return a.git.commitError != "" }, func() {
+			a.live(func() {
+				ui.Text(a.git.commitError).Style(s.MaxLines(2), s.TextColor(theme.Of().Err)).Tooltip(a.git.commitError)
+			})
+		})
 		// mygo wraps a text area's placeholder; IntelliJ's stays on one line
 		// and ends in an ellipsis, so the hint is drawn over the empty area
 		// and lets the pointer through.
-		ui.Column(c).Grow(1).MinHeight(20).FillWidth().Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinHeight(20), s.Width(s.Fill)).Children(func() {
 			const padX, padY = 10, 6
-			ui.TextArea(c, &a.git.message).Fill().MinHeight(20).Padding(padY, padX).Label(locales.MsgCommitMessage()).Disabled(a.git.busy)
-			if a.git.message == "" {
-				ui.Text(c, locales.MsgCommitMessage()).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").
-					Absolute().Left(padX + 1).Right(padX + 1).Top(padY + 1).HitTest(func(x, y float32, r ui.Rect) bool { return false })
-			}
+			ui.TextArea(bind(a, &a.git.message, nil)).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(20), s.Padding(padY, padX)).Label(locales.MsgCommitMessage()).Disabled(busy)
+			a.when(func() bool { return a.git.message == "" }, func() {
+				ui.Text(locales.MsgCommitMessage()).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"), s.Position(s.Absolute), s.Left(padX+1), s.Right(padX+1), s.Top(padY+1)).HitTest(func(x, y float32, r ui.Rect) bool { return false })
+			})
 		})
 		// As IntelliJ's, the buttons keep one line and a narrow window cuts them off.
-		ui.Row(c).FillWidth().Gap(4).Clip().Children(func() {
-			ui.PrimaryButton(c, locales.MsgCommit()).Label(locales.CommitIncludedAction()).Tooltip(locales.MsgCommit() + " (" + widget.ShortcutLabel("Enter") + ")").Disabled(!can).Shrink(0).OnClick(func() { a.submitCommit(false) })
-			ui.Button(c, locales.CommitAndPush()).Disabled(!can).Shrink(0).OnClick(func() { a.submitCommit(true) })
-			ui.Box(c).Grow(1)
-			a.commitOptionsButton(c)
+		ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Gap(4), s.Overflow(s.Clip)).Children(func() {
+			ui.PrimaryButton(locales.MsgCommit()).Label(locales.CommitIncludedAction()).Tooltip(locales.MsgCommit() + " (" + widget.ShortcutLabel("Enter") + ")").Disabled(func() bool { return !can() }).Style(s.NoShrink(true)).OnClick(a.do(func() { a.submitCommit(false) }))
+			ui.Button(locales.CommitAndPush()).Disabled(func() bool { return !can() }).Style(s.NoShrink(true)).OnClick(a.do(func() { a.submitCommit(true) }))
+			ui.Box().Style(s.Grow(1))
+			a.commitOptionsButton()
 		})
 	})
 }
 
 // selectionColor is the change tree's selection: blue while it has the
 // keyboard, gray when it has not, as IntelliJ's lists.
-func (g *gitState) selectionColor(c *ui.Context) ui.Color {
-	if g.treeHandle.FocusWithin(c) {
-		return theme.Of(c).ListSelection
+func (g *gitState) selectionColor() s.Color {
+	if g.treeHandle.FocusWithin() {
+		return theme.Of().ListSelection
 	}
-	return theme.Of(c).ListSelectionInactive
+	return theme.Of().ListSelectionInactive
 }

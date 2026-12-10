@@ -6,9 +6,12 @@
 package app
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/glyph"
@@ -20,180 +23,233 @@ import (
 
 const editorTabBarHeight = 32
 
-// styleEditorTab draws a tab as GoLand's: the selected one underlined,
+// editorTabStyle draws a tab as GoLand's: the selected one underlined,
 // blue in the focused group and gray in the others.
-func styleEditorTab(c *ui.Context, tab ui.Element, active, focused bool) {
+func editorTabStyle(active, focused bool) s.Attr {
+	pal := theme.Of()
 	if active {
-		underline := theme.Of(c).TabIndicatorInactive
+		underline := pal.TabIndicatorInactive
 		if focused {
-			underline = theme.Of(c).TabIndicator
+			underline = pal.TabIndicator
 		}
-		tab.Background(theme.Of(c).Editor).BorderWidth(0, 0, 2, 0).BorderColor(underline)
-	} else if tab.Hovered() {
-		tab.Background(theme.Of(c).TabHover)
+		return s.Of(s.Background(pal.Editor), s.BorderWidth(0, 0, 2, 0), s.BorderColor(underline))
 	}
+	return s.Hover(s.Background(pal.TabHover))
 }
 
-func (a *App) tabBar(c *ui.Context, g *group) {
+// shownTab is what a tab shows: the tab bar is made again when one of
+// them changes.
+type shownTab struct {
+	key, path, name, label, tip    string
+	page, modified, gone, untitled bool
+	loading, pinned, preview       bool
+	status                         byte
+}
+
+func (a *App) shownTabs(g *group) []shownTab {
+	var tabs []shownTab
+	for _, p := range g.order {
+		path := p
+		d := a.docs[path]
+		diff := g.diffs[p]
+		if diff != nil {
+			path = filepath.Join(diff.root, diff.name)
+			d = &doc{name: filepath.Base(diff.name)}
+		}
+		if d == nil {
+			continue
+		}
+		t := shownTab{key: p, path: path, name: d.name, label: d.name, tip: workspace.RelPath(a.root, path), untitled: d.untitled,
+			modified: d.buf != nil && d.buf.Modified(), gone: d.gone, loading: d.loading, pinned: g.pinned[p], preview: g.preview == p}
+		if d.untitled {
+			t.tip = d.name
+		}
+		if diff != nil {
+			t.page = diff.page()
+			if !t.page {
+				t.label += " (" + diff.label() + ")"
+				t.tip += " (" + diff.label() + ")"
+			}
+		}
+		if diff == nil && !d.untitled {
+			_, t.status = a.treeGitStatus(path)
+		}
+		tabs = append(tabs, t)
+	}
+	return tabs
+}
+
+// tabBarKey is all the tab bar shows of g.
+func (a *App) tabBarKey(g *group) string {
+	return fmt.Sprint(g.active, g == a.focus, a.cfg.GitStatus, a.shownTabs(g))
+}
+
+func (a *App) tabBar(g *group) {
+	on(a, func() string { return a.tabBarKey(g) }, func(string) { a.tabStrip(g) })
+}
+
+func (a *App) tabStrip(g *group) {
+	pal := theme.Of()
+	tabs := a.shownTabs(g)
 	// Names shown by more than one tab get their folder too.
 	count := map[string]int{}
-	for _, path := range g.order {
-		count[filepath.Base(path)]++
+	for _, t := range tabs {
+		count[t.name]++
 	}
-	paneWidth := g.focusHandle.Bounds(c).W
 	compact := len(g.order) == 1
-	g.tabSel = slices.Index(g.order, g.active)
-	tabs := ui.TabsBase(c, &g.tabSel, len(g.order))
+	focused := g == a.focus
+	sel := ui.NewSignal(slices.IndexFunc(tabs, func(t shownTab) bool { return t.key == g.active }))
+	ui.Watch(sel.Get, func(i, _ int) {
+		if i >= 0 && i < len(tabs) && tabs[i].key != g.active {
+			defer a.touch()
+			a.userActivateIn(g, tabs[i].key)
+		}
+	})
+	list := ui.TabsBase(sel)
 	if compact {
-		tabs.List.Grow(1).Basis(0).MinWidth(0).Clip()
+		list.List.Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Overflow(s.Clip))
 	}
-	tabs.List.Background(theme.Of(c).Editor).Height(editorTabBarHeight - 1).AlignItems(ui.Stretch).Label(locales.MsgOpenFiles())
-	if v, ok := ui.Drop[*tabDrag](tabs.List); ok {
+	list.List.Style(s.Background(pal.Editor), s.Height(editorTabBarHeight-1), s.Align(s.Stretch)).Label(locales.MsgOpenFiles())
+	list.List.OnDrop(func(v *tabDrag, _ ui.Point) {
+		defer a.touch()
 		a.dropTab(v, g, sideNone, len(g.order))
-	}
-	tabs.List.Children(func() {
-		for i, p := range g.order {
-			path := p
-			d := a.docs[path]
-			diff := g.diffs[p]
-			if diff != nil {
-				path = filepath.Join(diff.root, diff.name)
-				d = &doc{name: filepath.Base(diff.name)}
-			}
-			if d == nil {
-				continue
-			}
+	})
+	list.List.Children(func() {
+		for i, t := range tabs {
+			p := t.key
 			active := p == g.active
-			tab := tabs.Tab(i).MaxWidth(240).Padding(0, 8).Gap(6).Clip().AlignItems(ui.Center).Justify(ui.Start)
+			dropping := ui.NewSignal(false)
+			hovered := ui.NewSignal(false)
+			tab := list.Tab().Style(s.MaxWidth(240), s.Padding(0, 8), s.Gap(6), s.Overflow(s.Clip), s.Align(s.Center), s.Justify(s.Start), editorTabStyle(active, focused), s.When(dropping.Get, s.Background(pal.DropZone)))
 			if compact {
-				tab.MinWidth(0).Shrink(1)
+				tab.Style(s.MinWidth(0), s.Shrink(1))
 			}
-			styleEditorTab(c, tab, active, g == a.focus)
-			if active && !compact && (g.active != g.lastShownTab || paneWidth != g.lastTabStripWidth) {
-				tab.ScrollIntoView()
+			if active && !compact {
+				tab.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
-			if tab.DoubleClicked() && g.preview == p {
-				g.preview = ""
-			}
-			tab.HandleInput(func(ev ui.InputEvent) bool {
-				if ev.Kind == ui.InputPointerUp && ev.Button == 2 {
-					a.closeTab(g, p) // a middle click closes a tab, as IntelliJ's
-					return true
-				}
-				return false
-			})
-			tab.ContextMenu(func(m *ui.Menu) { a.tabContextMenu(m, g, i, p) })
-			tab.Drag(&tabDrag{from: g, path: p})
-			if v, over := ui.DragOver[*tabDrag](tab); over && v.path != p {
-				tab.Background(theme.Of(c).DropZone)
-			}
-			if v, ok := ui.Drop[*tabDrag](tab); ok {
-				a.dropTab(v, g, sideNone, i)
-			}
-			hovered := tab.Hovered()
-			nameLabel := d.name
-			tip := workspace.RelPath(a.root, path)
-			if d.untitled {
-				tip = d.name
-			}
-			if diff != nil && !diff.page() {
-				nameLabel += " (" + diff.label() + ")"
-				tip += " (" + diff.label() + ")"
-			}
-			tab.Tooltip(tip)
-			tab.Children(func() {
-				if diff != nil && diff.page() {
-					glyph.Draw(c, glyph.Git, 13, theme.Of(c).Muted)
-				} else {
-					glyph.File(c, d.name, 13)
-				}
-				if d.buf != nil && d.buf.Modified() {
-					ui.Text(c, "●").FontSize(10).TextColor(c.Theme().Accent)
-				}
-				name := ui.Text(c, d.name).FontSize(widget.FontSize(c, 12)).SingleLine().Shrink(1)
-				if g.preview == p {
-					name.Italic()
-				}
-				var status byte
-				if diff == nil && !d.untitled {
-					_, status = a.treeGitStatus(path)
-				}
+			tab.OnPointer(func(ev ui.PointerEvent) {
 				switch {
-				case d.gone:
-					name.Strikethrough().TextColor(theme.Of(c).Muted)
-				case status == 'I':
-					name.TextColor(theme.Of(c).Dim)
-				case a.cfg.GitStatus && status != 0:
-					name.TextColor(theme.Of(c).GitFileColor(status))
-				case !active:
-					name.TextColor(theme.Of(c).Muted)
+				case ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 2 && g.preview == p:
+					defer a.touch()
+					g.preview = ""
+				case ev.Kind == ui.PointerRelease && ev.Button == 2:
+					defer a.touch()
+					a.closeTab(g, p) // a middle click closes a tab, as IntelliJ's
 				}
-				if count[d.name] > 1 {
-					ui.Text(c, filepath.Base(filepath.Dir(path))).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Dim).SingleLine().Shrink(2)
-				}
-				if d.loading {
-					ui.Spinner(c).FontSize(10)
-				}
-				if g.pinned[p] {
-					pin := ui.ButtonBase(c.Key("pin")).Label(locales.TabUnpin()).Size(16, 16).Shrink(0).Radius(4).Center().KeepFocus()
-					pin.Children(func() { glyph.Draw(c, glyph.Pin, 16, theme.Of(c).Muted) })
-					if pin.Hovered() {
-						pin.Background(theme.Of(c).Pill)
-					}
-					pin.OnClick(func() { a.togglePin(g, p) })
-				} else if active || hovered {
-					cl := ui.ButtonBase(c.Key("close")).Label(locales.MsgClose()+nameLabel).Size(16, 16).Shrink(0).Radius(4).Center().KeepFocus()
-					cl.Children(func() { glyph.Draw(c, glyph.CloseSmall, 16, theme.Of(c).Muted) })
-					if cl.Hovered() {
-						cl.Background(theme.Of(c).Pill)
-					}
-					cl.OnClick(func() { a.closeTab(g, p) })
+			})
+			tab.OnHover(hovered.Set)
+			tab.ContextMenu(func(m *ui.Menu) { defer a.touch(); a.tabContextMenu(m, g, i, p) })
+			tab.Drag(&tabDrag{from: g, path: p})
+			tab.OnDragOver(func(v *tabDrag, over bool) { dropping.Set(over && v.path != p) })
+			tab.OnDrop(func(v *tabDrag, _ ui.Point) {
+				defer a.touch()
+				a.dropTab(v, g, sideNone, i)
+			})
+			tab.Tooltip(t.tip)
+			tab.Children(func() {
+				if t.page {
+					glyph.Draw(glyph.Git, 13, pal.Muted)
 				} else {
-					ui.Box(c).Size(16, 16).Shrink(0)
+					glyph.File(t.name, 13)
 				}
+				if t.modified {
+					ui.Text("●").Style(s.FontSize(10), s.TextColor(s.Palette.Accent))
+				}
+				name := ui.Text(t.name).Style(s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.Shrink(1), s.Italic(t.preview))
+				switch {
+				case t.gone:
+					name.Style(s.Strikethrough(true), s.TextColor(pal.Muted))
+				case t.status == 'I':
+					name.Style(s.TextColor(pal.Dim))
+				case a.cfg.GitStatus && t.status != 0:
+					name.Style(s.TextColor(pal.GitFileColor(t.status)))
+				case !active:
+					name.Style(s.TextColor(pal.Muted))
+				}
+				if count[t.name] > 1 {
+					ui.Text(filepath.Base(filepath.Dir(t.path))).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Dim), s.SingleLine(true), s.Shrink(2))
+				}
+				if t.loading {
+					ui.Spinner().Style(s.FontSize(10))
+				}
+				if t.pinned {
+					pin := ui.ButtonBase().Label(locales.TabUnpin()).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(pal.Pill))).KeepFocus()
+					pin.Children(func() { glyph.Draw(glyph.Pin, 16, pal.Muted) })
+					pin.OnClick(a.do(func() { a.togglePin(g, p) }))
+					return
+				}
+				ui.Show(func() bool { return active || hovered.Get() }, func() {
+					cl := ui.ButtonBase().Label(locales.MsgClose()+t.label).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(pal.Pill))).KeepFocus()
+					cl.Children(func() { glyph.Draw(glyph.CloseSmall, 16, pal.Muted) })
+					cl.OnClick(a.do(func() { a.closeTab(g, p) }))
+				}, func() {
+					ui.Box().Style(s.Width(16), s.Height(16), s.NoShrink(true))
+				})
 			})
 		}
 	})
-	g.lastShownTab, g.lastTabStripWidth = g.active, paneWidth
-	if tabs.List.Changed() && g.tabSel >= 0 && g.tabSel < len(g.order) {
-		a.userActivateIn(g, g.order[g.tabSel])
-	}
 }
 
-func (a *App) diffActions(c *ui.Context, g *group) {
+// tabActions are the actions right of g's tabs: a diff's, or a file's.
+// They are made again when what they show changes.
+func (a *App) tabActions(g *group) {
+	width := g.focusHandle.Size()
+	on(a, func() string {
+		p := g.active
+		if v := g.diffs[p]; isDiffTab(p) {
+			return fmt.Sprint("diff", v != nil && v.state != nil && len(v.state.Hunks()) > 0, a.cfg.DiffUnified)
+		}
+		w := width.Get().Width
+		return fmt.Sprint("file", p, w <= 0 || w >= 300, g.hexPreview[p], g.markdownModes[p], a.canViewBytes(p))
+	}, func(key string) {
+		if strings.HasPrefix(key, "diff") {
+			a.diffActions(g)
+			return
+		}
+		w := ui.Untrack(width.Get).Width
+		a.fileActions(g, w <= 0 || w >= 300)
+	})
+}
+
+func (a *App) diffActions(g *group) {
 	v := g.diffs[g.active]
 	if v == nil || v.state == nil {
 		return
 	}
-	if widget.GlyphButton(c, glyph.ChangeUp, "Previous Change", "Previous Change", false, len(v.state.Hunks()) == 0).Clicked() {
+	none := len(v.state.Hunks()) == 0
+	widget.GlyphButton(glyph.ChangeUp, "Previous Change", "Previous Change", false, none).OnClick(a.do(func() {
 		a.focus = g
 		a.goToChange(-1)
-	}
-	if widget.GlyphButton(c, glyph.ChangeDown, "Next Change", "Next Change", false, len(v.state.Hunks()) == 0).Clicked() {
+	}))
+	widget.GlyphButton(glyph.ChangeDown, "Next Change", "Next Change", false, none).OnClick(a.do(func() {
 		a.focus = g
 		a.goToChange(1)
-	}
+	}))
 	icon, tip := glyph.DiffInline, "Show Changes Inline"
 	if a.cfg.DiffUnified {
 		icon, tip = glyph.DiffSplit, "Show Changes Side by Side"
 	}
-	if widget.GlyphButton(c, icon, tip, tip, false, false).Clicked() {
+	widget.GlyphButton(icon, tip, tip, false, false).OnClick(a.do(func() {
 		a.focus = g
 		a.toggleDiffLayout()
-	}
+	}))
 }
 
-func (a *App) fileActions(c *ui.Context, g *group) {
+// fileActions are a file's: the layouts of a Markdown or SVG editor,
+// in the ⋮ menu too when the group is narrow (wide false), then the ⋮
+// menu, as IntelliJ's.
+func (a *App) fileActions(g *group, wide bool) {
 	p := g.active
+	pal := theme.Of()
 	relatedMenu := func(menu *ui.Menu) {
-		if menu.Item("Callers").Chosen() {
+		menu.Item("Callers").OnClick(a.do(func() {
 			a.focus = g
 			a.findUsages(true)
-		}
-		if menu.Item("References").Chosen() {
+		}))
+		menu.Item("References").OnClick(a.do(func() {
 			a.focus = g
 			a.findUsages(false)
-		}
+		}))
 	}
 	modes := []struct {
 		mode  markdownMode
@@ -214,36 +270,30 @@ func (a *App) fileActions(c *ui.Context, g *group) {
 		}
 		g.hexPreview[p] = !g.hexPreview[p]
 	}
-	// IntelliJ's: a Markdown or SVG editor's layouts, Editor Only, Editor
-	// and Preview and Preview Only, then the editor's ⋮ menu. A narrow
-	// group puts the layouts in the menu too.
-	width := g.focusHandle.Bounds(c).W
-	wide := width <= 0 || width >= 300
 	if hasPreview(p) && wide {
 		for _, option := range modes {
-			if widget.IconButton(c, option.icon, option.label, option.label, !g.hexPreview[p] && g.markdownModes[p] == option.mode).Clicked() {
+			widget.IconButton(option.icon, option.label, option.label, !g.hexPreview[p] && g.markdownModes[p] == option.mode).OnClick(a.do(func() {
 				a.setMarkdownMode(g, option.mode)
-			}
+			}))
 		}
-		ui.Box(c).Size(1, 16).Margin(0, 4).Shrink(0).Background(theme.Of(c).Separator)
+		ui.Box().Style(s.Width(1), s.Height(16), s.Margin(0, 4), s.NoShrink(true), s.Background(pal.Separator))
 	}
 	label := locales.EditorActions()
-	more := ui.ButtonBase(c.Key("editor-actions")).Label(label).Tooltip(label).Size(28, 28).Radius(4).Center().Shrink(0).KeepFocus()
-	if more.Hovered() || more.Pressed() {
-		more.Background(theme.Of(c).Pill)
-	}
-	more.Children(func() { glyph.Draw(c, glyph.MoreVertical, 16, theme.Of(c).Muted) })
+	more := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Width(28), s.Height(28), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Hover(s.Background(pal.Pill)), s.Pressed(s.Background(pal.Pill))).KeepFocus()
+	more.Children(func() { glyph.Draw(glyph.MoreVertical, 16, pal.Muted) })
 	more.Menu(func(menu *ui.Menu) {
 		if hasPreview(p) && !wide {
 			for _, opt := range modes {
-				if menu.Item(opt.label).Checked(!g.hexPreview[p] && g.markdownModes[p] == opt.mode).Chosen() {
+				menu.Item(opt.label).Checked(!g.hexPreview[p] && g.markdownModes[p] == opt.mode).OnClick(a.do(func() {
 					a.setMarkdownMode(g, opt.mode)
-				}
+				}))
 			}
 			menu.Separator()
 		}
-		if a.canViewBytes(p) && menu.Item(hexLabel).Checked(g.hexPreview[p]).Chosen() {
-			toggleHex()
+		if a.canViewBytes(p) {
+			menu.Item(hexLabel).Checked(g.hexPreview[p]).OnClick(a.do(func() {
+				toggleHex()
+			}))
 		}
 		menu.Submenu(locales.MsgRelatedItems(), relatedMenu)
 	})

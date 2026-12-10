@@ -1,5 +1,5 @@
 // INPUT: REVTRAIL_TY、托管 ty 副本与 PATH。
-// OUTPUT: Python 语言服务器（astral-sh/ty）的查找、启动与可恢复 Server。
+// OUTPUT: Python 语言服务器（astral-sh/ty）的查找、启动（按项目所选解释器解析第三方库）与可恢复 Server。
 // POS: Python（.py / .pyi）语言服务器的接入。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -50,8 +50,11 @@ func FindTy(root string, installed ...string) (string, error) {
 	return "", ErrNoTy
 }
 
-// StartTy launches ty in LSP server mode (`ty server`).
-func StartTy(logf func(string, ...any), installed ...string) langserver.Starter {
+// StartTy launches ty in LSP server mode (`ty server`). python is the
+// interpreter or environment chosen for the project, which ty resolves
+// third-party imports in; "" lets ty find one itself (an activated
+// environment, the project's .venv, then python on PATH).
+func StartTy(logf func(string, ...any), python string, installed ...string) langserver.Starter {
 	return func(ctx context.Context, root string, onExit func(error)) (langserver.Client, error) {
 		if err := shellpath.Wait(ctx); err != nil {
 			return nil, err
@@ -60,7 +63,11 @@ func StartTy(logf func(string, ...any), installed ...string) langserver.Starter 
 		if err != nil {
 			return nil, err
 		}
-		return startClient(ctx, root, path, []string{"server"}, logf, onExit)
+		var settings map[string]any
+		if python != "" {
+			settings = map[string]any{"ty": map[string]any{"configuration": map[string]any{"environment": map[string]any{"python": python}}}}
+		}
+		return startClient(ctx, root, path, []string{"server"}, nil, settings, logf, onExit)
 	}
 }
 

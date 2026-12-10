@@ -31,19 +31,19 @@ func TestFileSymbolsFilterAndNavigate(t *testing.T) {
 	h.open("a.go")
 	st := h.a.activeEditor()
 	st.Select(3, 3)
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(ui.Cmd, ui.KeyF12)
 	h.settle(func() bool { return h.a.quick.fileLoaded })
 	if len(h.a.quick.symbols) != 2 || !h.tt.HasText("First") || !h.tt.HasText("Second") {
 		t.Fatalf("missing symbols: %v", h.tt.Texts())
 	}
 	h.tt.Type("fIR")
-	h.tt.Frame()
+	h.frame()
 	if len(h.a.quick.symbols) != 1 || h.a.quick.symbols[0].name != "First" {
 		t.Fatal("file symbols were not filtered")
 	}
 	h.tt.Key(0, ui.KeyEnter)
-	h.tt.Frame()
+	h.frame()
 	if h.a.quick.open || st.CursorPos().Line != 1 || st.CursorPos().Col != 10 {
 		t.Fatalf("UTF-16 jump: %+v", st.CursorPos())
 	}
@@ -52,7 +52,7 @@ func TestFileSymbolsFilterAndNavigate(t *testing.T) {
 		t.Fatalf("history: %d", st.Cursor())
 	}
 	h.a.openQuickPanel("@missing")
-	h.tt.Frame()
+	h.frame()
 	h.settle(func() bool { return h.a.quick.fileLoaded })
 	if len(h.a.quick.results) != 0 || !h.tt.HasText("No Matches") {
 		t.Fatalf("empty results: %v", h.tt.Texts())
@@ -76,36 +76,38 @@ func TestFileSymbolsRejectStaleBufferResults(t *testing.T) {
 	defer h.a.langs[langGo].server.StopWait(time.Second)
 	d := h.open("a.go")
 	h.a.openQuickPanel("@")
-	h.tt.Frame()
+	h.frame()
 	var firstContext context.Context
 	select {
 	case firstContext = <-entered:
 	case <-time.After(time.Second):
 		t.Fatal("no symbols request")
 	}
+	// The edit ranks the file again, asking for its symbols anew, which
+	// cancels the first request.
 	d.buf.Set("package a\nfunc New() {}\n")
 	close(release)
-	// The request cancels its context after posting its completion. Avoid a
-	// frame here: ranking the edited buffer would cancel that context early.
 	select {
 	case <-firstContext.Done():
 	case <-time.After(time.Second):
-		t.Fatal("stale request did not post completion")
+		t.Fatal("stale request did not end")
 	}
 	for len(h.q) > 0 {
 		(<-h.q)()
 	}
-	if h.a.quick.fileLoaded || len(h.a.quick.symbols) != 0 {
-		t.Fatal("stale request populated the edited file's symbols")
+	for _, s := range h.a.quick.fileSymbols {
+		if s.name == "Old" {
+			t.Fatal("stale request populated the edited file's symbols")
+		}
 	}
-	h.tt.Frame()
+	h.frame()
 	h.settle(func() bool { return h.a.quick.fileLoaded })
 	if len(h.a.quick.symbols) != 1 || h.a.quick.symbols[0].name != "New" {
 		t.Fatalf("stale results replaced symbols: %+v", h.a.quick.symbols)
 	}
 	h.a.openQuickPanel("@")
 	h.a.focus.active = ""
-	h.tt.Frame()
+	h.frame()
 	if len(h.a.quick.results) != 0 || !h.tt.HasText("Open a text file to search its symbols.") {
 		t.Fatal("missing no-editor state")
 	}

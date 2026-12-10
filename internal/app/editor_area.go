@@ -1,5 +1,5 @@
 // INPUT: 编辑器组布局、标签拖拽与 git 改动条。
-// OUTPUT: 编辑区布局（Markdown 并排时联动两侧滚动）、分屏放置区、源码视图、行号栏右侧分隔线、改动条、相关项弹窗与右上角的检查小部件（错误 / 警告计数）。
+// OUTPUT: 编辑区布局（Markdown 并排时联动两侧滚动）、分屏放置区、组内取焦点 groupFocusTo、源码视图与其跟随滚动的位置信号 followEditor、行号栏右侧分隔线、改动条与其 IntelliJ 式弹窗（工具条 + 原有行）、相关项弹窗与右上角的检查小部件（错误 / 警告计数）。
 // POS: 编辑区的绘制主体；标签栏在 tabbar.go。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -7,12 +7,13 @@ package app
 
 import (
 	"fmt"
-	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -33,127 +34,149 @@ type tabDrag struct {
 	staged bool
 }
 
-func (a *App) editorArea(c *ui.Context) {
-	if target := a.focusGroupTarget; target != nil && (a.layout.find(target) == nil || target.focusHandle.FocusWithin(c)) {
-		a.focusGroupTarget = nil
-	}
-	ui.Column(c).Fill().Background(theme.Of(c).Editor).Children(func() {
-		a.layoutView(c, a.layout)
+func (a *App) editorArea() {
+	a.sync(func() {
+		if target := a.focusGroupTarget; target != nil && (a.layout.find(target) == nil || target.focusHandle.FocusWithin()) {
+			a.focusGroupTarget = nil
+		}
+	})
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(theme.Of().Editor)).Children(func() {
+		on(a, func() string { return layoutShape(a.layout) }, func(string) { a.layoutView(a.layout) })
 	})
 }
 
-func (a *App) layoutView(c *ui.Context, n *layout) {
+// layoutShape names the groups of n and how they split: the editor area
+// is made again when it changes.
+func layoutShape(n *layout) string {
+	switch {
+	case n == nil:
+		return ""
+	case n.g != nil:
+		return fmt.Sprintf("%p", n.g)
+	}
+	return fmt.Sprintf("%p(%v %s %s)", n, n.vertical, layoutShape(n.a), layoutShape(n.b))
+}
+
+func (a *App) layoutView(n *layout) {
 	if n == nil {
 		return
 	}
 	if n.g != nil {
-		a.groupView(c, n.g)
+		a.groupView(n.g)
 		return
 	}
-	// A drop in the first child can collapse n before the second is built.
 	left, right := n.a, n.b
-	first, second := func() { a.layoutView(c, left) }, func() { a.layoutView(c, right) }
+	first, second := func() { a.layoutView(left) }, func() { a.layoutView(right) }
+	pct := bind(a, &n.pct, a.saveConfigSoon)
 	if n.vertical {
-		if widget.SplitPanes(c.Key(n), ui.SplitVerticalPercent, &n.pct, first, second).Grow(1).FillWidth().Changed() {
-			a.saveConfigSoon()
-		}
+		widget.SplitPanes(ui.SplitVerticalPercent, pct, first, second).Style(style.Grow(1), style.Width(style.Fill))
 	} else {
-		if widget.SplitPanes(c.Key(n), ui.SplitPercent, &n.pct, first, second).Grow(1).FillHeight().Changed() {
-			a.saveConfigSoon()
-		}
+		widget.SplitPanes(ui.SplitPercent, pct, first, second).Style(style.Grow(1), style.Height(style.Fill))
 	}
 }
 
-func (a *App) groupView(c *ui.Context, g *group) {
-	col := ui.Column(c.Key(g)).Grow(1).Fill().FocusRing(false).Bind(&g.focusHandle).Label(fmt.Sprintf("%s %d", locales.Catalog.Format(i18n.Locale(), "editorGroup", nil), g.id))
-	if !a.groupHasFocusTarget(g) {
-		col.Focusable()
-		if a.focusGroupTarget == g {
-			col.Focus()
+func (a *App) groupView(g *group) {
+	col := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill)).FocusRing(false).Ref(&g.focusHandle).Label(fmt.Sprintf("%s %d", locales.Catalog.Format(i18n.Locale(), "editorGroup", nil), g.id))
+	col.Focusable()
+	// A group with nothing to focus in it takes the focus itself.
+	focusSelf := func() {
+		if a.focusGroupTarget == g && !a.groupHasFocusTarget(g) && !g.focusHandle.FocusWithin() {
+			g.focusHandle.Focus()
 		}
 	}
+	a.sync(focusSelf)
+	if a.focusGroupTarget == g && !a.groupHasFocusTarget(g) {
+		col.AutoFocus()
+	}
 	col.Children(func() {
-		if len(g.order) > 0 {
-			ui.Row(c).FillWidth().Height(editorTabBarHeight).Padding(0, 6, 0, 0).AlignItems(ui.Center).Background(theme.Of(c).Editor).
-				BorderWidth(0, 0, 1, 0).BorderColor(theme.Of(c).Separator).Children(func() {
-				if len(g.order) == 1 {
-					a.tabBar(c, g)
-				} else {
-					a.scrollingTabBar(c, g)
-				}
-				ui.Row(c).Shrink(0).AlignItems(ui.Center).Children(func() {
-					if isDiffTab(g.active) {
-						a.diffActions(c, g)
+		pal := theme.Of()
+		a.when(func() bool { return len(g.order) > 0 }, func() {
+			ui.Row().Style(style.Width(style.Fill), style.Height(editorTabBarHeight), style.Padding(0, 6, 0, 0), style.Align(style.Center), style.Background(pal.Editor), style.BorderColor(pal.Separator), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+				on(a, func() bool { return len(g.order) == 1 }, func(one bool) {
+					if one {
+						a.tabBar(g)
 					} else {
-						a.fileActions(c, g)
+						a.scrollingTabBar(g)
 					}
 				})
+				ui.Row().Style(style.NoShrink(true), style.Align(style.Center)).Children(func() { a.tabActions(g) })
 			})
-		}
-		a.dropArea(c, g, func() { a.groupContent(c, g) })
+		})
+		a.dropArea(g, func() { a.groupContent(g) })
 	})
 }
 
-type tabScrollIndicator struct {
-	ui.ScrollState
-	lastX float32
-	until time.Time
-}
-
-func (a *App) scrollingTabBar(c *ui.Context, g *group) {
-	scroll := ui.ScrollHorizontal(c).Grow(1).Basis(0).MinWidth(0).Height(editorTabBarHeight)
-	state := ui.Local(scroll, "indicator", func() tabScrollIndicator { return tabScrollIndicator{} })
-	scroll.TrackScroll(&state.ScrollState)
-	now := c.Now()
-	if state.X != state.lastX {
-		state.lastX = state.X
-		state.until = now.Add(350 * time.Millisecond)
-	}
-	if now.Before(state.until) {
-		c.After(state.until.Sub(now))
-	} else {
-		// Collapse the native track while idle, including its pointer target.
-		width, _ := c.Size()
-		scroll.ScrollbarInsets(0, width, 0, 0)
-	}
-	scroll.Children(func() { a.tabBar(c, g) })
+func (a *App) scrollingTabBar(g *group) {
+	c := ui.Current()
+	state := ui.NewScrollState()
+	scroll := ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(editorTabBarHeight)).TrackScroll(state)
+	// The native track shows while the tabs scroll, and collapses, with
+	// where it takes the pointer, once they rest.
+	hide := func() { scroll.ScrollbarInsets(style.Edges{Right: 1e5}) }
+	hide()
+	cancel := func() {}
+	ui.Watch(state.X, func(_, _ float32) {
+		cancel()
+		scroll.ScrollbarInsets(style.Edges{})
+		cancel = c.After(350*time.Millisecond, hide)
+	})
+	ui.OnCleanup(func() { cancel() })
+	scroll.Children(func() { a.tabBar(g) })
 }
 
 // dropArea takes tabs and files dropped onto an editor: on its edges they
 // open in a new editor there, in its middle in this one.
-func (a *App) dropArea(c *ui.Context, g *group, content func()) {
-	area := ui.Column(c).Grow(1).FillWidth()
-	_, over := ui.DragOver[*tabDrag](area)
-	fileOver := area.FileDragOver()
-	zone := sideNone
-	if x, y, in := area.PointerPosition(); in || over || fileOver {
+func (a *App) dropArea(g *group, content func()) {
+	area := ui.Column().Style(style.Grow(1), style.Width(style.Fill))
+	over, zone := ui.NewSignal(false), ui.NewSignal(sideNone)
+	zoneOf := func(at ui.Point) side {
+		x, y, _ := area.WindowToLocal(at.X, at.Y)
 		b := area.LayoutBounds()
-		zone = zoneAt(x, y, b.W, b.H)
+		return zoneAt(x, y, b.W, b.H)
 	}
-	if v, ok := ui.Drop[*tabDrag](area); ok {
-		a.dropTab(v, g, zone, len(g.order))
-	}
-	if paths := area.DroppedFiles(); paths != nil {
-		a.openDropped(g, zone, paths)
-	}
+	area.OnDragOver(func(_ *tabDrag, in bool) { over.Set(in) })
+	area.OnDragMove(func(_ *tabDrag, at ui.Point) { zone.Set(zoneOf(at)) })
+	area.OnDrop(func(v *tabDrag, at ui.Point) {
+		defer a.touch()
+		over.Set(false)
+		a.dropTab(v, g, zoneOf(at), len(g.order))
+	})
+	area.OnFileDragOver(over.Set)
+	area.OnFileDragMove(func(at ui.Point) { zone.Set(zoneOf(at)) })
+	area.OnFileDrop(func(paths []string) {
+		defer a.touch()
+		over.Set(false)
+		a.openDropped(g, zone.Peek(), paths)
+	})
 	area.Children(func() {
 		content()
-		if over || fileOver {
-			b := area.LayoutBounds()
-			hl := ui.Box(c).Absolute().Background(theme.Of(c).DropZone).Radius(6).Border(1, theme.Of(c).Separator).PassThrough()
-			switch zone {
-			case sideLeft:
-				hl.Left(4).Top(4).Bottom(4).Width(b.W/2 - 8)
-			case sideRight:
-				hl.Right(4).Top(4).Bottom(4).Width(b.W/2 - 8)
-			case sideTop:
-				hl.Left(4).Right(4).Top(4).Height(b.H/2 - 8)
-			case sideBottom:
-				hl.Left(4).Right(4).Bottom(4).Height(b.H/2 - 8)
-			default:
-				hl.Left(4).Right(4).Top(4).Bottom(4)
+		ui.Show(over.Get, func() {
+			size := area.Size()
+			half := func(h bool) func() float32 {
+				return func() float32 {
+					if h {
+						return size.Get().Height/2 - 8
+					}
+					return size.Get().Width/2 - 8
+				}
 			}
-		}
+			ui.DynamicOn(zone.Get, func(z side) {
+				pal := theme.Of()
+				hl := ui.Box().Style(style.Position(style.Absolute), style.Background(pal.DropZone), style.Radius(6), style.BorderWidth(1), style.BorderColor(pal.Separator)).PassThrough(true)
+				switch z {
+				case sideLeft:
+					hl.Style(style.Left(4), style.Top(4), style.Bottom(4), style.Width(half(false)))
+				case sideRight:
+					hl.Style(style.Right(4), style.Top(4), style.Bottom(4), style.Width(half(false)))
+				case sideTop:
+					hl.Style(style.Left(4), style.Right(4), style.Top(4), style.Height(half(true)))
+				case sideBottom:
+					hl.Style(style.Left(4), style.Right(4), style.Bottom(4), style.Height(half(true)))
+				default:
+					hl.Style(style.Left(4), style.Right(4), style.Top(4), style.Bottom(4))
+				}
+			})
+		})
 	})
 }
 
@@ -200,358 +223,588 @@ func (a *App) dropTab(v *tabDrag, g *group, s side, at int) {
 	a.moveTab(v.from, v.path, g, s, at)
 }
 
-func (a *App) groupContent(c *ui.Context, g *group) {
-	if v := g.diffs[g.active]; v != nil && v.commit != nil {
-		a.commitContent(c, g, v.commit)
-		return
-	} else if v != nil && v.log != nil {
-		ui.Column(c).Grow(1).FillWidth().Children(func() { a.gitLogBody(c, v.log) })
-		return
-	} else if v != nil && v.state == nil {
-		ui.Row(c).Grow(1).FillWidth().Center().Gap(8).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, locales.MsgReading()+v.name+"…").TextColor(theme.Of(c).Muted)
-		})
-		return
-	} else if v != nil {
-		view := a.workingDiffView(c, v)
-		if a.focusGroupTarget == g {
-			view.Focus()
+// contentKey is what a group shows: its content is made again when it
+// changes.
+type contentKey struct {
+	diff        *gitDiffTab
+	state       *editor.DiffState
+	commit, log bool
+	doc         *doc
+}
+
+func (a *App) groupContent(g *group) {
+	on(a, func() contentKey {
+		if v := g.diffs[g.active]; v != nil {
+			return contentKey{diff: v, state: v.state, commit: v.commit != nil, log: v.log != nil}
 		}
-		if a.focusGroupTarget == nil && view.FocusWithin() {
+		return contentKey{doc: a.docs[g.active]}
+	}, func(k contentKey) {
+		v := k.diff
+		switch {
+		case v != nil && k.commit:
+			a.commitContent(g, v.commit)
+		case v != nil && k.log:
+			ui.Column().Style(style.Grow(1), style.Width(style.Fill)).Children(func() { a.gitLogBody(v.log) })
+		case v != nil && k.state == nil:
+			ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.MsgReading() + v.name + "…").Style(style.TextColor(theme.Of().Muted))
+			})
+		case v != nil:
+			view := a.workingDiffView(v)
+			a.groupFocusTo(g, func() { view.Focus() })
+			a.followFocus(g, view)
+		case k.doc == nil:
+			ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
+				ui.Text(locales.MsgNoEditor()).Style(style.FontSize(widget.FontSize(20)), style.TextColor(theme.Of().Dim))
+				ui.Text(locales.MsgChooseAFileInTheNavigatorOrPress()+widget.KeyLabel("Cmd+Shift+", "O")+locales.MsgToOpenOneQuickly()).Style(style.FontSize(widget.FontSize(12)), style.TextColor(theme.Of().Dim))
+			})
+		default:
+			a.document(g, k.doc)
+		}
+	})
+}
+
+// groupFocusTo gives the keyboard to what focus focuses while a
+// navigation takes it to g.
+func (a *App) groupFocusTo(g *group, focus func()) {
+	a.sync(func() {
+		if a.focusGroupTarget == g && !g.focusHandle.FocusWithin() {
+			focus()
+		}
+	})
+}
+
+// followFocus makes g the focused group as the focus comes into view,
+// an editor of it, unless a navigation is taking it to another group.
+func (a *App) followFocus(g *group, view ui.Element) {
+	ui.Watch(view.FocusWithin, func(in, _ bool) {
+		if in && a.focusGroupTarget == nil && a.focus != g {
+			defer a.touch()
 			a.focus = g
 		}
-		return
-	}
-	d := a.docs[g.active]
-	if d == nil {
-		ui.Column(c).Grow(1).FillWidth().Center().Gap(6).Children(func() {
-			ui.Text(c, locales.MsgNoEditor()).FontSize(widget.FontSize(c, 20)).TextColor(theme.Of(c).Dim)
-			ui.Text(c, locales.MsgChooseAFileInTheNavigatorOrPress()+widget.KeyLabel("Cmd+Shift+", "O")+locales.MsgToOpenOneQuickly()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Dim)
-		})
-		return
-	}
-	a.document(c, g, d)
+	})
 }
 
-func (a *App) document(c *ui.Context, g *group, d *doc) {
-	st := g.eds[d.path]
-	switch {
-	case d.err != nil:
-		a.message(c, locales.MsgCouldNotOpen()+d.name, describeErr(d.err), locales.Retry(), func() { a.reloadDoc(d) })
-	case d.loading && st == nil:
-		ui.Row(c).Grow(1).FillWidth().Center().Gap(8).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, locales.MsgLoading2()+d.name+"…").TextColor(theme.Of(c).Muted)
+// docKey is how a document shows: what shows of it is made again when it
+// changes.
+type docKey struct {
+	state string
+	err   string
+	st    *editor.State
+}
+
+func (a *App) document(g *group, d *doc) {
+	on(a, func() docKey {
+		st := g.eds[d.path]
+		switch {
+		case d.err != nil:
+			return docKey{state: "error", err: describeErr(d.err)}
+		case d.loading && st == nil:
+			return docKey{state: "loading"}
+		case g.hexPreview[d.path] || d.kind == workspace.Binary && d.image == nil:
+			return docKey{state: "hex"}
+		case d.image != nil:
+			return docKey{state: "image"}
+		case d.kind == workspace.TooLarge:
+			return docKey{state: "large"}
+		case d.kind == workspace.BadEncoding:
+			return docKey{state: "encoding"}
+		case st != nil:
+			return docKey{state: "editor", st: st}
+		}
+		return docKey{}
+	}, func(k docKey) {
+		switch k.state {
+		case "error":
+			a.message(locales.MsgCouldNotOpen()+d.name, k.err, locales.Retry(), func() { a.reloadDoc(d) })
+		case "loading":
+			ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.MsgLoading2() + d.name + "…").Style(style.TextColor(theme.Of().Muted))
+			})
+		case "hex":
+			a.hexView(g, d)
+		case "image":
+			a.imagePreview(g, d)
+		case "large":
+			a.message(locales.TooLargeTitle(d.name),
+				locales.TooLargeDetail(widget.ByteSize(d.size), widget.ByteSize(workspace.MaxSize)), "", nil)
+		case "encoding":
+			a.message(locales.BadEncodingTitle(d.name),
+				locales.BadEncodingDetail(), locales.ShowReplacement(), func() {
+					d.lossy = true
+					a.reloadDoc(d)
+				})
+		case "editor":
+			a.textDocument(g, d, k.st)
+		}
+	})
+}
+
+// textDocument is a document in its editor st: the banners over it, then
+// its source, its preview, or both.
+func (a *App) textDocument(g *group, d *doc, st *editor.State) {
+	pal := theme.Of()
+	// The text changed: the language server, the drafts and the place of
+	// the last edit follow it.
+	ui.Watch(st.Version, func(v, prev uint64) {
+		if v == d.lspVersion {
+			return
+		}
+		if prev != 0 {
+			defer a.touch()
+		}
+		a.invalidateHover()
+		d.lspVersion = v
+		if d.untitled {
+			a.cacheDraft(d)
+		} else if !d.lossy {
+			a.cacheRecovery(d)
+		}
+		if m := a.serverFor(d.path); m != nil {
+			m.Changed(d.uri, d.buf.Snapshot())
+		}
+		if d.buf.Modified() && g.preview == d.path {
+			g.preview = ""
+		}
+		if p := a.git.peek; p != nil && p.doc == d && p.version != v {
+			a.git.peek = nil
+		}
+	})
+	on(a, func() string {
+		repo, status := a.treeGitStatus(d.path)
+		if status != '!' {
+			return ""
+		}
+		rel, err := filepath.Rel(repo, workspace.DocPath(a.realRoot, a.root, d.path))
+		if err != nil {
+			return ""
+		}
+		return repo + "\x00" + filepath.ToSlash(rel)
+	}, func(k string) {
+		if repo, rel, ok := strings.Cut(k, "\x00"); ok {
+			a.banner(pal.WarnBg, locales.MergeSection(), []action{{locales.MergeTitle(), func() { a.openMergeAt(repo, rel) }}})
+		}
+	})
+	a.when(func() bool { return d.conflict }, func() {
+		a.banner(pal.WarnBg, locales.FileChangedBanner(), []action{{locales.Overwrite(), func() { a.saveDoc(d, true) }}})
+	})
+	a.when(func() bool { return d.gone }, func() {
+		a.banner(pal.WarnBg, locales.FileDeletedBanner(), []action{
+			{locales.Reload(), func() { a.reloadDoc(d) }},
+			{locales.Close(), func() { a.closeTab(g, g.active) }},
 		})
-	case g.hexPreview[d.path] || d.kind == workspace.Binary && d.image == nil:
-		a.hexView(c, g, d)
-	case d.image != nil:
-		a.imagePreview(c, g, d)
-	case d.kind == workspace.TooLarge:
-		a.message(c, locales.TooLargeTitle(d.name),
-			locales.TooLargeDetail(widget.ByteSize(d.size), widget.ByteSize(workspace.MaxSize)), "", nil)
-	case d.kind == workspace.BadEncoding:
-		a.message(c, locales.BadEncodingTitle(d.name),
-			locales.BadEncodingDetail(), locales.ShowReplacement(), func() {
-				d.lossy = true
-				a.reloadDoc(d)
-			})
-	case st != nil:
-		if v := d.buf.Version(); v != d.lspVersion {
-			a.invalidateHover()
-			d.lspVersion = v
-			if d.untitled {
-				a.cacheDraft(d)
-			} else if !d.lossy {
-				a.cacheRecovery(d)
-			}
-			if m := a.serverFor(d.path); m != nil {
-				m.Changed(d.uri, d.buf.Snapshot())
-			}
-			if d.buf.Modified() && g.preview == d.path {
-				g.preview = ""
-			}
-		}
-		if repo, status := a.treeGitStatus(d.path); status == '!' {
-			rel, err := filepath.Rel(repo, workspace.DocPath(a.realRoot, a.root, d.path))
-			if err == nil {
-				a.banner(c, theme.Of(c).WarnBg, locales.MergeSection(), []action{{locales.MergeTitle(), func() { a.openMergeAt(repo, filepath.ToSlash(rel)) }}})
-			}
-		}
-		if d.conflict {
-			a.banner(c, theme.Of(c).WarnBg, locales.FileChangedBanner(), []action{{locales.Overwrite(), func() { a.saveDoc(d, true) }}})
-		}
-		if d.gone {
-			a.banner(c, theme.Of(c).WarnBg, locales.FileDeletedBanner(), []action{
-				{locales.Reload(), func() { a.reloadDoc(d) }},
-				{locales.Close(), func() { a.closeTab(g, g.active) }},
-			})
-		}
-		if d.plain || d.lossy {
-			msg := "Large file: syntax highlighting is off."
+	})
+	a.when(func() bool { return d.plain || d.lossy }, func() {
+		msg := a.text(func() string {
 			if d.lossy {
-				msg = "Bytes that are not UTF-8 show as �. This file is read-only to protect its encoding."
+				return "Bytes that are not UTF-8 show as �. This file is read-only to protect its encoding."
 			}
-			ui.Text(c, msg).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted).Padding(3, 12).FillWidth().Background(theme.Of(c).TabBar)
-		}
-		switch g.markdownModes[d.path] {
+			return "Large file: syntax highlighting is off."
+		})
+		ui.Text(msg).Style(style.FontSize(widget.FontSize(11)), style.TextColor(pal.Muted), style.Padding(3, 12), style.Width(style.Fill), style.Background(pal.TabBar))
+	})
+	on(a, func() markdownMode { return g.markdownModes[d.path] }, func(mode markdownMode) {
+		switch mode {
 		case markdownRendered:
-			a.markdownView(c, g, d)
+			a.markdownView(g, d)
 		case markdownSideBySide:
-			widget.SplitPanesLine(c, theme.Of(c).Separator, ui.SplitPercent, &g.markdownSplitPercent, func() { a.sourceView(c, g, d, st) }, func() { a.markdownView(c, g, d) }).Grow(1).FillWidth()
+			widget.SplitPanesLine(pal.Separator, ui.SplitPercent, bind(a, &g.markdownSplitPercent, nil), func() { a.sourceView(g, d, st) }, func() { a.markdownView(g, d) }).Style(style.Grow(1), style.Width(style.Fill))
 			if isMarkdown(d.path) {
-				a.syncMarkdownScroll(c, d, st)
+				a.syncMarkdownScroll(d, st)
 			}
 		default:
-			a.sourceView(c, g, d, st)
+			a.sourceView(g, d, st)
 		}
-	}
+	})
 }
 
-func (a *App) sourceView(c *ui.Context, g *group, d *doc, st *editor.State) {
-	// Reserve the Git gutter even before a base is available. Comparing
-	// the buffer with itself gives an empty diff without moving line numbers.
-	base := st.DiffBase
-	if base == nil {
-		st.DiffBase = st.Buffer
+// editorView is where an editor shows, as the last frame laid it out:
+// the elements over it follow it.
+type editorView struct {
+	bounds  ui.Rect // in the window
+	scrollY float64
+	textX   float32 // where the text starts, right of the gutter
+	caret   ui.Rect // in the editor
+	version uint64
+}
+
+// lineY is where line's top shows in the window.
+func (v editorView) lineY(st *editor.State, line int) float32 {
+	return v.bounds.Y + float32(st.LineTop(line)-v.scrollY)
+}
+
+// gutterEnd is where the editor's gutter ends, in the window: its
+// numbers, change bars and fold markers, left of the text's padding.
+func (v editorView) gutterEnd() float32 { return v.bounds.X + v.textX - 4 }
+
+// followEditor keeps the view of ed, the editor of st, through the frames
+// after something moved it: an input, a change of the app's, of its text
+// or of its size. kick follows it again.
+func (a *App) followEditor(st *editor.State, ed ui.Element) (view *ui.Signal[editorView], kick func()) {
+	view = ui.NewSignal(editorView{})
+	read := func() editorView {
+		v := editorView{bounds: ed.Bounds(), scrollY: st.ScrollY(), textX: st.TextX(), version: st.Buffer.Version()}
+		v.caret, _ = st.Rect(st.Cursor())
+		return v
 	}
-	var ed ui.Element
-	if d.blameOpen {
-		ui.Row(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
-			a.blameStrip(c, d, st)
-			ed = editor.View(c.Key(d.path), st).Grow(1).FillWidth()
-		})
-	} else {
-		ed = editor.View(c.Key(d.path), st).Grow(1).FillWidth()
-	}
-	st.DiffBase = base
-	a.gutterSeparator(c, st, ed)
-	x, y, over := ed.PointerPosition()
-	if over {
-		wx, wy := ed.LocalToWindow(x, y)
-		g.pointerAnchor = ui.Point{X: wx, Y: wy}
-	}
-	bounds := ed.LayoutBounds()
-	pos := st.CursorPos()
-	fontSize := st.Font.Size
-	if fontSize <= 0 {
-		fontSize = 13
-	}
-	lineHeight := st.LineHeight
-	if lineHeight <= 0 {
-		lineHeight = 1.5
-	}
-	if g.charWidth <= 0 || g.charWidthFont != st.Font.Family || g.charWidthSize != fontSize {
-		g.charWidth, _ = c.MeasureText(0, ui.Span{Text: "0", Font: st.Font.Family, Size: fontSize})
-		g.charWidthFont = st.Font.Family
-		g.charWidthSize = fontSize
-	}
-	charWidth := g.charWidth
-	gutter := float32(8)
-	if st.LineNumbers != editor.LineNumbersOff {
-		gutter += float32(max(3, len(fmt.Sprint(d.buf.LineCount())))+2) * charWidth
-	}
-	if !st.NoFolding {
-		gutter += fontSize * lineHeight * 0.8
-	}
-	gutter += 6
-	g.changeBars = g.changeBars[:0]
-	if d.gitChanges != nil {
-		// The editor paints its change bars immediately before the fold
-		// gutter; a press on one opens its change.
-		barGutter := float32(10) // 6 for the change bar and 4 for padding
-		if st.LineNumbers != editor.LineNumbersOff {
-			barGutter += (float32(max(3, len(fmt.Sprint(d.buf.LineCount())))) + 1.5) * charWidth
+	idle := 0
+	loop := ui.OnFrame(func(ui.Frame) bool {
+		if v := ui.Untrack(read); v != view.Peek() {
+			view.Set(v)
+			idle = 0
+		} else {
+			idle++
 		}
-		if !st.NoFolding {
-			barGutter += fontSize * lineHeight * 0.8
-		}
-		barX := bounds.X + float32(math.Ceil(float64(barGutter))) - 7
-		if !st.NoFolding {
-			barX -= fontSize * lineHeight * 0.8
-		}
-		first, last := st.VisibleLines()
-		for _, h := range d.gitChanges.Hunks() {
-			line := min(h.NewStart, d.buf.LineCount()-1)
-			end := max(h.NewEnd, line+1)
-			if end <= first || line > last {
-				continue
-			}
-			top := max(bounds.Y, bounds.Y+float32(st.LineTop(line)-st.ScrollY()))
-			bottom := min(bounds.Y+bounds.H, bounds.Y+float32(st.LineTop(min(end, d.buf.LineCount()))-st.ScrollY()))
-			if bottom <= top {
-				continue
-			}
-			bar := changeBar{r: ui.Rect{X: barX - 3, Y: top, W: 9, H: bottom - top}, line: line}
-			g.changeBars = append(g.changeBars, bar)
-			hovered := over && bar.r.Contains(g.pointerAnchor.X, g.pointerAnchor.Y)
-			if hovered {
-				ed.Cursor(ui.CursorPointer)
-			}
-			ui.Overlay(c, func() {
-				key := struct {
-					group *group
-					line  int
-				}{g, h.NewStart}
-				// The bar's face, for the eye and assistive technology:
-				// the pointer passes through to the editor, which keeps
-				// the wheel and takes the press (changeBarInput).
-				b := ui.ButtonBase(c.Key(key)).Absolute().Left(bar.r.X).Top(bar.r.Y).Width(bar.r.W).Height(bar.r.H).Radius(3).
-					PassThrough().Label(fmt.Sprintf(locales.MsgShowGitChangeAtLineD(), line+1))
-				if hovered {
-					b.Background(theme.HoverWash)
-				}
-				b.OnClick(func() { a.showGitPeek(g, d, st, line) })
-			})
-		}
+		return idle < 4
+	})
+	kick = func() {
+		idle = 0
+		loop.Start()
 	}
-	origin := ui.Point{X: bounds.X, Y: bounds.Y}
-	st.OnInput = func(ev ui.InputEvent) bool {
-		if a.changeBarInput(g, d, st, origin, ev) {
+	a.sync(kick)
+	size := ed.Size()
+	ui.Watch(size.Get, func(_, _ ui.Size) { kick() })
+	ui.Watch(st.Version, func(_, _ uint64) { kick() })
+	return view, kick
+}
+
+func (a *App) sourceView(g *group, d *doc, st *editor.State) {
+	var (
+		ed   ui.Element
+		view *ui.Signal[editorView]
+		kick func()
+	)
+	pointer := ui.NewSignal(ui.Point{X: -1, Y: -1})
+	// The editor reads its options as it is made.
+	st.OnInput = func(ev editor.InputEvent) bool {
+		if kick == nil {
+			return false
+		}
+		kick()
+		b := view.Peek().bounds
+		switch ev.Kind {
+		case editor.InputPointerMove, editor.InputPointerDown:
+			pointer.Set(ui.Point{X: b.X + ev.X, Y: b.Y + ev.Y})
+		}
+		if a.changeBarInput(g, d, st, ui.Point{X: b.X, Y: b.Y}, ev) {
 			return true
 		}
 		return a.markdownInput(d, st, ev)
 	}
-	if peek := a.git.peek; peek != nil && peek.doc == d && peek.group == g {
-		if peek.version != d.buf.Version() {
-			a.git.peek = nil
-		} else {
-			a.gitChangePopup(c, bounds, st, peek)
+	st.GutterMarks = a.bookmarkMarks(d.path)
+	moved := ui.NewSignal(0)
+	ui.Row().Style(style.Align(style.Stretch), style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+		a.when(func() bool { return d.blameOpen }, func() { a.blameStrip(d, st, moved) })
+		// What shows over the editor is in it, where it is: a dialog
+		// opened over the window stays above it.
+		ui.Box().Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0)).Children(func() {
+			ed = editor.View(st).Style(style.Width(style.Fill), style.Height(style.Fill))
+			view, kick = a.followEditor(st, ed)
+			a.changeBars(g, d, st, view, pointer)
+			a.inspectionWidget(g, d, view)
+		})
+	})
+	ed.OnHover(func(in bool) {
+		if !in {
+			pointer.Set(ui.Point{X: -1, Y: -1})
 		}
-	}
-	if ch := a.choices; ch != nil && ch.g == g && ch.from.Path == d.path {
+	})
+	ui.Watch(view.Get, func(v, _ editorView) {
+		moved.Update(func(n int) int { return n + 1 })
+		b := v.bounds
+		g.caretAnchor = ui.Point{X: min(b.X+b.W-4, b.X+v.caret.X), Y: min(b.Y+b.H-4, max(b.Y, b.Y+v.caret.Y+v.caret.H))}
+	})
+	a.sync(func() {
+		if marks := a.bookmarkMarks(d.path); !slices.Equal(marks, st.GutterMarks) {
+			st.GutterMarks = marks
+			st.Refresh()
+		}
+	})
+	a.gutterSeparator(st, ed, view)
+	on(a, func() *gitPeek {
+		if p := a.git.peek; p != nil && p.doc == d && p.group == g && p.version == d.buf.Version() {
+			return p
+		}
+		return nil
+	}, func(p *gitPeek) {
+		if p != nil {
+			a.gitChangePopup(view, st, p)
+		}
+	})
+	on(a, func() *defChoices {
+		if ch := a.choices; ch != nil && ch.g == g && ch.from.Path == d.path {
+			return ch
+		}
+		return nil
+	}, func(ch *defChoices) {
+		if ch == nil {
+			return
+		}
 		closeLabel := "Close References Preview"
 		if ch.title == "definitions" {
 			closeLabel = "Close Definitions Preview"
 		}
-		a.editorPeek(c, bounds, st, ch.from.Line, fmt.Sprintf("%d %s", len(ch.locs), ch.title), closeLabel, 264, func() { a.choices = nil }, nil, func() { a.relatedView(c, ch) })
-	}
-	bufVer := d.buf.Version()
-	if !g.caretMeasureCached || g.caretMeasurePath != d.path || g.caretMeasureVer != bufVer || g.caretMeasurePos != pos || g.caretMeasureFont != st.Font.Family || g.caretMeasureSize != fontSize {
-		line := d.buf.Line(pos.Line)
-		col := min(pos.Col, len(line))
-		if col > 512 {
-			g.caretMeasureWidth = float32(col) * charWidth
-		} else {
-			prefix := strings.ReplaceAll(line[:col], "\t", "    ")
-			g.caretMeasureWidth, _ = c.MeasureText(0, ui.Span{Text: prefix, Font: st.Font.Family, Size: fontSize})
-		}
-		g.caretMeasurePath, g.caretMeasureVer, g.caretMeasurePos = d.path, bufVer, pos
-		g.caretMeasureFont, g.caretMeasureSize, g.caretMeasureCached = st.Font.Family, fontSize, true
-	}
-	width := g.caretMeasureWidth
-	g.caretAnchor = ui.Point{X: min(bounds.X+bounds.W-4, bounds.X+gutter+width), Y: min(bounds.Y+bounds.H-4, max(bounds.Y, bounds.Y+float32(st.LineTop(pos.Line)-st.ScrollY())+fontSize*lineHeight))}
-	switch {
-	case a.focusEditor == st || a.focusGroupTarget == g:
-		// A navigation went here: the keys read on from it.
-		ed.Focus()
-		a.focusEditor = nil
-	case g == a.focus && !a.term.open && !a.term.log:
+		title := a.text(func() string { return fmt.Sprintf("%d %s", len(ch.locs), ch.title) })
+		a.editorPeek(view, st, ch.from.Line, title, closeLabel, 264, func() { a.choices = nil }, nil, func() { a.relatedView(ch) })
+	})
+	// Focus: a navigation that came here gives the keys to the editor,
+	// which the focused group's has as it shows.
+	if a.focusEditor == st || a.focusGroupTarget == g || g == a.focus && !a.term.open && !a.term.log {
 		ed.AutoFocus()
+		if a.focusEditor == st {
+			a.focusEditor = nil
+		}
 	}
-	if a.focusGroupTarget == nil && ed.FocusWithin() && a.focus != g {
-		a.focus = g
-	}
-	a.noteEdit(d, st, ed.FocusWithin())
-	st.GutterMarks = a.bookmarkMarks(c, d.path)
-	a.inspectionWidget(c, g, d, bounds)
+	a.sync(func() {
+		if a.focusEditor == st {
+			a.focusEditor = nil
+			ed.Focus()
+		} else if a.focusGroupTarget == g && !ed.FocusWithin() {
+			ed.Focus()
+		}
+	})
+	a.followFocus(g, ed)
+	ui.Watch(st.Version, func(_, _ uint64) { a.noteEdit(d, st, ui.Untrack(ed.FocusWithin)) })
+}
+
+// changeBars are the faces of the editor's Git change bars, over them in
+// the box around the editor; g.changeBars has them in the window. The
+// pointer passes through to the editor, which keeps the wheel and takes
+// the press (changeBarInput).
+func (a *App) changeBars(g *group, d *doc, st *editor.State, view *ui.Signal[editorView], pointer *ui.Signal[ui.Point]) {
+	ui.DynamicOn(func() string {
+		a.track()
+		v := view.Get()
+		g.changeBars = g.changeBars[:0]
+		if d.gitChanges == nil || v.bounds.H <= 0 {
+			return ""
+		}
+		lh := st.Font.Size
+		if lh <= 0 {
+			lh = 13
+		}
+		if st.LineHeight > 0 {
+			lh *= st.LineHeight
+		} else {
+			lh *= 1.5
+		}
+		// The editor paints its change bars immediately before the fold
+		// gutter.
+		barX := v.gutterEnd() - 7
+		if !st.NoFolding {
+			barX -= lh * 0.8
+		}
+		first, last := st.VisibleLines()
+		lines := d.buf.LineCount()
+		for _, h := range d.gitChanges.Hunks() {
+			line := min(h.NewStart, lines-1)
+			end := max(h.NewEnd, line+1)
+			if end <= first || line > last {
+				continue
+			}
+			top := max(v.bounds.Y, v.lineY(st, line))
+			bottom := min(v.bounds.Y+v.bounds.H, v.lineY(st, min(end, lines)))
+			if bottom <= top {
+				continue
+			}
+			g.changeBars = append(g.changeBars, changeBar{r: ui.Rect{X: barX - 3, Y: top, W: 9, H: bottom - top}, line: line})
+		}
+		return fmt.Sprint(g.changeBars)
+	}, func(string) {
+		bars := slices.Clone(g.changeBars)
+		at := view.Peek().bounds
+		for _, bar := range bars {
+			b := ui.ButtonBase().Style(style.Position(style.Absolute), style.Left(bar.r.X-at.X), style.Top(bar.r.Y-at.Y), style.Width(bar.r.W), style.Height(bar.r.H), style.Radius(3),
+				style.When(func() bool { return bar.r.Contains(pointer.Get()) }, style.Background(theme.HoverWash))).
+				PassThrough(true).Label(fmt.Sprintf(locales.MsgShowGitChangeAtLineD(), bar.line+1))
+			b.OnClick(a.do(func() { a.showGitPeek(g, d, st, bar.line) }))
+		}
+	})
 }
 
 // inspectionWidget is IntelliJ's at the editor's top right: how many
 // errors and warnings the language server found in the file, or a check
 // when it found none, with arrows to the previous and next problem.
-func (a *App) inspectionWidget(c *ui.Context, g *group, d *doc, bounds ui.Rect) {
-	if !d.diagnosed || d.diagnosticVersion != d.buf.Version() || bounds.W < 240 {
-		return
-	}
-	errors, warnings := 0, 0
-	for _, p := range d.diagnostics {
-		switch p.Severity {
-		case editor.SeverityError:
-			errors++
-		case editor.SeverityWarning:
-			warnings++
+func (a *App) inspectionWidget(g *group, d *doc, view *ui.Signal[editorView]) {
+	type counts struct{ shown, errors, warnings int }
+	on(a, func() counts {
+		if !d.diagnosed || d.diagnosticVersion != d.buf.Version() || view.Get().bounds.W < 240 {
+			return counts{}
 		}
-	}
-	pal := theme.Of(c)
-	width, _ := c.Size()
-	ui.Overlay(c, func() {
-		ui.Row(c.Key(g)).Absolute().Top(bounds.Y+4).Right(width-bounds.X-bounds.W+18).Height(20).Padding(0, 4).Gap(6).AlignItems(ui.Center).Radius(4).Background(pal.Editor).Children(func() {
-			if errors+warnings == 0 {
-				glyph.Draw(c, glyph.Check, 13, pal.Ok).Tooltip(locales.InspectionNoProblems())
+		c := counts{shown: 1}
+		for _, p := range d.diagnostics {
+			switch p.Severity {
+			case editor.SeverityError:
+				c.errors++
+			case editor.SeverityWarning:
+				c.warnings++
+			}
+		}
+		return c
+	}, func(n counts) {
+		if n.shown == 0 {
+			return
+		}
+		pal := theme.Of()
+		ui.Row().Style(style.Position(style.Absolute), style.Top(4), style.Right(18), style.Height(20), style.Padding(0, 4), style.Gap(6), style.Align(style.Center), style.Radius(4), style.Background(pal.Editor)).Children(func() {
+			if n.errors+n.warnings == 0 {
+				glyph.Draw(glyph.Check, 13, pal.Ok).Tooltip(locales.InspectionNoProblems())
 				return
 			}
-			count := func(icon *ui.SVG, n int, tint ui.Color, tip string) {
+			count := func(icon *ui.SVG, n int, tint style.Color, tip string) {
 				if n == 0 {
 					return
 				}
-				ui.Row(c).Gap(3).AlignItems(ui.Center).Tooltip(tip).Children(func() {
-					glyph.Draw(c, icon, 13, tint)
-					ui.Text(c, fmt.Sprint(n)).FontSize(widget.FontSize(c, 12)).TextColor(pal.Muted)
+				ui.Row().Style(style.Gap(3), style.Align(style.Center)).Tooltip(tip).Children(func() {
+					glyph.Draw(icon, 13, tint)
+					ui.Text(fmt.Sprint(n)).Style(style.FontSize(widget.FontSize(12)), style.TextColor(pal.Muted))
 				})
 			}
-			count(glyph.ErrorMark, errors, pal.Err, fmt.Sprintf(locales.InspectionErrors(), errors))
-			count(glyph.WarningMark, warnings, pal.Warn, fmt.Sprintf(locales.InspectionWarnings(), warnings))
+			count(glyph.ErrorMark, n.errors, pal.Err, fmt.Sprintf(locales.InspectionErrors(), n.errors))
+			count(glyph.WarningMark, n.warnings, pal.Warn, fmt.Sprintf(locales.InspectionWarnings(), n.warnings))
 			for _, step := range []int{-1, 1} {
 				icon, label := glyph.ChangeUp, commandLabel("Previous Problem")
 				if step > 0 {
 					icon, label = glyph.ChangeDown, commandLabel("Next Problem")
 				}
-				if widget.GlyphButton(c, icon, label, label, false, false).Clicked() {
+				widget.GlyphButton(icon, label, label, false, false).OnClick(a.do(func() {
 					a.focus = g
 					a.goToProblem(step)
-				}
+				}))
 			}
 		})
 	})
 }
 
-func (a *App) gitChangePopup(c *ui.Context, bounds ui.Rect, st *editor.State, p *gitPeek) {
+// gitChangePopup is IntelliJ's popup of a change marker: under the
+// changed lines, a toolbar tab over the lines the change replaced, laid
+// where the editor's text is so that they line up with the text, across
+// to the editor's right edge. A press elsewhere or Escape closes it.
+func (a *App) gitChangePopup(view *ui.Signal[editorView], st *editor.State, p *gitPeek) {
 	hunks := p.diff.Hunks()
-	height := float32(0)
-	if p.detailed {
-		height = diffHeight(st, p.diff)
-	} else if p.original != nil {
-		lineHeight := float32(1.5)
-		if st.LineHeight > 0 {
-			lineHeight = st.LineHeight
-		}
-		height = float32(p.original.Buffer.LineCount())*st.Font.Size*lineHeight + 10
+	if p.index >= len(hunks) {
+		return
 	}
-	a.editorPeek(c, bounds, st, p.line, p.doc.name, "Close Change Preview", height, func() { a.git.peek = nil }, func() {
-		navigate := func(i int) {
-			line := min(hunks[i].NewStart, st.Buffer.LineCount()-1)
-			st.GoTo(editor.Pos{Line: line})
-			a.showGitPeek(p.group, p.doc, st, line)
-			if a.git.peek != nil {
-				a.git.peek.detailed = p.detailed
+	h := hunks[p.index]
+	fontSize, lineHeight := st.Font.Size, st.LineHeight
+	if fontSize <= 0 {
+		fontSize = 13
+	}
+	if lineHeight <= 0 {
+		lineHeight = 1.5
+	}
+	const toolbar = 28
+	lines := st.Buffer.LineCount()
+	first := min(h.NewStart, lines-1)
+	last := min(max(h.NewEnd, first+1), lines)
+	pal := theme.Of()
+	bg := a.edTheme.ActiveLine
+	on(a, func() bool { return p.detailed }, func(detailed bool) {
+		content := func() float32 {
+			c := float32(0)
+			if detailed {
+				c = diffHeight(st, p.diff)
+			} else if p.original != nil {
+				c = float32(p.original.Buffer.LineCount())*fontSize*lineHeight + 4
 			}
+			return min(c, max(3*fontSize*lineHeight, view.Get().bounds.H/2))
 		}
-		prev, next := locales.CommandPreviousChange(), locales.CommandNextChange()
-		widget.GlyphButton(c, glyph.ChangeUp, prev, prev, false, p.index == 0).OnClick(func() { navigate(p.index - 1) })
-		widget.GlyphButton(c, glyph.ChangeDown, next, next, false, p.index+1 >= len(hunks)).OnClick(func() { navigate(p.index + 1) })
-		revert := fmt.Sprintf(locales.DiffRollbackBlock(), p.index+1)
-		widget.GlyphButton(c, glyph.GitDiscard, revert, revert, false, st.ReadOnly).OnClick(func() {
-			if a.git.peek == p && st.Buffer.Version() == p.version {
-				p.diff.Revert(p.index)
-				a.git.peek = nil
-				a.focusEditor = st
+		height := func() float32 {
+			if c := content(); c > 0 {
+				return toolbar + c + 1 // the fragment's bottom border
 			}
+			return toolbar
+		}
+		y := func() float32 {
+			v := view.Get()
+			b, h := v.bounds, height()
+			top, y := v.lineY(st, first), v.lineY(st, last)
+			if y+h > b.Y+b.H && top-h >= b.Y {
+				y = top - h
+			}
+			return min(max(y, b.Y), max(b.Y, b.Y+b.H-h))
+		}
+		// The fragment's editor has neither numbers nor folds: its text
+		// starts 14 in, where the source's starts right of its gutter.
+		x := func() float32 { v := view.Get(); return max(v.bounds.X, v.bounds.X+v.textX-14) }
+		width := func() float32 { b := view.Get().bounds; return max(240, b.X+b.W-x()-12) }
+		ui.Overlay(func() {
+			box := ui.Column().Style(style.Position(style.Absolute), style.Left(x), style.Top(y), style.Width(width)).Label(locales.MsgGitChangePreview())
+			box.OnPressOutside(a.do(func() {
+				if a.git.peek == p {
+					a.git.peek = nil
+				}
+			}))
+			box.Children(func() {
+				ui.Row().Style(style.AlignSelf(style.Start), style.Height(toolbar), style.Padding(1, 5), style.Gap(2), style.Align(style.Center), style.Background(bg), style.BorderColor(pal.PopoverEdge), style.BorderWidth(1, 1, 0, 1)).Children(func() { a.gitChangeTools(st, p, hunks) })
+				if !detailed && p.original == nil {
+					ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(pal.PopoverEdge))
+					return
+				}
+				ui.Column().Style(style.Width(style.Fill), style.Height(func() float32 { return content() + 2 }), style.Background(bg), style.BorderWidth(1), style.BorderColor(pal.PopoverEdge), style.Overflow(style.Clip)).Children(func() {
+					if detailed {
+						sc := scrollOf(&p.scroll)
+						ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(sc).Label(locales.MsgGitChangePreview()).Children(func() { editor.DiffView(p.diff).Style(style.Width(style.Fill)) })
+						sc.ScrollTo(0, p.scrollY)
+					} else {
+						editor.View(p.original).Style(style.Width(style.Fill), style.Height(style.Fill)).Label(locales.MsgGitChangePreview())
+					}
+				})
+			})
 		})
-		tip := locales.GutterShowDifferences()
-		widget.GlyphButton(c, glyph.DiffInline, tip, tip, p.detailed, false).OnClick(func() { p.detailed = !p.detailed })
-		if p.original != nil {
-			tip := locales.GutterCopyOriginal()
-			ui.ButtonBase(c).Label(tip).Tooltip(tip).KeepFocus().Padding(3).Children(func() { ui.Text(c, locales.Copy()).TextColor(theme.Of(c).Muted) }).OnClick(func() { a.services.WriteClipboard(p.original.Buffer.String()) })
-		}
-	}, func() {
-		if p.detailed {
-			ui.Scroll(c).Grow(1).FillWidth().TrackScroll(&p.scroll).Label(locales.MsgGitChangePreview()).Children(func() { editor.DiffView(c, p.diff).FillWidth() })
-		} else if p.original != nil {
-			editor.View(c.Key(p), p.original).Fill().Label(locales.MsgGitChangePreview())
-		}
 	})
+}
+
+// gitChangeTools are the actions of IntelliJ's change marker popup, in its
+// order: Previous and Next Change, Rollback, Show Diff, Copy, and the
+// detailed differences shown in place.
+func (a *App) gitChangeTools(st *editor.State, p *gitPeek, hunks []editor.DiffHunk) {
+	navigate := func(i int) {
+		line := min(hunks[i].NewStart, st.Buffer.LineCount()-1)
+		st.GoTo(editor.Pos{Line: line})
+		a.showGitPeek(p.group, p.doc, st, line)
+		if a.git.peek != nil {
+			a.git.peek.detailed = p.detailed
+		}
+	}
+	prev, next := locales.CommandPreviousChange(), locales.CommandNextChange()
+	widget.GlyphButton(glyph.ChangeUp, prev, prev, false, p.index == 0).OnClick(a.do(func() { navigate(p.index - 1) }))
+	widget.GlyphButton(glyph.ChangeDown, next, next, false, p.index+1 >= len(hunks)).OnClick(a.do(func() { navigate(p.index + 1) }))
+	revert := fmt.Sprintf(locales.DiffRollbackBlock(), p.index+1)
+	widget.GlyphButton(glyph.GitDiscard, revert, revert, false, st.ReadOnly).OnClick(a.do(func() {
+		if a.git.peek == p && st.Buffer.Version() == p.version {
+			p.diff.Revert(p.index)
+			a.git.peek = nil
+			a.focusEditor = st
+		}
+	}))
+	change, ok := a.fileChange(p.doc.path)
+	diff := locales.CommitShowDiff()
+	widget.GlyphButton(glyph.ShowDiff, diff, diff, false, !ok).OnClick(a.do(func() {
+		a.git.peek = nil
+		a.showGitDiff(change, false)
+	}))
+	copyTip := locales.GutterCopyOriginal()
+	widget.GlyphButton(glyph.Copy, copyTip, copyTip, false, p.original == nil).OnClick(a.do(func() {
+		if p.original != nil {
+			a.services.WriteClipboard(p.original.Buffer.String())
+		}
+	}))
+	detail := locales.GutterShowDifferences()
+	widget.GlyphButton(glyph.DiffInline, detail, detail, p.detailed, false).OnClick(a.do(func() { p.detailed = !p.detailed }))
+}
+
+// fileChange is the working tree's change of the file an editor shows at
+// path, which a repository may read through a link (/var is /private/var).
+func (a *App) fileChange(path string) (git.Change, bool) {
+	for _, ch := range a.git.changes {
+		if id := changeID(ch); ch.Status() != '!' && (id == path || workspace.DocPath(a.root, a.realRoot, id) == path) {
+			return ch, true
+		}
+	}
+	return git.Change{}, false
 }
 
 func diffHunkOffset(st *editor.State, d *editor.DiffState, index int) float32 {
@@ -597,22 +850,23 @@ type changeBar struct {
 // whose top left is origin in the window, taking the press and its
 // release from the editor. The bars take nothing else: the wheel over
 // them scrolls the editor as anywhere in it.
-func (a *App) changeBarInput(g *group, d *doc, st *editor.State, origin ui.Point, ev ui.InputEvent) bool {
+func (a *App) changeBarInput(g *group, d *doc, st *editor.State, origin ui.Point, ev editor.InputEvent) bool {
 	switch ev.Kind {
-	case ui.InputPointerDown:
+	case editor.InputPointerDown:
 		if ev.Button != 0 {
 			return false
 		}
 		for _, bar := range g.changeBars {
-			if bar.r.Contains(origin.X+ev.X, origin.Y+ev.Y) {
+			if bar.r.Contains(ui.Point{X: origin.X + ev.X, Y: origin.Y + ev.Y}) {
+				defer a.touch()
 				g.changeBarPress = true
 				a.showGitPeek(g, d, st, bar.line)
 				return true
 			}
 		}
-	case ui.InputPointerMove, ui.InputPointerUp:
+	case editor.InputPointerMove, editor.InputPointerUp:
 		if g.changeBarPress {
-			g.changeBarPress = ev.Kind == ui.InputPointerMove
+			g.changeBarPress = ev.Kind == editor.InputPointerMove
 			return true
 		}
 	}
@@ -651,10 +905,44 @@ func diffHeight(st *editor.State, d *editor.DiffState) float32 {
 	return float32(rows)*fontSize*lineHeight + 12
 }
 
-func (a *App) relatedView(c *ui.Context, ch *defChoices) {
+func (a *App) relatedView(ch *defChoices) {
 	if ch.collapsed == nil {
 		ch.collapsed = make(map[string]bool)
 	}
+	pal := theme.Of()
+	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+		ui.Column().Style(style.Grow(2), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
+			on(a, func() any {
+				if ch.previewEditor != nil {
+					return ch.previewEditor
+				}
+				return ch.buffers != nil
+			}, func(any) {
+				if ch.previewEditor == nil {
+					message := "Loading code preview…"
+					if ch.buffers != nil {
+						message = "Code preview unavailable"
+					}
+					ui.Text(message).Style(style.FontSize(widget.FontSize(12)), style.TextColor(pal.Muted), style.Padding(12))
+					return
+				}
+				editor.View(ch.previewEditor).Style(style.Grow(1), style.Width(style.Fill))
+			})
+		})
+		ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.BorderColor(pal.Separator), style.BorderWidth(0, 0, 0, 1)).Children(func() {
+			ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).Label(locales.MsgNavigationResults()).Children(func() {
+				ui.Column().Style(style.Width(style.Fill)).Children(func() {
+					a.live(func() { a.relatedRows(ch) })
+				})
+			})
+		})
+	})
+}
+
+// relatedRows are the files of the locations ch offers, each with its
+// locations unless it is folded.
+func (a *App) relatedRows(ch *defChoices) {
+	pal := theme.Of()
 	paths := make([]string, 0)
 	groups := make(map[string][]int)
 	for i, t := range ch.locs {
@@ -663,69 +951,55 @@ func (a *App) relatedView(c *ui.Context, ch *defChoices) {
 		}
 		groups[t.path] = append(groups[t.path], i)
 	}
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		ui.Column(c).Grow(2).FillHeight().Clip().Children(func() {
-			if ch.previewEditor == nil {
-				message := "Loading code preview…"
-				if ch.buffers != nil {
-					message = "Code preview unavailable"
-				}
-				ui.Text(c, message).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(12)
-			} else {
-				editor.View(c.Key("reference-code"), ch.previewEditor).Grow(1).FillWidth()
+	for _, path := range paths {
+		indices := groups[path]
+		file := ui.ButtonBase().Style(style.Width(style.Fill), style.Padding(5, 8), style.Gap(6), style.Hover(style.Background(pal.Pill))).Label(locales.MsgToggle() + ch.title + locales.MsgIn() + workspace.RelPath(a.root, path)).Tooltip(path)
+		file.Children(func() {
+			arrow := "▾"
+			if ch.collapsed[path] {
+				arrow = "▸"
 			}
+			ui.Text(arrow).Style(style.TextColor(pal.Muted))
+			ui.Text(filepath.Base(path)).Style(style.FontSize(widget.FontSize(12)), style.SingleLine(true), style.Shrink(1))
+			ui.Text(workspace.RelPath(a.root, filepath.Dir(path))).Style(style.FontSize(widget.FontSize(11)), style.TextColor(pal.Muted), style.SingleLine(true), style.Grow(1), style.Shrink(1))
+			ui.Text(fmt.Sprint(len(indices))).Style(style.FontSize(widget.FontSize(11)), style.TextColor(pal.Muted))
 		})
-		ui.Column(c).Grow(1).FillHeight().BorderWidth(0, 0, 0, 1).BorderColor(theme.Of(c).Separator).Children(func() {
-			ui.Scroll(c).Grow(1).FillWidth().Label(locales.MsgNavigationResults()).Children(func() {
-				ui.Column(c).FillWidth().Children(func() {
-					for _, path := range paths {
-						indices := groups[path]
-						file := ui.ButtonBase(c.Key(path)).FillWidth().Padding(5, 8).Gap(6).Label(locales.MsgToggle() + ch.title + locales.MsgIn() + workspace.RelPath(a.root, path)).Tooltip(path)
-						if file.Hovered() {
-							file.Background(theme.Of(c).Pill)
-						}
-						file.Children(func() {
-							arrow := "▾"
-							if ch.collapsed[path] {
-								arrow = "▸"
-							}
-							ui.Text(c, arrow).TextColor(theme.Of(c).Muted)
-							ui.Text(c, filepath.Base(path)).FontSize(widget.FontSize(c, 12)).SingleLine().Shrink(1)
-							ui.Text(c, workspace.RelPath(a.root, filepath.Dir(path))).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted).SingleLine().Grow(1).Shrink(1)
-							ui.Text(c, fmt.Sprint(len(indices))).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted)
-						})
-						file.OnClick(func() { ch.collapsed[path] = !ch.collapsed[path] })
-						if ch.collapsed[path] {
-							continue
-						}
-						for _, i := range indices {
-							t := ch.locs[i]
-							label := fmt.Sprintf("%s:%d", workspace.RelPath(a.root, t.path), t.pos.Line+1)
-							text := t.name
-							if n := t.pos.Line - t.previewStart; n >= 0 && n < len(t.preview) {
-								text = strings.TrimSpace(t.preview[n])
-							}
-							if text == "" {
-								text = label
-							}
-							row := ui.ButtonBase(c.Key(i)).FillWidth().Padding(4, 8, 4, 25).Radius(4).Justify(ui.Start).Label(label).Tooltip(locales.MsgSelectToPreviewDoubleClickToOpen())
-							if i == ch.selected {
-								row.Background(theme.Of(c).SelectedRow)
-							} else if row.Hovered() {
-								row.Background(theme.Of(c).Pill)
-							}
-							row.Children(func() { ui.Text(c, text).FontSize(widget.FontSize(c, 12)).SingleLine().Shrink(1) })
-							if row.DoubleClicked() {
-								a.jump(ch.g, ch.from, t, ch.enc)
-							} else {
-								row.OnClick(func() { a.selectRelated(ch, i) })
-							}
-						}
-					}
-				})
+		file.OnClick(a.do(func() { ch.collapsed[path] = !ch.collapsed[path] }))
+		if ch.collapsed[path] {
+			continue
+		}
+		for _, i := range indices {
+			t := ch.locs[i]
+			label := fmt.Sprintf("%s:%d", workspace.RelPath(a.root, t.path), t.pos.Line+1)
+			text := t.name
+			if n := t.pos.Line - t.previewStart; n >= 0 && n < len(t.preview) {
+				text = strings.TrimSpace(t.preview[n])
+			}
+			if text == "" {
+				text = label
+			}
+			row := ui.ButtonBase().Style(style.Width(style.Fill), style.Padding(4, 8, 4, 25), style.Radius(4), style.Justify(style.Start)).Label(label).Tooltip(locales.MsgSelectToPreviewDoubleClickToOpen())
+			if i == ch.selected {
+				row.Style(style.Background(pal.SelectedRow))
+			} else {
+				row.Style(style.Hover(style.Background(pal.Pill)))
+			}
+			row.Children(func() {
+				ui.Text(text).Style(style.FontSize(widget.FontSize(12)), style.SingleLine(true), style.Shrink(1))
 			})
-		})
-	})
+			row.OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 2 && a.choices == ch {
+					defer a.touch()
+					a.jump(ch.g, ch.from, t, ch.enc)
+				}
+			})
+			row.OnClick(a.do(func() {
+				if a.choices == ch {
+					a.selectRelated(ch, i)
+				}
+			}))
+		}
+	}
 }
 
 // editorPeek shows content in a popover at a line of the editor, as
@@ -734,7 +1008,8 @@ func (a *App) relatedView(c *ui.Context, ch *defChoices) {
 // A title "name — detail" shows the detail muted. It is as tall as
 // contentHeight, the height content would take, up to a third of a
 // screenful; content scrolls past that.
-func (a *App) editorPeek(c *ui.Context, bounds ui.Rect, st *editor.State, line int, title, closeLabel string, contentHeight float32, close, tools, content func()) {
+func (a *App) editorPeek(view *ui.Signal[editorView], st *editor.State, line int, title func() string, closeLabel string, contentHeight float32, close, tools, content func()) {
+	c := ui.Current()
 	const inset, gap = 12, 4
 	fontSize := st.Font.Size
 	if fontSize <= 0 {
@@ -745,38 +1020,40 @@ func (a *App) editorPeek(c *ui.Context, bounds ui.Rect, st *editor.State, line i
 		lineHeight = 1.5
 	}
 	const header = 36
-	height := min(header+contentHeight, 300, max(120, bounds.H-2*inset))
-	top := bounds.Y + float32(st.LineTop(line)-st.ScrollY())
-	y := top + fontSize*lineHeight + gap
-	if y+height > bounds.Y+bounds.H-inset && top-gap-height >= bounds.Y+inset {
-		y = top - gap - height
+	height := func() float32 { return min(header+contentHeight, 300, max(120, view.Get().bounds.H-2*inset)) }
+	y := func() float32 {
+		v := view.Get()
+		b, h := v.bounds, height()
+		top := v.lineY(st, line)
+		y := top + fontSize*lineHeight + gap
+		if y+h > b.Y+b.H-inset && top-gap-h >= b.Y+inset {
+			y = top - gap - h
+		}
+		return min(max(y, b.Y+inset), max(b.Y+inset, b.Y+b.H-inset-h))
 	}
-	y = min(max(y, bounds.Y+inset), max(bounds.Y+inset, bounds.Y+bounds.H-inset-height))
-	pal := theme.Of(c)
+	pal := theme.Of()
 	near, far := theme.Shade(0.08), theme.Shade(0.16)
-	if c.Theme().Dark {
+	if ui.Untrack(c.Theme).Dark {
 		near, far = theme.Shade(0.30), theme.Shade(0.45)
 	}
-	name, detail, _ := strings.Cut(title, " — ")
-	ui.Overlay(c, func() {
-		ui.Column(c).Absolute().Left(bounds.X+inset).Top(y).Width(max(200, bounds.W-2*inset)).Height(height).
-			Radius(12).Clip().Background(pal.Popover).Border(1, pal.PopoverEdge).
-			Shadow(0, 1, 3, 0, near).Shadow(0, 12, 32, 0, far).Children(func() {
-			ui.Row(c).FillWidth().Height(header).Shrink(0).Padding(0, 8, 0, 14).Gap(6).AlignItems(ui.Center).
-				BorderWidth(0, 0, 1, 0).BorderColor(pal.Separator).Children(func() {
-				ui.Text(c, name).FontSize(widget.FontSize(c, 12)).FontWeight(600).SingleLine().Shrink(1)
-				if detail != "" {
-					ui.Text(c, detail).FontSize(widget.FontSize(c, 12)).TextColor(pal.Muted).SingleLine().Shrink(2)
-				}
-				ui.Box(c).Grow(1)
+	part := func(i int) func() string {
+		return func() string {
+			name, detail, _ := strings.Cut(title(), " — ")
+			return []string{name, detail}[i]
+		}
+	}
+	ui.Overlay(func() {
+		ui.Column().Style(style.Position(style.Absolute), style.Left(func() float32 { return view.Get().bounds.X + inset }), style.Top(y), style.Width(func() float32 { return max(200, view.Get().bounds.W-2*inset) }), style.Height(height), style.Radius(12), style.Overflow(style.Clip), style.Background(pal.Popover), style.BorderWidth(1), style.BorderColor(pal.PopoverEdge), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 3, Spread: 0, Color: near}, style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: 0, Color: far})).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Height(header), style.NoShrink(true), style.Padding(0, 8, 0, 14), style.Gap(6), style.Align(style.Center), style.BorderColor(pal.Separator), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+				ui.Text(part(0)).Style(style.FontSize(widget.FontSize(12)), style.FontWeight(600), style.SingleLine(true), style.Shrink(1))
+				ui.Text(part(1)).Style(style.FontSize(widget.FontSize(12)), style.TextColor(pal.Muted), style.SingleLine(true), style.Shrink(2))
+				ui.Box().Style(style.Grow(1))
 				if tools != nil {
 					tools()
 				}
-				if widget.GlyphButton(c, glyph.Close, closeLabel, "Close", false, false).Clicked() {
-					close()
-				}
+				widget.GlyphButton(glyph.Close, closeLabel, "Close", false, false).OnClick(a.do(close))
 			})
-			ui.Column(c).Grow(1).FillWidth().Clip().Children(content)
+			ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Overflow(style.Clip)).Children(content)
 		})
 	})
 }
@@ -786,49 +1063,36 @@ type action struct {
 	fn    func()
 }
 
-func (a *App) banner(c *ui.Context, bg ui.Color, msg string, actions []action) {
-	ui.Row(c).FillWidth().Padding(6, 12).Gap(8).AlignItems(ui.Center).Background(bg).Children(func() {
-		ui.Text(c, msg).FontSize(widget.FontSize(c, 12)).Grow(1).Shrink(1)
+func (a *App) banner(bg style.Color, msg string, actions []action) {
+	ui.Row().Style(style.Width(style.Fill), style.Padding(6, 12), style.Gap(8), style.Align(style.Center), style.Background(bg)).Children(func() {
+		ui.Text(msg).Style(style.FontSize(widget.FontSize(12)), style.Grow(1), style.Shrink(1))
 		for _, ac := range actions {
-			ui.Button(c, ac.label).OnClick(ac.fn)
+			ui.Button(ac.label).OnClick(a.do(ac.fn))
 		}
 	})
 }
 
-func (a *App) message(c *ui.Context, title, detail, button string, fn func()) {
-	ui.Column(c).Grow(1).FillWidth().Center().Gap(8).Padding(24).Children(func() {
-		ui.Text(c, title).FontSize(widget.FontSize(c, 16)).Bold()
-		ui.Text(c, detail).TextColor(theme.Of(c).Muted).MaxWidth(520).TextAlign(ui.Center)
+func (a *App) message(title, detail, button string, fn func()) {
+	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(8), style.Padding(24)).Children(func() {
+		ui.Text(title).Style(style.FontSize(widget.FontSize(16)), style.FontWeight(style.Bold))
+		ui.Text(detail).Style(style.TextColor(theme.Of().Muted), style.MaxWidth(520), style.TextAlign(style.Center))
 		if button != "" {
-			ui.Button(c, button).OnClick(fn)
+			ui.Button(button).OnClick(a.do(fn))
 		}
 	})
 }
 
 // gutterSeparator draws GoLand's line between the gutter and the text, where
 // the editor's gutter ends: its numbers, change bars and fold markers.
-func (a *App) gutterSeparator(c *ui.Context, st *editor.State, ed ui.Element) {
+func (a *App) gutterSeparator(st *editor.State, ed ui.Element, view *ui.Signal[editorView]) {
 	if st.LineNumbers == editor.LineNumbersOff {
 		return
 	}
-	bounds := ed.LayoutBounds()
-	fontSize := st.Font.Size
-	if fontSize <= 0 {
-		fontSize = 13
-	}
-	lineHeight := st.LineHeight
-	if lineHeight <= 0 {
-		lineHeight = 1.5
-	}
-	charWidth, _ := c.MeasureText(0, ui.Span{Text: "0", Font: st.Font.Family, Size: fontSize})
-	digits := max(3, len(fmt.Sprint(st.Buffer.LineCount())))
-	w := float32(digits)*charWidth + charWidth*1.5 + 6 + 4 // numbers, change bars, padding
-	if !st.NoFolding {
-		w += fontSize * lineHeight * 0.8
-	}
-	x := bounds.X + float32(math.Ceil(float64(w)))
-	ui.Overlay(c, func() {
-		ui.Box(c.Key(st)).Absolute().Left(x).Top(bounds.Y).Width(1).Height(bounds.H).
-			Background(theme.Of(c).Separator).HitTest(func(float32, float32, ui.Rect) bool { return false })
+	// Painted over the editor, not in an overlay, so that what opens over
+	// the editor covers it.
+	ed.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		x := ui.Untrack(view.Get).textX - 4
+		p.Fill(ui.Rect{X: r.X + x, Y: r.Y, W: 1, H: r.H}, theme.Of().Separator, 0)
 	})
+	ui.Watch(func() float32 { return view.Get().textX }, func(_, _ float32) { ed.Repaint() })
 }

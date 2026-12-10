@@ -158,7 +158,7 @@ func TestMoveTabPreservesPinnedState(t *testing.T) {
 func TestDirStateEntryCacheAndHiddenNames(t *testing.T) {
 	h := newHarness(t, writeTree(t, map[string]string{"keep.go": "package p\n", ".DS_Store": "x", "hide.tmp": "y"}))
 	h.a.cfg.HiddenNames = ".DS_Store"
-	h.tt.Frame()
+	h.frame()
 	d := h.a.dirs[h.a.root]
 	if d == nil || len(d.byPath) == 0 {
 		t.Fatal("dirState byPath cache not populated")

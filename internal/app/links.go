@@ -1,5 +1,5 @@
 // INPUT: git 远程地址与当前选区。
-// OUTPUT: 代码引用、托管平台的文件 / 提交链接。
+// OUTPUT: 相对项目根的路径、代码引用、托管平台的文件 / 提交链接。
 // POS: Copy Path/Reference 与 Open on 托管平台用的链接生成。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -49,6 +49,10 @@ func selectedLines(st *editor.State) (first, last int) {
 	}
 	return p.Line + 1, q.Line + 1
 }
+
+// rootPath is p from the project's root, with slashes: IntelliJ's Path
+// From Content Root.
+func (a *App) rootPath(p string) string { return filepath.ToSlash(workspace.RelPath(a.root, p)) }
 
 // codeReference is path:line, or path:first-last, the path from the
 // workspace's root.

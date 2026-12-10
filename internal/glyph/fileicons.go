@@ -9,6 +9,7 @@ import (
 	"embed"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -152,17 +153,18 @@ func FileSVG(icon string, dark bool) *ui.SVG {
 
 // File draws a file's icon by its name; a file of no known kind has
 // IntelliJ's plain file outline.
-func File(c *ui.Context, name string, size float32) {
+func File(name string, size float32) ui.Element {
 	icon := fileIconTheme.fileIconOf(name)
 	if icon == fileIconTheme.file {
 		icon = intellijPrefix + "anyType"
 	}
-	ui.Image(c, FileSVG(icon, c.Theme().Dark)).Size(size, size).Shrink(0)
+	c := ui.Current()
+	return ui.Image(func() ui.ImageSource { return FileSVG(icon, c.Theme().Dark) }).Style(s.Width(size), s.Height(size), s.NoShrink(true))
 }
 
 // DrawFolder draws a folder as IntelliJ's new UI does, open or closed:
 // an outline in the text's color, softened, beside the files' colored
 // icons.
-func DrawFolder(c *ui.Context, size float32) {
-	Draw(c, WelcomeFolder, size, c.Theme().Text.Alpha(0.8))
+func DrawFolder(size float32) ui.Element {
+	return Draw(WelcomeFolder, size, s.Palette.Text.Alpha(0.8))
 }

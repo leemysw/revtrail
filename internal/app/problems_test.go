@@ -21,9 +21,9 @@ func TestProblemsNavigatorFiltersAndNavigates(t *testing.T) {
 	b.diagnostics = []editor.Diagnostic{{Start: 4, End: 7, Message: "Other file error", Source: "checker"}}
 	origin := h.a.activeEditor()
 	origin.Select(1, 1)
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(ui.Cmd|ui.Shift, ui.KeyM)
-	h.tt.Frame()
+	h.frame()
 	if h.a.navigator != navProblems || h.a.sidebarOff {
 		t.Fatal("shortcut did not show Problems")
 	}
@@ -53,7 +53,7 @@ func TestProblemsNavigatorFiltersAndNavigates(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Type("earlier")
-	h.tt.Frame()
+	h.frame()
 	if h.tt.HasText("Later error") || !h.tt.HasText("Earlier warning") {
 		t.Fatalf("message filtering: %q", h.tt.Texts())
 	}
@@ -61,7 +61,7 @@ func TestProblemsNavigatorFiltersAndNavigates(t *testing.T) {
 	if err := h.tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if h.a.activePath() != a.path || h.a.activeEditor().Cursor() != 6 {
 		t.Fatal("problem did not navigate")
 	}
@@ -70,7 +70,7 @@ func TestProblemsNavigatorFiltersAndNavigates(t *testing.T) {
 		t.Fatal("Go Back did not restore origin")
 	}
 	h.a.problems.query = "CHECKER"
-	h.tt.Frame()
+	h.frame()
 	if len(h.a.problemLocations()) != 2 {
 		t.Fatal("source filtering failed")
 	}
@@ -79,7 +79,7 @@ func TestProblemsNavigatorFiltersAndNavigates(t *testing.T) {
 		t.Fatal("path filtering failed")
 	}
 	h.a.problems.query = "no such problem"
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("No matching problems") {
 		t.Fatal("missing filtered empty state")
 	}
@@ -97,12 +97,12 @@ func TestProblemsNavigatorFiltersAndNavigates(t *testing.T) {
 	if h.a.activePath() != b.path {
 		t.Fatal("stale problem navigated")
 	}
-	h.tt.Frame()
+	h.frame()
 	if h.tt.HasText("Earlier warning") || h.tt.HasText("Later error") {
 		t.Fatal("stale problems stayed visible")
 	}
 	b.diagnostics = nil
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("No problems in open files") {
 		t.Fatal("missing empty state")
 	}

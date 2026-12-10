@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/egoist/mygo/ui"
 	"slices"
 	"testing"
 )
@@ -13,8 +14,8 @@ func TestEditorMenuFollowsIntelliJ(t *testing.T) {
 	h.readGit()
 	h.open("a.txt")
 	h.a.sidebarOff = true
-	h.tt.Frame()
-	h.tt.RightClickAt(500, 200)
+	h.frame()
+	h.tt.RightClickAt(ui.Point{X: 500, Y: 200})
 	menu := h.tt.Menu()
 	at := func(item string) int {
 		i := slices.Index(menu, item)
@@ -31,7 +32,7 @@ func TestEditorMenuFollowsIntelliJ(t *testing.T) {
 	if err := h.tt.ChooseMenuItem("Compare with Clipboard"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	g := h.a.focus
 	h.settle(func() bool { return len(g.order) == 2 })
 	if v := g.diffs[g.active]; v == nil || len(v.hunks) == 0 || v.name != "a.txt ↔ Clipboard" {

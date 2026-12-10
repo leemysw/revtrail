@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/appdir"
@@ -27,61 +28,71 @@ import (
 	"revtrail/locales"
 )
 
-func (a *App) intelligencePane(c *ui.Context) {
-	heading(c, locales.LanguageServers())
-	ui.Text(c, locales.IntelligenceDescription()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(0, 4, 4, 4)
+func (a *App) intelligencePane() {
+	heading(locales.LanguageServers())
+	ui.Text(locales.IntelligenceDescription()).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted), s.Padding(0, 4, 4, 4))
+	ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(theme.Of().Card), s.Padding(0, 14)).Children(func() { a.live(a.languageServerRows) })
+	heading(locales.TrustedFolders())
+	ui.Text(locales.TrustedDescription()).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted), s.Padding(0, 4, 4, 4))
+	ui.Column().Style(s.Width(s.Fill)).Children(func() { a.live(a.trustedFolderRows) })
+}
+
+// languageServerRows are the language servers of Code Intelligence.
+func (a *App) languageServerRows() {
 	goPath, goErr := findGopls(a.root)
 	tsPath, tsErr := languages.FindTypeScript(a.root)
 	pyPath, pyErr := findTy(a.root)
 	clangPath, clangErr := languages.FindClangd(a.root)
 	cmakePath, cmakeErr := languages.FindCMakeServer(a.root)
-	ui.Column(c).FillWidth().Radius(12).Background(theme.Of(c).Card).Padding(0, 14).Children(func() {
-		a.toolRow(c.Key("go"), toolRow{
+	{
+		a.toolRow(toolRow{
 			id: "gopls", language: "Go", server: "gopls",
 			path: goPath, findErr: goErr, state: a.langs[langGo].state, serverErr: a.langs[langGo].err, retry: func() { a.retryServer(langGo) },
 			managed: tools.GoplsExists(), install: a.installManagedGopls, remove: a.removeManagedGopls,
 			installLabel: locales.MsgInstallGopls(), removeLabel: locales.MsgRemoveManagedGopls(), hint: tools.GoplsInstallCommand(),
 		})
-		ui.Box(c).Height(1).FillWidth().Background(theme.Of(c).Separator)
-		a.toolRow(c.Key("typescript"), toolRow{
+		ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(theme.Of().Separator))
+		a.toolRow(toolRow{
 			id: "typescript", language: "TypeScript & JavaScript", server: "tsrs",
 			path: tsPath, findErr: tsErr, state: a.langs[langTS].state, serverErr: a.langs[langTS].err, retry: func() { a.retryServer(langTS) },
 			managed: languages.ManagedTypeScriptExists(), install: a.installManagedTypeScript, remove: a.removeManagedTypeScript,
 			installLabel: locales.MsgInstallTypeScriptJavaScript(), removeLabel: locales.MsgRemoveManagedTypeScriptServer(),
 			hint: "npm install -g tsrs@0.20.1-ts7.1.0-beta",
 		})
-		ui.Box(c).Height(1).FillWidth().Background(theme.Of(c).Separator)
-		a.toolRow(c.Key("python"), toolRow{
+		ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(theme.Of().Separator))
+		a.toolRow(toolRow{
 			id: "ty", language: "Python", server: "ty",
 			path: pyPath, findErr: pyErr, state: a.langs[langPython].state, serverErr: a.langs[langPython].err, retry: func() { a.retryServer(langPython) },
 			managed: tools.TyExists(), install: a.installManagedTy, remove: a.removeManagedTy,
 			installLabel: locales.MsgInstallTy(), removeLabel: locales.MsgRemoveManagedTy(), hint: tools.TyInstallCommand(),
 		})
-		ui.Box(c).Height(1).FillWidth().Background(theme.Of(c).Separator)
-		a.toolRow(c.Key("clangd"), toolRow{id: "clangd", language: "C / C++ / Objective-C", server: "clangd", path: clangPath, findErr: clangErr, state: a.langs[langClang].state, serverErr: a.langs[langClang].err, retry: func() { a.retryServer(langClang) }, hint: "https://clangd.llvm.org/installation"})
-		ui.Box(c).Height(1).FillWidth().Background(theme.Of(c).Separator)
-		a.toolRow(c.Key("cmake"), toolRow{id: "cmake", language: "CMake", server: "cmake-language-server", path: cmakePath, findErr: cmakeErr, state: a.langs[langCMake].state, serverErr: a.langs[langCMake].err, retry: func() { a.retryServer(langCMake) }, hint: "pip install cmake-language-server"})
-	})
-	heading(c, locales.TrustedFolders())
-	ui.Text(c, locales.TrustedDescription()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(0, 4, 4, 4)
+		ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(theme.Of().Separator))
+		a.toolRow(toolRow{id: "clangd", language: "C / C++ / Objective-C", server: "clangd", path: clangPath, findErr: clangErr, state: a.langs[langClang].state, serverErr: a.langs[langClang].err, retry: func() { a.retryServer(langClang) }, hint: "https://clangd.llvm.org/installation"})
+		ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(theme.Of().Separator))
+		a.toolRow(toolRow{id: "cmake", language: "CMake", server: "cmake-language-server", path: cmakePath, findErr: cmakeErr, state: a.langs[langCMake].state, serverErr: a.langs[langCMake].err, retry: func() { a.retryServer(langCMake) }, hint: "pip install cmake-language-server"})
+	}
+}
+
+// trustedFolderRows are the folders trusted, of Code Intelligence.
+func (a *App) trustedFolderRows() {
 	if len(a.cfg.Trusted) == 0 {
-		card(c, func() {
-			labeled(c, locales.NoTrustedFolders(), locales.TrustedHint())
+		card(func() {
+			labeled(locales.NoTrustedFolders(), locales.TrustedHint())
 		})
 		return
 	}
 	var rows []func()
 	for _, p := range a.cfg.Trusted {
 		rows = append(rows, func() {
-			glyph.DrawFolder(c, 18)
-			labeled(c, filepath.Base(p), tildePath(p))
-			if ui.Button(c, locales.Remove()).Label(locales.MsgRemoveTrustedFolder() + p).Clicked() {
+			glyph.DrawFolder(18)
+			labeled(filepath.Base(p), tildePath(p))
+			ui.Button(locales.Remove()).Label(locales.MsgRemoveTrustedFolder() + p).OnClick(a.do(func() {
 				a.cfg.Trusted = slices.DeleteFunc(a.cfg.Trusted, func(t string) bool { return t == p })
 				a.settingsChanged()
-			}
+			}))
 		})
 	}
-	card(c, rows...)
+	card(rows...)
 }
 
 // toolRow is a tool in Settings: a language server, or ripgrep, with Revtrail's
@@ -93,19 +104,19 @@ type toolRow struct {
 	state                langserver.State
 	serverErr            error
 	retry                func()
-	managed              bool              // Revtrail's copy is there, even if it cannot run
-	install              func(ui.Services) // installs Revtrail's copy
-	remove               func(ui.Services) // removes Revtrail's copy
-	installLabel         string            // what its Install button says, and is found by
-	removeLabel          string            // what its Remove button is found by
-	hint                 string            // how to install it without Revtrail
+	managed              bool   // Revtrail's copy is there, even if it cannot run
+	install              func() // installs Revtrail's copy
+	remove               func() // removes Revtrail's copy
+	installLabel         string // what its Install button says, and is found by
+	removeLabel          string // what its Remove button is found by
+	hint                 string // how to install it without Revtrail
 }
 
-func (a *App) toolRow(c *ui.Context, r toolRow) {
-	status, color := locales.Available(), theme.Of(c).Muted
+func (a *App) toolRow(r toolRow) {
+	status, color := locales.Available(), theme.Of().Muted
 	switch {
 	case r.state == langserver.Failed:
-		status, color = locales.Unavailable(), theme.Of(c).Err
+		status, color = locales.Unavailable(), theme.Of().Err
 	case r.state == langserver.Starting:
 		status = locales.Starting()
 	case r.state == langserver.Ready:
@@ -120,83 +131,97 @@ func (a *App) toolRow(c *ui.Context, r toolRow) {
 	if r.state == langserver.Failed && r.serverErr != nil {
 		detail = r.server + " · " + widget.ShortErr(r.serverErr)
 	}
-	ui.Column(c).FillWidth().Padding(12, 0).Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Shrink(1).Gap(3).Children(func() {
-				ui.Text(c, r.language).Bold().SingleLine().Shrink(1)
-				ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-					dot := theme.Of(c).Muted
+	ui.Column().Style(s.Width(s.Fill), s.Padding(12, 0), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.Gap(3)).Children(func() {
+				ui.Text(r.language).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Shrink(1))
+				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+					dot := theme.Of().Muted
 					if r.state == langserver.Ready {
-						dot = c.Theme().Accent
+						dot = s.Palette.Accent
 					} else if r.state == langserver.Failed {
-						dot = theme.Of(c).Err
+						dot = theme.Of().Err
 					}
-					ui.Box(c).Size(6, 6).Radius(3).Background(dot).Shrink(0)
-					ui.Text(c, status).FontSize(widget.FontSize(c, 12)).TextColor(color).SingleLine().Shrink(0)
-					ui.Text(c, "· "+detail).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).SingleLine().Shrink(1).Tooltip(detail)
+					ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dot), s.NoShrink(true))
+					ui.Text(status).Style(s.FontSize(widget.FontSize(12)), s.TextColor(color), s.SingleLine(true), s.NoShrink(true))
+					ui.Text("· "+detail).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted), s.SingleLine(true), s.Shrink(1)).Tooltip(detail)
 				})
 			})
-			a.toolButtons(c, r)
+			a.toolButtons(r)
 		})
-		a.toolNote(c, r)
+		a.toolNote(r)
 	})
 }
 
-func (a *App) toolButtons(c *ui.Context, r toolRow) {
+func (a *App) toolButtons(r toolRow) {
 	if a.serverJob && a.serverJobName == r.id {
-		ui.Text(c, locales.Working()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted)
+		ui.Text(locales.Working()).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted))
 		return
 	}
-	services := c.Services()
 	retry := func() {
-		if r.state == langserver.Failed && ui.Button(c.Key("retry"), locales.Retry()).Label(locales.MsgRetry()+r.server).Clicked() {
-			r.retry()
+		if r.state == langserver.Failed {
+			ui.Button(locales.Retry()).Key("retry").Label(locales.MsgRetry() + r.server).OnClick(a.do(r.retry))
 		}
 	}
 	switch {
 	case r.managed:
 		retry()
-		ui.Button(c.Key("remove"), locales.Remove()).Label(r.removeLabel).OnClick(func() { r.remove(services) })
+		ui.Button(locales.Remove()).Key("remove").Label(r.removeLabel).OnClick(a.do(r.remove))
 	case r.findErr != nil:
 		if r.install != nil {
-			ui.Button(c.Key("install"), locales.Install()).Label(r.installLabel).OnClick(func() { r.install(services) })
+			ui.Button(locales.Install()).Key("install").Label(r.installLabel).OnClick(a.do(r.install))
 		}
 		if r.hint != "" {
 			label := locales.OtherWays()
 			if a.settings.serverInstall == r.id {
 				label = locales.Done()
 			}
-			if ui.Button(c.Key("ways"), label).Label(locales.MsgOtherWaysToInstall() + r.server).Clicked() {
+			ui.Button(label).Key("ways").Label(locales.MsgOtherWaysToInstall() + r.server).OnClick(a.do(func() {
 				if a.settings.serverInstall == r.id {
 					a.settings.serverInstall = ""
 				} else {
 					a.settings.serverInstall = r.id
 				}
-			}
+			}))
 		}
 	default:
 		retry()
 	}
 }
 
-func (a *App) toolNote(c *ui.Context, r toolRow) {
+func (a *App) toolNote(r toolRow) {
+	c := ui.Current()
 	if a.serverJobName == r.id && a.serverJobErr != "" {
-		ui.Text(c, a.serverJobErr).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Err)
+		ui.Text(a.serverJobErr).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Err))
 	}
 	if a.settings.serverInstall != r.id || r.findErr == nil || r.managed || r.hint == "" {
 		return
 	}
-	ui.Column(c).FillWidth().Gap(6).Padding(2, 0, 2, 0).Children(func() {
-		ui.Text(c, locales.InstallHint()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted)
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, r.hint).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Text).Grow(1).Shrink(1)
-			services := c.Services()
-			ui.Button(c.Key("copy"), locales.Copy()).Label(locales.MsgCopy() + r.server + locales.MsgInstallCommand()).OnClick(func() { services.WriteClipboard(r.hint) })
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(2, 0, 2, 0)).Children(func() {
+		ui.Text(locales.InstallHint()).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted))
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(r.hint).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Text), s.Grow(1), s.Shrink(1))
+			services := services{c}
+			ui.Button(locales.Copy()).Key("copy").Label(locales.MsgCopy() + r.server + locales.MsgInstallCommand()).OnClick(a.do(func() { services.WriteClipboard(r.hint) }))
 		})
 	})
 }
 
-func (a *App) searchPane(c *ui.Context) {
+func (a *App) searchPane() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() { a.live(a.ripgrepRows) })
+	heading(locales.MsgWhatIsSearched())
+	card(
+		func() {
+			labeled(locales.MsgIgnoredFolders(), strings.Join(ignoredList(), ", ")+locales.MsgAndWhatGitignoreLeavesOut())
+		},
+		func() {
+			labeled(locales.MsgOpenQuickly(), fmt.Sprintf(locales.MsgListsUpToDFilesByName(), maxQuickFiles))
+		},
+	)
+}
+
+// ripgrepRows are ripgrep's status and buttons, of Search.
+func (a *App) ripgrepRows() {
 	rg, err := findRipgrep(a.root)
 	status := "Finds text in the workspace · " + tildePath(rg)
 	if err != nil {
@@ -209,17 +234,8 @@ func (a *App) searchPane(c *ui.Context) {
 		installLabel: locales.MsgInstallRipgrep(), removeLabel: locales.MsgRemoveManagedRipgrep(),
 		hint: search.InstallHint(),
 	}
-	statusCard(c, glyph.Search, theme.TileOrange, "ripgrep", status, func() { a.toolButtons(c, r) })
-	a.toolNote(c, r)
-	heading(c, locales.MsgWhatIsSearched())
-	card(c,
-		func() {
-			labeled(c, locales.MsgIgnoredFolders(), strings.Join(ignoredList(), ", ")+locales.MsgAndWhatGitignoreLeavesOut())
-		},
-		func() {
-			labeled(c, locales.MsgOpenQuickly(), fmt.Sprintf(locales.MsgListsUpToDFilesByName(), maxQuickFiles))
-		},
-	)
+	statusCard(glyph.Search, theme.TileOrange, "ripgrep", status, func() { a.toolButtons(r) })
+	a.toolNote(r)
 }
 
 var gitUpdateModes = []string{"merge", "rebase", "ff-only"}
@@ -230,22 +246,14 @@ var gitFetchTagsModes = []string{"default", "all", "none"}
 // Project method, incoming-commit check strategy (Fetch / ls-remote / Off),
 // Fetch tags mode, branch sync across roots, navigator Git colors, and
 // workspace directory mappings.
-func (a *App) versionControlPane(c *ui.Context) {
-	heading(c, locales.GitSettingsUpdateFetch())
-	card(c,
-		func() {
-			labeled(c, locales.GitUpdateMethod(), locales.GitUpdateMethodDetail())
-			mode := slices.Index(gitUpdateModes, a.gitUpdateMode())
-			if ui.Segmented(c, &mode, locales.GitMerge(), locales.GitRebase(), locales.GitUpdateFFOnly()).Label(locales.GitUpdateMethod()).Changed() {
-				a.cfg.GitUpdateMode = gitUpdateModes[mode]
-				a.settingsChanged()
-			}
-		},
-		func() {
-			labeled(c, locales.GitIncomingMode(), locales.GitIncomingModeDetail())
-			mode := slices.Index(gitIncomingModes, a.cfg.IncomingCheckMode())
-			if ui.Segmented(c, &mode, locales.GitIncomingFetch(), locales.GitIncomingLsRemote(), locales.GitIncomingNone()).Label(locales.GitIncomingMode()).Changed() {
-				chosen := gitIncomingModes[mode]
+func (a *App) versionControlPane() {
+	heading(locales.GitSettingsUpdateFetch())
+	card(
+		a.choiceRow(locales.GitUpdateMethod(), locales.GitUpdateMethodDetail(), locales.GitUpdateMethod(),
+			gitUpdateModes, a.gitUpdateMode, func(v string) { a.cfg.GitUpdateMode = v; a.settingsChanged() },
+			locales.GitMerge(), locales.GitRebase(), locales.GitUpdateFFOnly()),
+		a.choiceRow(locales.GitIncomingMode(), locales.GitIncomingModeDetail(), locales.GitIncomingMode(),
+			gitIncomingModes, a.cfg.IncomingCheckMode, func(chosen string) {
 				a.cfg.GitIncomingMode = chosen
 				a.cfg.GitAutoFetch = chosen != "none"
 				if chosen == "none" {
@@ -257,43 +265,31 @@ func (a *App) versionControlPane(c *ui.Context) {
 				if chosen != "none" {
 					a.post.Post(func() { a.maybeFetchGit(time.Now()) })
 				}
-			}
-		},
-		func() {
-			labeled(c, locales.GitFetchTags(), locales.GitFetchTagsDetail())
-			mode := slices.Index(gitFetchTagsModes, a.cfg.FetchTagsMode())
-			if ui.Segmented(c, &mode, locales.GitFetchTagsDefault(), locales.GitFetchTagsAll(), locales.GitFetchTagsNone()).Label(locales.GitFetchTags()).Changed() {
-				a.cfg.GitFetchTags = gitFetchTagsModes[mode]
-				a.settingsChanged()
-			}
-		},
+			}, locales.GitIncomingFetch(), locales.GitIncomingLsRemote(), locales.GitIncomingNone()),
+		a.choiceRow(locales.GitFetchTags(), locales.GitFetchTagsDetail(), locales.GitFetchTags(),
+			gitFetchTagsModes, a.cfg.FetchTagsMode, func(v string) { a.cfg.GitFetchTags = v; a.settingsChanged() },
+			locales.GitFetchTagsDefault(), locales.GitFetchTagsAll(), locales.GitFetchTagsNone()),
 	)
-	heading(c, locales.GitSettingsBranchesUI())
-	card(c,
-		func() {
-			labeled(c, locales.GitAllRoots(), locales.GitAllRootsDetail())
-			all := !a.cfg.GitPerRootBranches
-			if ui.Switch(c, &all).Label(locales.GitAllRoots()).Changed() {
-				a.cfg.GitPerRootBranches = !all
-				a.settingsChanged()
-			}
-		},
-		func() {
-			labeled(c, locales.MsgGitStatusInTheNavigator(), locales.GitFileNameColors())
-			if ui.Switch(c, &a.cfg.GitStatus).Label(locales.MsgGitStatus()).Changed() {
-				a.settingsChanged()
-			}
-		},
+	heading(locales.GitSettingsBranchesUI())
+	card(
+		a.invertedSwitchRow(locales.GitAllRoots(), locales.GitAllRootsDetail(), &a.cfg.GitPerRootBranches, a.settingsChanged),
+		a.switchRow(locales.MsgGitStatusInTheNavigator(), locales.GitFileNameColors(), locales.MsgGitStatus(), &a.cfg.GitStatus, a.settingsChanged),
 	)
-	heading(c, locales.GitDirectoryMappings())
+	heading(locales.GitDirectoryMappings())
+	ui.Column().Style(s.Width(s.Fill)).Children(func() { a.live(a.gitMappingRows) })
+}
+
+// gitMappingRows are the repositories of the project, each to turn off,
+// of Version Control.
+func (a *App) gitMappingRows() {
 	if a.root == "" || len(a.git.detected) == 0 {
-		card(c, func() { labeled(c, locales.GitNoRoots(), "") })
+		card(func() { labeled(locales.GitNoRoots(), "") })
 		return
 	}
 	var rows []func()
 	for i, root := range a.git.detected {
 		rows = append(rows, func() {
-			ui.Box(c).Size(12, 12).Radius(3).Background(repoColor(i))
+			ui.Box().Style(s.Width(12), s.Height(12), s.Radius(3), s.Background(repoColor(i)))
 			label := locales.GitProjectRoot()
 			if rel, err := filepath.Rel(a.realRoot, root); err == nil && rel != "." {
 				label = rel
@@ -307,29 +303,28 @@ func (a *App) versionControlPane(c *ui.Context) {
 					detail += " · " + locales.GitNoRemoteBadge()
 				}
 			}
-			labeled(c, label, detail)
-			on := !slices.Contains(a.git.excluded, root)
-			if ui.Switch(c, &on).Label(label).Changed() {
+			labeled(label, detail)
+			ui.Switch(bindFunc(a, func() bool { return !slices.Contains(a.git.excluded, root) }, func(on bool) {
 				if on {
 					a.git.excluded = slices.DeleteFunc(a.git.excluded, func(r string) bool { return r == root })
 				} else {
 					a.git.excluded = append(a.git.excluded, root)
 				}
 				a.post.Post(a.refreshGit)
-			}
+			}), "").Label(label)
 		})
 	}
 	rows = append(rows, func() {
-		labeled(c, locales.GitRescan(), locales.GitRescanDetail())
-		ui.Button(c, locales.GitRescan()).Disabled(a.git.loading).OnClick(func() {
+		labeled(locales.GitRescan(), locales.GitRescanDetail())
+		ui.Button(locales.GitRescan()).Disabled(a.git.loading).OnClick(a.do(func() {
 			a.git.scanned = time.Time{}
 			a.post.Post(a.refreshGit)
-		})
+		}))
 	})
-	card(c, rows...)
+	card(rows...)
 }
 
-func (a *App) shortcutsPane(c *ui.Context) {
+func (a *App) shortcutsPane() {
 	rows := []struct{ what, mods, key string }{}
 	for _, cmd := range commands() {
 		rows = append(rows, struct{ what, mods, key string }{commandLabel(cmd.name), cmd.mods, cmd.key})
@@ -337,51 +332,51 @@ func (a *App) shortcutsPane(c *ui.Context) {
 	var fns []func()
 	for _, r := range rows {
 		fns = append(fns, func() {
-			labeled(c, r.what, "")
+			labeled(r.what, "")
 			if r.key != "" {
-				ui.Text(c, widget.KeyLabel(r.mods, r.key)).TextColor(theme.Of(c).Muted).Padding(2, 8).Radius(6).Background(theme.Of(c).Pill)
+				ui.Text(widget.KeyLabel(r.mods, r.key)).Style(s.TextColor(theme.Of().Muted), s.Padding(2, 8), s.Radius(6), s.Background(theme.Of().Pill))
 			}
 		})
 	}
-	card(c, fns...)
+	card(fns...)
 }
 
-func (a *App) advancedPane(c *ui.Context) {
+func (a *App) advancedPane() {
 	dataDir, _ := appdir.ConfigPath()
-	card(c,
+	card(
 		func() {
-			labeled(c, locales.MsgConfigFile(), locales.MsgOpenRevtrailSConfigurationFile())
-			if ui.Button(c, locales.MsgOpen()).Clicked() {
+			labeled(locales.MsgConfigFile(), locales.MsgOpenRevtrailSConfigurationFile())
+			ui.Button(locales.MsgOpen()).OnClick(a.do(func() {
 				if p := a.cfg.Path(); p != "" {
 					mygo.Shell.ShowItemInFolder(p)
 				}
-			}
-			ui.Text(c, a.cfg.Path()).TextColor(theme.Of(c).Muted).FontSize(widget.FontSize(c, 12))
+			}))
+			ui.Text(a.cfg.Path()).Style(s.TextColor(theme.Of().Muted), s.FontSize(widget.FontSize(12)))
 		},
 		func() {
-			labeled(c, locales.MsgDataFolder(), locales.MsgOpenRevtrailSApplicationDataFolder())
-			ui.Text(c, dataDir).TextColor(theme.Of(c).Muted).FontSize(widget.FontSize(c, 12))
+			labeled(locales.MsgDataFolder(), locales.MsgOpenRevtrailSApplicationDataFolder())
+			ui.Text(dataDir).Style(s.TextColor(theme.Of().Muted), s.FontSize(widget.FontSize(12)))
 		},
 		func() {
-			labeled(c, locales.MsgResetSettings(), locales.MsgResetAllSettingsToTheirDefaults())
-			if ui.Button(c, locales.MsgReset()).Clicked() {
+			labeled(locales.MsgResetSettings(), locales.MsgResetAllSettingsToTheirDefaults())
+			ui.Button(locales.MsgReset()).OnClick(a.do(func() {
 				def := config.Load("")
 				def.SetPath(a.cfg.Path())
 				*a.cfg = *def
 				a.settingsChanged()
-			}
+			}))
 		},
 	)
 }
 
-func (a *App) aboutPane(c *ui.Context) {
-	ui.Column(c).FillWidth().Padding(24, 0).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Image(c, appIcon).Size(96, 96)
-		ui.Text(c, "Revtrail").FontSize(widget.FontSize(c, 20)).Bold()
-		ui.Text(c, a.versionLabel()).TextColor(theme.Of(c).Muted)
-		ui.Text(c, locales.MsgFastFocusedReadingOfSourceCodeDrawnNatively()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted)
+func (a *App) aboutPane() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(24, 0), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Image(appIcon).Style(s.Width(96), s.Height(96))
+		ui.Text("Revtrail").Style(s.FontSize(widget.FontSize(20)), s.FontWeight(s.Bold))
+		ui.Text(a.versionLabel()).Style(s.TextColor(theme.Of().Muted))
+		ui.Text(locales.MsgFastFocusedReadingOfSourceCodeDrawnNatively()).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted))
 	})
-	if a.root != "" {
-		card(c, func() { labeled(c, locales.MsgFolderOpen(), tildePath(a.root)) })
-	}
+	a.when(func() bool { return a.root != "" }, func() {
+		card(func() { labeled(locales.MsgFolderOpen(), a.text(func() string { return tildePath(a.root) })) })
+	})
 }

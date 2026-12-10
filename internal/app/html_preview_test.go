@@ -8,11 +8,11 @@ func TestHTMLFileOffersPreview(t *testing.T) {
 	root := gitRepo(t, map[string]string{"page.html": "<h1>Hello</h1>\n"})
 	h := newHarness(t, root)
 	d := h.open("page.html")
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Preview Only"); err != nil {
 		t.Fatalf("no Preview Only button: %v", err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("The preview cannot show here") {
 		t.Fatalf("preview pane missing: %q", h.tt.Texts())
 	}

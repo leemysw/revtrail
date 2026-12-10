@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/theme"
@@ -68,19 +69,22 @@ func readImage(path string) (*ui.Bitmap, error) {
 	return bitmap, nil
 }
 
-func (a *App) imagePreview(c *ui.Context, g *group, d *doc) {
+func (a *App) imagePreview(g *group, d *doc) {
 	w, h := d.image.Size()
-	preview := ui.Column(c).Grow(1).FillWidth().Padding(20).Gap(10).AlignItems(ui.Center).
+	preview := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Padding(20), s.Gap(10), s.Align(s.Center)).
 		Focusable().FocusRing(false).Label(locales.MsgImagePreviewArea()).OnShortcut(ui.Cmd, ui.KeyC, func() { a.copyPreviewImage(d.path) })
-	if a.focusImage == d.path && a.focus == g {
-		preview.Focus()
-		a.focusImage = ""
+	takeFocus := func() {
+		if a.focusImage == d.path && a.focus == g {
+			preview.Focus()
+			a.focusImage = ""
+		}
 	}
+	a.sync(takeFocus)
 	preview.Children(func() {
-		ui.Box(c).Grow(1).FillWidth().MinHeight(0).Center().Children(func() {
-			ui.Image(c, d.image).Fill().Fit(ui.ScaleDown).Label(locales.MsgImagePreview())
+		ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Image(d.image).Fit(ui.ScaleDown).Style(s.Width(s.Fill), s.Height(s.Fill)).Label(locales.MsgImagePreview())
 		})
-		ui.Text(c, fmt.Sprintf("%d × %d · %s", w, h, widget.ByteSize(d.size))).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted).SingleLine()
+		ui.Textf("%d × %d · %s", w, h, widget.ByteSize(d.size)).Style(s.FontSize(widget.FontSize(11)), s.TextColor(theme.Of().Muted), s.SingleLine(true))
 	})
 }
 
@@ -115,35 +119,37 @@ func imagePNG(path string) ([]byte, error) {
 }
 
 func (a *App) syncPreviewFocus(g *group, path string, el ui.Element, focus func()) {
-	if a.focusGroupTarget == g && g.markdownModes[path] == markdownRendered {
-		focus()
-	}
-	if a.focusGroupTarget == nil && el.FocusWithin() && a.focus != g {
-		a.focus = g
-	}
+	a.sync(func() {
+		if a.focusGroupTarget == g && g.markdownModes[path] == markdownRendered && !el.FocusWithin() {
+			focus()
+		}
+	})
+	a.followFocus(g, el)
 }
 
 // svgPreview draws an SVG file's text as an image, as IntelliJ's preview,
 // following the edits; text that does not parse says so.
-func (a *App) svgPreview(c *ui.Context, g *group, d *doc) {
-	if v := d.buf.Version(); !d.svgCached || v != d.svgVersion {
-		d.svg, d.svgErr = ui.ParseSVG([]byte(d.buf.String()))
-		d.svgVersion, d.svgCached = v, true
-	}
-	pane := ui.Column(c.Key(d.path)).Grow(1).FillWidth().MinHeight(0).Padding(20).Gap(10).AlignItems(ui.Center).
+func (a *App) svgPreview(g *group, d *doc) {
+	pane := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(20), s.Gap(10), s.Align(s.Center)).
 		Focusable().FocusRing(false).Label(locales.MsgImagePreviewArea())
 	a.syncPreviewFocus(g, d.path, pane, func() { pane.Focus() })
 	pane.Children(func() {
-		ui.Box(c).Grow(1).FillWidth().MinHeight(0).Center().Children(func() {
-			if d.svgErr != nil || d.svg == nil {
-				ui.Text(c, locales.MsgSvgInvalid()).TextColor(theme.Of(c).Muted)
-				return
+		ui.DynamicOn(func() uint64 { a.track(); return d.buf.Version() }, func(v uint64) {
+			if !d.svgCached || v != d.svgVersion {
+				d.svg, d.svgErr = ui.ParseSVG([]byte(d.buf.String()))
+				d.svgVersion, d.svgCached = v, true
 			}
-			ui.Image(c, d.svg).Fill().Fit(ui.ScaleDown).Label(locales.MsgImagePreview())
+			ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				if d.svgErr != nil || d.svg == nil {
+					ui.Text(locales.MsgSvgInvalid()).Style(s.TextColor(theme.Of().Muted))
+					return
+				}
+				ui.Image(d.svg).Fit(ui.ScaleDown).Style(s.Width(s.Fill), s.Height(s.Fill)).Label(locales.MsgImagePreview())
+			})
+			if d.svgErr == nil && d.svg != nil {
+				w, h := d.svg.Size()
+				ui.Textf("%g × %g", w, h).Style(s.FontSize(widget.FontSize(11)), s.TextColor(theme.Of().Muted), s.SingleLine(true))
+			}
 		})
-		if d.svgErr == nil && d.svg != nil {
-			w, h := d.svg.Size()
-			ui.Text(c, fmt.Sprintf("%g × %g", w, h)).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted).SingleLine()
-		}
 	})
 }

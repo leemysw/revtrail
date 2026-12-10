@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/git"
@@ -26,7 +27,6 @@ type worktreePanel struct {
 	list      []git.Worktree
 	err       string
 	selected  string // the chosen worktree's path
-	rows      ui.ListState
 	seq       uint64
 }
 
@@ -62,83 +62,103 @@ func worktreeLabel(path string) string {
 
 // worktreesView is the Worktrees tab: its toolbar, then each working
 // tree with its branch.
-func (a *App) worktreesView(c *ui.Context) {
-	pal := theme.Of(c)
+func (a *App) worktreesView() {
+	pal := theme.Of()
 	p := &a.git.worktrees
-	if a.git.root == "" {
-		logWindowHint(c, locales.MsgThisFolderIsNotInAGitRepository())
-		return
-	}
-	if p.loadedFor != a.git.root && !p.loading {
-		a.loadWorktrees()
-	}
-	var sel *git.Worktree
-	for i := range p.list {
-		if p.list[i].Path == p.selected {
-			sel = &p.list[i]
+	a.when(func() bool { return a.git.root == "" }, func() {
+		logWindowHint(locales.MsgThisFolderIsNotInAGitRepository())
+	}, func() {
+		ui.Watch(a.flag(func() bool { return p.loadedFor != a.git.root && !p.loading }), func(load, _ bool) {
+			if load {
+				a.loadWorktrees()
+				a.touch()
+			}
+		})
+		sel := func() *git.Worktree {
+			a.track()
+			for i := range p.list {
+				if p.list[i].Path == p.selected {
+					return &p.list[i]
+				}
+			}
+			return nil
 		}
-	}
-	ui.Row(c).Height(editorTabBarHeight).FillWidth().Padding(0, 6).Gap(toolWindowActionGap).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(pal.Hairline).Children(func() {
-		if toolWindowAction(c, glyph.Plus, locales.GitWorktreeNew(), locales.GitWorktreeNew(), 0, a.git.busy).Clicked() {
-			a.promptNewWorktree()
+		ui.Row().Style(s.Height(editorTabBarHeight), s.Width(s.Fill), s.Padding(0, 6), s.Gap(toolWindowActionGap), s.Align(s.Center), s.BorderColor(pal.Hairline), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+			toolWindowAction(glyph.Plus, locales.GitWorktreeNew(), locales.GitWorktreeNew(), 0, a.flag(func() bool { return a.git.busy })).OnClick(a.do(func() {
+				a.promptNewWorktree()
+			}))
+			toolWindowAction(glyph.Folder, locales.GitWorktreeOpen(), locales.GitWorktreeOpen(), 0, func() bool { w := sel(); return w == nil || w.Prunable }).OnClick(a.do(func() {
+				if w := sel(); w != nil && !w.Prunable {
+					a.openProject(w.Path)
+				}
+			}))
+			toolWindowAction(glyph.Delete, locales.GitDeleteAction(), locales.GitDeleteAction(), 0, func() bool { w := sel(); return w == nil || w.Main || a.git.busy }).OnClick(a.do(func() {
+				if w := sel(); w != nil && !w.Main && !a.git.busy {
+					a.deleteWorktree(*w)
+				}
+			}))
+			toolWindowAction(glyph.Refresh, locales.CommitRefresh(), locales.CommitRefresh(), 0, a.flag(func() bool { return p.loading })).OnClick(a.do(func() {
+				a.loadWorktrees()
+			}))
+		})
+		on(a, func() string {
+			switch {
+			case p.err != "":
+				return p.err
+			case len(p.list) == 0:
+				return locales.MsgLoading()
+			}
+			return ""
+		}, func(hint string) {
+			if hint != "" {
+				logWindowHint(hint)
+				return
+			}
+			list := func() []git.Worktree { a.track(); return p.list }
+			ui.List(list, func(w git.Worktree) git.Worktree { return w }, func(w git.Worktree, _ ui.ListRow) {
+				a.worktreeRow(w)
+			}).Style(s.Padding(4, 4), s.Width(s.Fill), s.Grow(1)).Label(locales.GitWindowWorktrees())
+		})
+	})
+}
+
+// worktreeRow is a working tree of the Worktrees tab.
+func (a *App) worktreeRow(w git.Worktree) {
+	pal := theme.Of()
+	p := &a.git.worktrees
+	chosen := a.flag(func() bool { return w.Path == p.selected })
+	row := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(logRowHeight), s.Padding(0, 8), s.Gap(6), s.Align(s.Center), s.Justify(s.Start), s.Radius(4),
+		s.Hover(s.Background(pal.Pill)), s.When(chosen, s.Background(pal.ListSelection))).Label(w.Path).Tooltip(w.Path)
+	row.Children(func() {
+		glyph.Draw(glyph.Folder, 16, pal.Muted)
+		ui.Text(worktreeLabel(w.Path)).Style(s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1))
+		branch := w.Branch
+		if branch == "" {
+			branch = fmt.Sprintf(locales.GitWorktreeDetached(), shortHash(w.Head))
 		}
-		if toolWindowAction(c, glyph.Folder, locales.GitWorktreeOpen(), locales.GitWorktreeOpen(), 0, sel == nil || sel.Prunable).Clicked() {
-			a.openProject(sel.Path)
+		ui.Box().Style(s.Width(4))
+		glyph.Draw(glyph.Git, 16, pal.Muted)
+		ui.Text(branch).Style(s.TextColor(pal.Muted), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1))
+		if w.Main {
+			ui.Text(locales.GitWorktreeMain()).Style(s.TextColor(pal.Dim), s.SingleLine(true), s.NoShrink(true))
 		}
-		if toolWindowAction(c, glyph.Delete, locales.GitDeleteAction(), locales.GitDeleteAction(), 0, sel == nil || sel.Main || a.git.busy).Clicked() {
-			a.deleteWorktree(*sel)
-		}
-		if toolWindowAction(c, glyph.Refresh, locales.CommitRefresh(), locales.CommitRefresh(), 0, p.loading).Clicked() {
-			a.loadWorktrees()
+		if w.Prunable {
+			ui.Text(locales.GitWorktreeMissing()).Style(s.TextColor(pal.Err), s.SingleLine(true), s.NoShrink(true))
 		}
 	})
-	switch {
-	case p.err != "":
-		logWindowHint(c, p.err)
-		return
-	case len(p.list) == 0:
-		logWindowHint(c, locales.MsgLoading())
-		return
-	}
-	ui.List(c, &p.rows, len(p.list), func(i int) {
-		w := p.list[i]
-		row := ui.ButtonBase(c.Key(w.Path)).FillWidth().Height(logRowHeight).Padding(0, 8).Gap(6).AlignItems(ui.Center).Justify(ui.Start).Radius(4).Label(w.Path).Tooltip(w.Path)
-		if w.Path == p.selected {
-			row.Background(pal.ListSelection)
-		} else if row.Hovered() {
-			row.Background(pal.Pill)
-		}
-		row.Children(func() {
-			glyph.Draw(c, glyph.Folder, 16, pal.Muted)
-			ui.Text(c, worktreeLabel(w.Path)).SingleLine().Ellipsis("…").Shrink(1)
-			branch := w.Branch
-			if branch == "" {
-				branch = fmt.Sprintf(locales.GitWorktreeDetached(), shortHash(w.Head))
-			}
-			ui.Box(c).Width(4)
-			glyph.Draw(c, glyph.Git, 16, pal.Muted)
-			ui.Text(c, branch).TextColor(pal.Muted).SingleLine().Ellipsis("…").Shrink(1)
-			if w.Main {
-				ui.Text(c, locales.GitWorktreeMain()).TextColor(pal.Dim).SingleLine().Shrink(0)
-			}
-			if w.Prunable {
-				ui.Text(c, locales.GitWorktreeMissing()).TextColor(pal.Err).SingleLine().Shrink(0)
-			}
-		})
-		row.OnClick(func() { p.selected = w.Path })
-		row.ContextMenu(func(m *ui.Menu) {
-			if m.Item(locales.GitWorktreeOpen()).Disabled(w.Prunable).Chosen() {
-				a.openProject(w.Path)
-			}
-			if m.Item(locales.GitCopyPath()).Chosen() {
-				a.services.WriteClipboard(w.Path)
-			}
-			m.Separator()
-			if m.Item(locales.GitDeleteAction()).Disabled(w.Main || a.git.busy).Chosen() {
-				a.deleteWorktree(w)
-			}
-		})
-	}).Padding(4, 4).FillWidth().Grow(1).Label(locales.GitWindowWorktrees())
+	row.OnClick(a.do(func() { p.selected = w.Path }))
+	row.ContextMenu(func(m *ui.Menu) {
+		m.Item(locales.GitWorktreeOpen()).Disabled(w.Prunable).OnClick(a.do(func() {
+			a.openProject(w.Path)
+		}))
+		m.Item(locales.GitCopyPath()).OnClick(a.do(func() {
+			a.services.WriteClipboard(w.Path)
+		}))
+		m.Separator()
+		m.Item(locales.GitDeleteAction()).Disabled(w.Main || a.git.busy).OnClick(a.do(func() {
+			a.deleteWorktree(w)
+		}))
+	})
 }
 
 // promptNewWorktree is IntelliJ's Create Worktree: a branch, new from

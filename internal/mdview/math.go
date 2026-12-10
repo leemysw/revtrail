@@ -17,6 +17,7 @@ import (
 	"github.com/caelyreth/untie/display"
 	"github.com/caelyreth/untie/geometry"
 	"github.com/caelyreth/untie/render"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
@@ -161,7 +162,7 @@ func LayoutMathBox(source string, dialect untie.Dialect, mode untie.Mode, size f
 	return box, ok
 }
 
-func paintMathBox(p *ui.Painter, box *display.Box, ox, oy float32, color ui.Color) {
+func paintMathBox(p *ui.Painter, box *display.Box, ox, oy float32, color s.Color) {
 	_ = render.Walk(box, func(cmd render.Command) error {
 		switch cmd.Kind {
 		case render.CommandRule:
@@ -205,7 +206,7 @@ func paintMathBox(p *ui.Painter, box *display.Box, ox, oy float32, color ui.Colo
 }
 
 // InlineMath lays out inline TeX math as a baseline-aligned mygo InlineObject.
-func InlineMath(tex string, size float32, color func() ui.Color) (markdown.InlineObject, bool) {
+func InlineMath(tex string, size float32, color func() s.Color) (markdown.InlineObject, bool) {
 	box, ok := LayoutMathBox(tex, untie.TeX, untie.Inline, size)
 	if !ok {
 		return markdown.InlineObject{}, false
@@ -226,12 +227,12 @@ func InlineMath(tex string, size float32, color func() ui.Color) (markdown.Inlin
 }
 
 // DisplayMath renders a centered, horizontally scrollable display math block.
-func DisplayMath(c *ui.Context, source string, dialect untie.Dialect) {
-	pal := theme.Of(c)
+func DisplayMath(source string, dialect untie.Dialect) {
+	pal := theme.Of()
 	box, ok := LayoutMathBox(source, dialect, untie.Display, mathDisplaySize)
 	if !ok {
-		ui.Box(c).FillWidth().Padding(8, 12).Radius(6).Background(pal.CodeBlock).Children(func() {
-			ui.Text(c, strings.TrimSpace(source)).FontSize(13).TextColor(pal.Muted).Wrap()
+		ui.Box().Style(s.Width(s.Fill), s.Padding(8, 12), s.Radius(6), s.Background(pal.CodeBlock)).Children(func() {
+			ui.Text(strings.TrimSpace(source)).Style(s.FontSize(13), s.TextColor(pal.Muted))
 		})
 		return
 	}
@@ -241,9 +242,9 @@ func DisplayMath(c *ui.Context, source string, dialect untie.Dialect) {
 	w := box.Width + 2*padX
 	h := box.Ascent + box.Descent + 2*padY
 	textColor := pal.Text
-	ui.ScrollHorizontal(c).FillWidth().Children(func() {
-		ui.Row(c).FillWidth().Justify(ui.Center).Padding(4, 0).Children(func() {
-			ui.Box(c).Size(w, h).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Width(s.Fill)).Children(func() {
+		ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Justify(s.Center), s.Padding(4, 0)).Children(func() {
+			ui.Box().Style(s.Width(w), s.Height(h), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 				paintMathBox(p, box, r.X+padX, r.Y+padY+box.Ascent, textColor)
 			})
 		})

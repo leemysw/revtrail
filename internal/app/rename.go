@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/nav"
@@ -24,7 +25,6 @@ import (
 
 type renamePrompt struct {
 	path, name, err string
-	selected        bool
 }
 
 func (a *App) beginRename(path string) {
@@ -34,26 +34,21 @@ func (a *App) beginRename(path string) {
 	a.renameEntry = &renamePrompt{path: path, name: filepath.Base(path)}
 }
 
-func (a *App) renameField(c *ui.Context, q *renamePrompt) {
-	ui.Column(c).Grow(1).Children(func() {
-		field := ui.TextInput(c, &q.name).Label(locales.MsgRename()+filepath.Base(q.path)).Grow(1).Height(20).Padding(0, 4).FontSize(widget.FontSize(c, 12)).AutoFocus()
-		if !q.selected {
-			q.selected = true
-			stem := strings.TrimSuffix(q.name, filepath.Ext(q.name))
-			if stem == "" {
-				stem = q.name
-			}
-			field.SetTextSelection(0, utf8.RuneCountInString(stem))
+func (a *App) renameField(q *renamePrompt) {
+	ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+		input := ui.TextInput(bind(a, &q.name, nil))
+		field := input.Label(locales.MsgRename()+filepath.Base(q.path)).Style(s.Grow(1), s.Height(20), s.Padding(0, 4), s.FontSize(widget.FontSize(12))).AutoFocus()
+		// The name without its extension is chosen, as IntelliJ's.
+		stem := strings.TrimSuffix(q.name, filepath.Ext(q.name))
+		if stem == "" {
+			stem = q.name
 		}
-		if field.Submitted() {
-			a.submitRename(q)
-		}
-		if field.Shortcut(0, ui.KeyEscape) {
-			a.renameEntry = nil
-		}
-		if q.err != "" {
-			ui.Text(c, q.err).TextColor(theme.Of(c).Err).FontSize(widget.FontSize(c, 11)).Wrap()
-		}
+		input.SetTextSelection(0, utf8.RuneCountInString(stem))
+		input.OnSubmit(a.do(func() { a.submitRename(q) }))
+		field.OnShortcut(0, ui.KeyEscape, a.do(func() { a.renameEntry = nil }))
+		a.when(func() bool { return q.err != "" }, func() {
+			ui.Text(a.text(func() string { return q.err })).Style(s.TextColor(theme.Of().Err), s.FontSize(widget.FontSize(11)))
+		})
 	})
 }
 
@@ -187,10 +182,6 @@ func (a *App) renamed(old, dst string) {
 				v.Cancel()
 				delete(g.hexControls, path)
 				g.hexControls[next] = v
-			}
-			if v, ok := g.hexLists[path]; ok {
-				delete(g.hexLists, path)
-				g.hexLists[next] = v
 			}
 			if v, ok := g.markdownModes[path]; ok {
 				delete(g.markdownModes, path)

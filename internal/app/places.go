@@ -8,7 +8,6 @@ package app
 import (
 	"slices"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
 	"revtrail/internal/lsp"
@@ -83,11 +82,11 @@ func (a *App) toggleBookmark() {
 }
 
 // bookmarkMarks are the gutter's marks of a file's bookmarks.
-func (a *App) bookmarkMarks(c *ui.Context, path string) []editor.GutterMark {
+func (a *App) bookmarkMarks(path string) []editor.GutterMark {
 	var marks []editor.GutterMark
 	for _, b := range a.bookmarks {
 		if b.Path == path {
-			marks = append(marks, editor.GutterMark{Line: b.Line, Color: theme.Of(c).Muted})
+			marks = append(marks, editor.GutterMark{Line: b.Line, Color: theme.Of().Muted})
 		}
 	}
 	return marks

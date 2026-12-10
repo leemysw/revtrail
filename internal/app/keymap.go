@@ -1,5 +1,5 @@
 // INPUT: commands() 命令表与 mygo 编辑器命令。
-// OUTPUT: IntelliJ 按键表（mac / pc）、命令别名、编辑器绑定与 Copy Path、Select in Project View 等小操作。
+// OUTPUT: IntelliJ 按键表（mac / pc）、命令别名、编辑器绑定与 Copy Path、Copy Path From Content Root、Select in Project View 等小操作。
 // POS: 所有快捷键的唯一来源；改键只改这里。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -69,56 +69,60 @@ func ideaCommandKeys() map[string]commandKeys {
 			"Add Editor Below":           {primary: combo("Cmd+Shift+", "\\", 0, 0)},
 			"Open in External Terminal":  {},
 			"Copy Path":                  {primary: combo("Cmd+Shift+", "C", ui.Cmd|ui.Shift, ui.KeyC)},
-			"Select in Project View":     {primary: combo("Alt+", "F1", ui.Alt, ui.KeyF1)},
-			"Update Project":             {primary: combo("Cmd+", "T", 0, 0)},
-			"Toggle Preview":             togglePreviewKeys,
-			"Show Context Actions":       {primary: combo("Alt+", "Enter", ui.Alt, ui.KeyEnter)},
-			"Reformat Code":              {primary: combo("Alt+Cmd+", "L", ui.Alt|ui.Cmd, ui.KeyL)},
-			"Optimize Imports":           {primary: combo("Ctrl+Alt+", "O", ui.Ctrl|ui.Alt, ui.KeyO)},
-			"Refactor This…":             {primary: combo("Ctrl+", "T", ui.Ctrl, ui.KeyT)},
-			"Rename…":                    {primary: combo("Shift+", "F6", ui.Shift, ui.KeyF6)},
-			"Extract Variable…":          {primary: combo("Alt+Cmd+", "V", ui.Alt|ui.Cmd, ui.KeyV)},
-			"Extract Method…":            {primary: combo("Alt+Cmd+", "M", ui.Alt|ui.Cmd, ui.KeyM)},
-			"Inline…":                    {primary: combo("Alt+Cmd+", "N", ui.Alt|ui.Cmd, ui.KeyN)},
-			"Focus Previous Editor":      {}, // Shift+F6 is Rename
+			// IntelliJ's Copy Reference, which on a file copies its path
+			// from the content root.
+			"Copy Path From Content Root": {primary: combo("Alt+Shift+Cmd+", "C", ui.Alt|ui.Shift|ui.Cmd, ui.KeyC)},
+			"Select in Project View":      {primary: combo("Alt+", "F1", ui.Alt, ui.KeyF1)},
+			"Update Project":              {primary: combo("Cmd+", "T", 0, 0)},
+			"Toggle Preview":              togglePreviewKeys,
+			"Show Context Actions":        {primary: combo("Alt+", "Enter", ui.Alt, ui.KeyEnter)},
+			"Reformat Code":               {primary: combo("Alt+Cmd+", "L", ui.Alt|ui.Cmd, ui.KeyL)},
+			"Optimize Imports":            {primary: combo("Ctrl+Alt+", "O", ui.Ctrl|ui.Alt, ui.KeyO)},
+			"Refactor This…":              {primary: combo("Ctrl+", "T", ui.Ctrl, ui.KeyT)},
+			"Rename…":                     {primary: combo("Shift+", "F6", ui.Shift, ui.KeyF6)},
+			"Extract Variable…":           {primary: combo("Alt+Cmd+", "V", ui.Alt|ui.Cmd, ui.KeyV)},
+			"Extract Method…":             {primary: combo("Alt+Cmd+", "M", ui.Alt|ui.Cmd, ui.KeyM)},
+			"Inline…":                     {primary: combo("Alt+Cmd+", "N", ui.Alt|ui.Cmd, ui.KeyN)},
+			"Focus Previous Editor":       {}, // Shift+F6 is Rename
 		}
 	}
 	return map[string]commandKeys{
-		"Go to Definition":           {primary: combo("Cmd+", "B", ui.Cmd, ui.KeyB)},
-		"Go to Implementation(s)":    {primary: combo("Ctrl+Alt+", "B", ui.Ctrl|ui.Alt, ui.KeyB)},
-		"Go to Type Declaration":     {primary: combo("Ctrl+Shift+", "B", ui.Ctrl|ui.Shift, ui.KeyB)},
-		"Quick Definition":           {primary: combo("Ctrl+Shift+", "I", ui.Ctrl|ui.Shift, ui.KeyI)},
-		"Parameter Info":             {primary: combo("Ctrl+", "P", ui.Ctrl, ui.KeyP)},
-		"Last Edit Location":         {primary: combo("Ctrl+Shift+", "Backspace", ui.Ctrl|ui.Shift, ui.KeyBackspace)},
-		"Recent Locations":           {primary: combo("Ctrl+Shift+", "E", ui.Ctrl|ui.Shift, ui.KeyE)},
-		"Toggle Bookmark":            {primary: combo("", "F11", 0, ui.KeyF11)},
-		"Show Bookmarks":             {primary: combo("Shift+", "F11", ui.Shift, ui.KeyF11)},
-		"Find Usages":                {primary: combo("Alt+", "F7", ui.Alt, ui.KeyF7), aliases: []keyCombo{combo("Shift+", "F12", ui.Shift, ui.KeyF12)}},
-		"Go Back":                    {primary: combo("Ctrl+Alt+", "←", ui.Ctrl|ui.Alt, ui.KeyLeft), aliases: []keyCombo{combo("Ctrl+", "-", ui.Ctrl, ui.KeyMinus)}},
-		"Go Forward":                 {primary: combo("Ctrl+Alt+", "→", ui.Ctrl|ui.Alt, ui.KeyRight), aliases: []keyCombo{combo("Ctrl+Shift+", "-", ui.Ctrl|ui.Shift, ui.KeyMinus)}},
-		"Next Problem":               {primary: combo("", "F2", 0, ui.KeyF2), aliases: []keyCombo{combo("", "F8", 0, ui.KeyF8)}},
-		"Previous Problem":           {primary: combo("Shift+", "F2", ui.Shift, ui.KeyF2), aliases: []keyCombo{combo("Shift+", "F8", ui.Shift, ui.KeyF8)}},
-		"Show or Hide the Navigator": {primary: combo("Alt+", "1", ui.Alt, ui.Key1)},
-		"Show Problems":              {primary: combo("Alt+", "6", ui.Alt, ui.Key6), aliases: []keyCombo{combo("Cmd+Shift+", "M", ui.Cmd|ui.Shift, ui.KeyM)}},
-		"Git: Show Log":              {primary: combo("Alt+", "9", ui.Alt, ui.Key9)},
-		"Show Git":                   {primary: combo("Alt+", "0", ui.Alt, ui.Key0), aliases: []keyCombo{combo("Cmd+", "K", ui.Cmd, ui.KeyK)}},
-		"Close Tab":                  {primary: combo("Cmd+", "F4", ui.Cmd, ui.KeyF4), aliases: []keyCombo{combo("Cmd+", "W", ui.Cmd, ui.KeyW)}},
-		"Add Editor on Right":        {primary: combo("Cmd+", "\\", 0, 0)},
-		"Add Editor Below":           {primary: combo("Cmd+Shift+", "\\", 0, 0)},
-		"Open in External Terminal":  {},
-		"Copy Path":                  {primary: combo("Cmd+Shift+", "C", ui.Cmd|ui.Shift, ui.KeyC)},
-		"Select in Project View":     {primary: combo("Alt+", "F1", ui.Alt, ui.KeyF1)},
-		"Update Project":             {primary: combo("Cmd+", "T", 0, 0)},
-		"Toggle Preview":             togglePreviewKeys,
-		"Show Context Actions":       {primary: combo("Alt+", "Enter", ui.Alt, ui.KeyEnter)},
-		"Reformat Code":              {primary: combo("Ctrl+Alt+", "L", ui.Ctrl|ui.Alt, ui.KeyL)},
-		"Optimize Imports":           {primary: combo("Ctrl+Alt+", "O", ui.Ctrl|ui.Alt, ui.KeyO)},
-		"Refactor This…":             {primary: combo("Ctrl+Alt+Shift+", "T", ui.Ctrl|ui.Alt|ui.Shift, ui.KeyT)},
-		"Rename…":                    {primary: combo("Shift+", "F6", ui.Shift, ui.KeyF6)},
-		"Extract Variable…":          {primary: combo("Ctrl+Alt+", "V", ui.Ctrl|ui.Alt, ui.KeyV)},
-		"Extract Method…":            {primary: combo("Ctrl+Alt+", "M", ui.Ctrl|ui.Alt, ui.KeyM)},
-		"Inline…":                    {primary: combo("Ctrl+Alt+", "N", ui.Ctrl|ui.Alt, ui.KeyN)},
-		"Focus Previous Editor":      {}, // Shift+F6 is Rename
+		"Go to Definition":            {primary: combo("Cmd+", "B", ui.Cmd, ui.KeyB)},
+		"Go to Implementation(s)":     {primary: combo("Ctrl+Alt+", "B", ui.Ctrl|ui.Alt, ui.KeyB)},
+		"Go to Type Declaration":      {primary: combo("Ctrl+Shift+", "B", ui.Ctrl|ui.Shift, ui.KeyB)},
+		"Quick Definition":            {primary: combo("Ctrl+Shift+", "I", ui.Ctrl|ui.Shift, ui.KeyI)},
+		"Parameter Info":              {primary: combo("Ctrl+", "P", ui.Ctrl, ui.KeyP)},
+		"Last Edit Location":          {primary: combo("Ctrl+Shift+", "Backspace", ui.Ctrl|ui.Shift, ui.KeyBackspace)},
+		"Recent Locations":            {primary: combo("Ctrl+Shift+", "E", ui.Ctrl|ui.Shift, ui.KeyE)},
+		"Toggle Bookmark":             {primary: combo("", "F11", 0, ui.KeyF11)},
+		"Show Bookmarks":              {primary: combo("Shift+", "F11", ui.Shift, ui.KeyF11)},
+		"Find Usages":                 {primary: combo("Alt+", "F7", ui.Alt, ui.KeyF7), aliases: []keyCombo{combo("Shift+", "F12", ui.Shift, ui.KeyF12)}},
+		"Go Back":                     {primary: combo("Ctrl+Alt+", "←", ui.Ctrl|ui.Alt, ui.KeyLeft), aliases: []keyCombo{combo("Ctrl+", "-", ui.Ctrl, ui.KeyMinus)}},
+		"Go Forward":                  {primary: combo("Ctrl+Alt+", "→", ui.Ctrl|ui.Alt, ui.KeyRight), aliases: []keyCombo{combo("Ctrl+Shift+", "-", ui.Ctrl|ui.Shift, ui.KeyMinus)}},
+		"Next Problem":                {primary: combo("", "F2", 0, ui.KeyF2), aliases: []keyCombo{combo("", "F8", 0, ui.KeyF8)}},
+		"Previous Problem":            {primary: combo("Shift+", "F2", ui.Shift, ui.KeyF2), aliases: []keyCombo{combo("Shift+", "F8", ui.Shift, ui.KeyF8)}},
+		"Show or Hide the Navigator":  {primary: combo("Alt+", "1", ui.Alt, ui.Key1)},
+		"Show Problems":               {primary: combo("Alt+", "6", ui.Alt, ui.Key6), aliases: []keyCombo{combo("Cmd+Shift+", "M", ui.Cmd|ui.Shift, ui.KeyM)}},
+		"Git: Show Log":               {primary: combo("Alt+", "9", ui.Alt, ui.Key9)},
+		"Show Git":                    {primary: combo("Alt+", "0", ui.Alt, ui.Key0), aliases: []keyCombo{combo("Cmd+", "K", ui.Cmd, ui.KeyK)}},
+		"Close Tab":                   {primary: combo("Cmd+", "F4", ui.Cmd, ui.KeyF4), aliases: []keyCombo{combo("Cmd+", "W", ui.Cmd, ui.KeyW)}},
+		"Add Editor on Right":         {primary: combo("Cmd+", "\\", 0, 0)},
+		"Add Editor Below":            {primary: combo("Cmd+Shift+", "\\", 0, 0)},
+		"Open in External Terminal":   {},
+		"Copy Path":                   {primary: combo("Cmd+Shift+", "C", ui.Cmd|ui.Shift, ui.KeyC)},
+		"Copy Path From Content Root": {primary: combo("Ctrl+Alt+Shift+", "C", ui.Ctrl|ui.Alt|ui.Shift, ui.KeyC)},
+		"Select in Project View":      {primary: combo("Alt+", "F1", ui.Alt, ui.KeyF1)},
+		"Update Project":              {primary: combo("Cmd+", "T", 0, 0)},
+		"Toggle Preview":              togglePreviewKeys,
+		"Show Context Actions":        {primary: combo("Alt+", "Enter", ui.Alt, ui.KeyEnter)},
+		"Reformat Code":               {primary: combo("Ctrl+Alt+", "L", ui.Ctrl|ui.Alt, ui.KeyL)},
+		"Optimize Imports":            {primary: combo("Ctrl+Alt+", "O", ui.Ctrl|ui.Alt, ui.KeyO)},
+		"Refactor This…":              {primary: combo("Ctrl+Alt+Shift+", "T", ui.Ctrl|ui.Alt|ui.Shift, ui.KeyT)},
+		"Rename…":                     {primary: combo("Shift+", "F6", ui.Shift, ui.KeyF6)},
+		"Extract Variable…":           {primary: combo("Ctrl+Alt+", "V", ui.Ctrl|ui.Alt, ui.KeyV)},
+		"Extract Method…":             {primary: combo("Ctrl+Alt+", "M", ui.Ctrl|ui.Alt, ui.KeyM)},
+		"Inline…":                     {primary: combo("Ctrl+Alt+", "N", ui.Ctrl|ui.Alt, ui.KeyN)},
+		"Focus Previous Editor":       {}, // Shift+F6 is Rename
 	}
 }
 
@@ -200,6 +204,7 @@ func ideaEditorBindings() []editor.Binding {
 			b(alt|cmd, ui.KeyV, editor.NoCommand),
 			b(alt|cmd, ui.KeyM, editor.NoCommand),
 			b(alt|cmd, ui.KeyN, editor.NoCommand),
+			b(alt|sh|cmd, ui.KeyC, editor.NoCommand), // Copy Path From Content Root
 		}
 	}
 	return []editor.Binding{
@@ -238,6 +243,7 @@ func ideaEditorBindings() []editor.Binding {
 		b(ctrl|alt, ui.KeyV, editor.NoCommand),
 		b(ctrl|alt, ui.KeyM, editor.NoCommand),
 		b(ctrl|alt, ui.KeyN, editor.NoCommand),
+		b(ctrl|alt|sh, ui.KeyC, editor.NoCommand),     // Copy Path From Content Root
 		b(ctrl|sh, ui.KeyBackspace, editor.NoCommand), // Last Edit Location
 	}
 }
@@ -250,6 +256,17 @@ func (a *App) copyActivePath() {
 	}
 	if p := a.tabFile(a.focus, a.focus.active); p != "" {
 		a.services.WriteClipboard(p)
+	}
+}
+
+// copyActiveRootPath copies the path of the file shown from the project's
+// root, as IntelliJ's Copy Reference (Alt+Shift+Cmd+C) of a file.
+func (a *App) copyActiveRootPath() {
+	if a.focus == nil {
+		return
+	}
+	if p := a.tabFile(a.focus, a.focus.active); p != "" {
+		a.services.WriteClipboard(a.rootPath(p))
 	}
 }
 

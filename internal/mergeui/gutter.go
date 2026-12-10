@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -27,6 +28,7 @@ func mergeJoin(first, second string) string {
 }
 
 func (w *Window) decide(index, side int, accept, finish bool) {
+	defer w.Changed()
 	w.syncEdits()
 	if w.manual || w.Busy {
 		return
@@ -55,76 +57,92 @@ func (w *Window) decide(index, side int, accept, finish bool) {
 }
 
 func (w *Window) resetBlock(index int) {
+	defer w.Changed()
 	b := &w.blocks[index]
 	w.replaceBlock(index, b.base)
 	b.done = [2]bool{}
 	b.applied = false
 }
 
-func (w *Window) renderGutter(c *ui.Context, st *editor.State, col int) {
+// renderGutter shows the actions of each block beside pane col, where the
+// block shows as the pane scrolls.
+func (w *Window) renderGutter(st *editor.State, col int) {
+	c := ui.Current()
 	width := float32(34)
 	if col == 1 {
 		width = 18
 	}
-	rail := ui.Box(c.Key("conflict-actions")).Width(width).Shrink(0).FillHeight().Clip().Background(theme.Of(c).TabBar)
-	height := rail.Bounds().H
+	pal := theme.Of()
+	rail := ui.Box().Key("conflict-actions").Style(s.Width(width), s.NoShrink(true), s.Height(s.Fill), s.Overflow(s.Clip), s.Background(pal.TabBar))
 	rail.Children(func() {
 		for index := range w.blocks {
 			b := &w.blocks[index]
-			start, end := b.start, b.end
-			if col == 0 {
-				start = b.sideStart[0]
-				end = start + len(b.left)
-			} else if col == 2 {
-				start = b.sideStart[1]
-				end = start + len(b.right)
+			// place returns the block's top in the pane, and whether it
+			// shows.
+			place := func() (float32, bool) {
+				w.track()
+				w.scrolled.Get()
+				start, end := b.start, b.end
+				if col == 0 {
+					start = b.sideStart[0]
+					end = start + len(b.left)
+				} else if col == 2 {
+					start = b.sideStart[1]
+					end = start + len(b.right)
+				}
+				top := float32(st.LineTop(st.Buffer.Pos(start).Line) - st.ScrollY())
+				bottom := float32(st.LineTop(st.Buffer.Pos(max(start, end-1)).Line+1) - st.ScrollY())
+				height := rail.LayoutBounds().H
+				return max(0, top), !(height > 0 && top >= height || bottom <= 0 && top < 0)
 			}
-			top := float32(st.LineTop(st.Buffer.Pos(start).Line) - st.ScrollY())
-			bottom := float32(st.LineTop(st.Buffer.Pos(max(start, end-1)).Line+1) - st.ScrollY())
-			if height > 0 && top >= height || bottom <= 0 && top < 0 {
-				continue
-			}
-			row := ui.Row(c.Key(index)).Absolute().Top(max(0, top)).Left(0)
-			row.ContextMenu(func(menu *ui.Menu) {
-				if menu.Item(locales.MergeBoth()).Disabled(w.Busy).Chosen() {
-					w.replaceBlock(index, mergeJoin(b.left, b.right))
-					b.done = [2]bool{true, true}
-					b.applied = true
-				}
-				if menu.Item(locales.MergeResetBlock()).Disabled(w.Busy).Chosen() {
-					w.resetBlock(index)
-				}
-			})
-			row.Children(func() {
-				button := func(icon *ui.SVG, label string, fn func(bool)) {
-					tip := fmt.Sprintf(locales.MergeBlockAction(), index+1, label)
-					btn := ui.ButtonBase(c.Key(label)).Size(17, 17).Center().Radius(3).KeepFocus().Label(tip).Tooltip(tip).Disabled(w.Busy)
-					if btn.Hovered() {
-						btn.Background(theme.Of(c).Pill)
-					}
-					btn.Children(func() { glyph.Draw(c, icon, 12, theme.Of(c).Text) })
-					mods := btn.ClickModifiers()
-					btn.OnClick(func() { fn(mods&(ui.Cmd|ui.Ctrl) != 0) })
-				}
-				if col == 1 {
-					if b.resolved() {
-						button(glyph.GitDiscard, locales.MergeResetBlock(), func(bool) { w.resetBlock(index) })
-					} else {
-						button(glyph.Check, locales.MergeResolved(), func(bool) { w.goTo(index); b.done = [2]bool{true, true} })
-					}
-					return
-				}
-				side := col / 2
-				if b.done[side] {
-					return
-				}
-				arrow, take, ignore := glyph.Forward, locales.MergeTakeLeft(), locales.MergeIgnoreLeft()
-				if side == 1 {
-					arrow, take, ignore = glyph.Back, locales.MergeTakeRight(), locales.MergeIgnoreRight()
-				}
-				button(arrow, take, func(finish bool) { w.decide(index, side, true, finish) })
-				button(glyph.Close, ignore, func(finish bool) { w.decide(index, side, false, finish) })
-			})
+			ui.Show(func() bool { _, ok := place(); return ok }, func() { w.gutterRow(c, b, index, col, place) })
 		}
+	})
+}
+
+// gutterRow shows the actions of block index beside pane col, at place.
+func (w *Window) gutterRow(c *ui.Context, b *block, index, col int, place func() (float32, bool)) {
+	pal := theme.Of()
+	row := ui.Row().Style(s.Align(s.Stretch)).Key(index).Style(s.Position(s.Absolute), s.Left(0), s.Top(func() float32 { y, _ := place(); return y }))
+	row.ContextMenu(func(menu *ui.Menu) {
+		menu.Item(locales.MergeBoth()).Disabled(w.Busy).OnClick(func() {
+			w.replaceBlock(index, mergeJoin(b.left, b.right))
+			b.done = [2]bool{true, true}
+			b.applied = true
+			w.Changed()
+		})
+		menu.Item(locales.MergeResetBlock()).Disabled(w.Busy).OnClick(func() {
+			w.resetBlock(index)
+		})
+	})
+	row.Children(func() {
+		button := func(icon *ui.SVG, label string, fn func(bool)) {
+			tip := fmt.Sprintf(locales.MergeBlockAction(), index+1, label)
+			btn := ui.ButtonBase().Key(label).Style(s.Width(17), s.Height(17), s.Align(s.Center), s.Justify(s.Center), s.Radius(3), s.Hover(s.Background(pal.Pill))).
+				KeepFocus().Label(tip).Tooltip(tip).Disabled(func() bool { w.track(); return w.Busy })
+			btn.Children(func() { glyph.Draw(icon, 12, pal.Text) })
+			btn.OnClick(func() { fn(c.Modifiers()&(ui.Cmd|ui.Ctrl) != 0) })
+		}
+		// What the row shows follows the block's decisions.
+		ui.DynamicOn(func() [3]bool { w.track(); return [3]bool{b.resolved(), b.done[0], b.done[1]} }, func(done [3]bool) {
+			if col == 1 {
+				if done[0] {
+					button(glyph.GitDiscard, locales.MergeResetBlock(), func(bool) { w.resetBlock(index) })
+				} else {
+					button(glyph.Check, locales.MergeResolved(), func(bool) { b.done = [2]bool{true, true}; w.goTo(index) })
+				}
+				return
+			}
+			side := col / 2
+			if done[1+side] {
+				return
+			}
+			arrow, take, ignore := glyph.Forward, locales.MergeTakeLeft(), locales.MergeIgnoreLeft()
+			if side == 1 {
+				arrow, take, ignore = glyph.Back, locales.MergeTakeRight(), locales.MergeIgnoreRight()
+			}
+			button(arrow, take, func(finish bool) { w.decide(index, side, true, finish) })
+			button(glyph.Close, ignore, func(finish bool) { w.decide(index, side, false, finish) })
+		})
 	})
 }

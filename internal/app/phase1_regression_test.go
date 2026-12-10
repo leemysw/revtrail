@@ -49,9 +49,9 @@ func TestFolderlessWindowContextSafe(t *testing.T) {
 	h.a.openIn(h.a.focus, bin, goTo{})
 	h.settle(func() bool { d := h.a.docs[bin]; return d != nil && !d.loading })
 	d := h.a.docs[bin]
-	s := &hexui.Control{Query: "HI"}
-	list := &ui.ListState{}
-	hexui.Find(d.path, d.size, s, list, h.a.hexHost(d, nil))
+	s := hexui.NewControl()
+	s.Query.Set("HI")
+	hexui.Find(d.path, d.size, s, h.a.hexHost(d, nil))
 	h.settle(func() bool { return !s.Searching && s.Selected && s.Anchor == 2 && s.Cursor == 3 })
 
 	h.a.closeWorkspace()
@@ -157,7 +157,7 @@ func TestHasModalOpenBlocksGlobalShortcuts(t *testing.T) {
 		t.Fatal("stashes modal not reported by hasModalOpen")
 	}
 	h.tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
-	h.tt.Frame()
+	h.frame()
 	if h.a.quick.open {
 		t.Fatal("Cmd+Shift+P opened palette behind stashes modal")
 	}

@@ -16,11 +16,11 @@ func TestIntelliJEditingKeys(t *testing.T) {
 	d := h.open("a.txt")
 	st := h.a.activeEditor()
 	h.a.focusEditor = st
-	h.tt.Frame()
+	h.frame()
 	press := func(m ui.Modifiers, k ui.Key, want string) {
 		t.Helper()
 		h.tt.Key(m, k)
-		h.tt.Frame()
+		h.frame()
 		if got := d.buf.String(); got != want {
 			t.Fatalf("after %v+%v: %q, want %q", m, k, got, want)
 		}
@@ -31,7 +31,7 @@ func TestIntelliJEditingKeys(t *testing.T) {
 	press(ui.Cmd, ui.KeyBackspace, "one\ntwo\n")
 	st.Select(1, 1)
 	h.tt.Key(ui.Alt, ui.KeyUp)
-	h.tt.Frame()
+	h.frame()
 	if sel := st.Selection(); sel.Anchor == sel.Head {
 		t.Fatal("Alt+Up selected nothing")
 	}
@@ -55,18 +55,18 @@ func TestIntelliJCommandKeys(t *testing.T) {
 	}
 	h := newHarness(t, writeTree(t, map[string]string{"a.txt": "a"}))
 	h.open("a.txt")
-	h.tt.Frame()
+	h.frame()
 	project := ui.Cmd
 	if !isMac {
 		project = ui.Alt
 	}
 	h.tt.Key(project, ui.Key1)
-	h.tt.Frame()
+	h.frame()
 	if !h.a.sidebarOff {
 		t.Fatal("Project's key did not hide the project view")
 	}
 	h.tt.Key(project, ui.Key9)
-	h.tt.Frame()
+	h.frame()
 	if !h.a.term.log {
 		t.Fatal("Git's key did not show the log")
 	}

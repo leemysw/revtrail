@@ -1,5 +1,5 @@
 // INPUT: 工作区会话各字段。
-// OUTPUT: Workspace、GitBlockSelection、Bookmark、Layout、Tab、DiffTab 等会话结构。
+// OUTPUT: Workspace（含项目的 Python 解释器）、GitBlockSelection、Bookmark、Layout、Tab、DiffTab 等会话结构。
 // POS: 工作区会话的存储格式。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -33,6 +33,10 @@ type Workspace struct {
 	WindowWidth        int                          `json:"windowWidth,omitempty"`
 	WindowHeight       int                          `json:"windowHeight,omitempty"`
 	Bookmarks          []Bookmark                   `json:"bookmarks,omitempty"`
+	// PythonInterpreter is the project's Python interpreter, as PyCharm's
+	// Project › Python Interpreter, relative to the workspace when inside
+	// it; "" finds one as ty does.
+	PythonInterpreter string `json:"pythonInterpreter,omitempty"`
 }
 
 // Bookmark is a bookmarked line, from 0, of a file named relative to the

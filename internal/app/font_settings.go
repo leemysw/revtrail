@@ -8,6 +8,7 @@ package app
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/glyph"
@@ -15,23 +16,27 @@ import (
 	"revtrail/locales"
 )
 
-func (a *App) fontPreview(c *ui.Context, terminal bool) {
-	family, size := a.cfg.FontFamily, a.cfg.EditorFontSize()
-	if terminal {
-		family, size = a.terminalFont().Family, a.cfg.TerminalFontSize()
-	}
-	if family == "" {
-		family = "monospace"
-	}
-	ui.Column(c).FillWidth().Padding(12, 14).Gap(2).Radius(10).Background(theme.Of(c).Card).Border(1, theme.Of(c).Separator).Children(func() {
-		if terminal {
-			ui.Text(c, "~/project $ go test ./...").Font(family).FontSize(float32(size)).SingleLine()
-			ui.Text(c, "ok    example/project    0.24s").Font(family).FontSize(float32(size)).TextColor(theme.Of(c).Muted).SingleLine()
-		} else {
-			ui.Text(c, "func main() {").Font(family).FontSize(float32(size)).SingleLine()
-			ui.Text(c, "    fmt.Println(\"Hello, world!\")").Font(family).FontSize(float32(size)).TextColor(theme.Of(c).Muted).SingleLine()
-			ui.Text(c, "}").Font(family).FontSize(float32(size)).SingleLine()
-		}
+func (a *App) fontPreview(terminal bool) {
+	ui.Column().Style(style.Width(style.Fill), style.Padding(12, 14), style.Gap(2), style.Radius(10), style.Background(theme.Of().Card), style.BorderWidth(1), style.BorderColor(theme.Of().Separator)).Children(func() {
+		a.live(func() {
+			family, size := a.cfg.FontFamily, a.cfg.EditorFontSize()
+			if terminal {
+				family, size = a.terminalFont().Family, a.cfg.TerminalFontSize()
+			}
+			if family == "" {
+				family = "monospace"
+			}
+			lines := []string{"func main() {", "    fmt.Println(\"Hello, world!\")", "}"}
+			if terminal {
+				lines = []string{"~/project $ go test ./...", "ok    example/project    0.24s"}
+			}
+			for i, line := range lines {
+				t := ui.Text(line).Style(style.Font(family), style.FontSize(float32(size)), style.SingleLine(true))
+				if i == 1 {
+					t.Style(style.TextColor(theme.Of().Muted))
+				}
+			}
+		})
 	})
 }
 
@@ -54,98 +59,107 @@ func (a *App) fontChoice(target fontTarget) (family, fallback string) {
 	}
 }
 
-func (a *App) fontPicker(c *ui.Context, target fontTarget) {
-	s := &a.settings
-	family, fallback := a.fontChoice(target)
-	label := family
-	if label == "" {
-		label = fallback
-	}
-	labeled(c, locales.MsgFontFamily(), "")
-	ui.Text(c, label).TextColor(theme.Of(c).Muted).SingleLine().Shrink(1)
-	button := ui.Button(c, locales.MsgChoose()).Label(locales.MsgChooseFont()).Bind(&s.fontButton)
-	button.OnClick(func() {
-		s.fontTarget = target
-		s.fontFilter = 0
-		if target == fontInterface {
-			s.fontFilter = 1
+func (a *App) fontPicker(target fontTarget) {
+	st := &a.settings
+	labeled(locales.MsgFontFamily(), "")
+	ui.Text(a.text(func() string {
+		if family, fallback := a.fontChoice(target); family != "" {
+			return family
+		} else {
+			return fallback
 		}
-		a.host.OpenFontPopover(s.fontButton.Bounds(c))
-	})
+	})).Style(style.TextColor(theme.Of().Muted), style.SingleLine(true), style.Shrink(1))
+	button := ui.Button(locales.MsgChoose()).Label(locales.MsgChooseFont())
+	button.OnClick(a.do(func() {
+		st.fontTarget = target
+		st.fontFilter0 = 0
+		if target == fontInterface {
+			st.fontFilter0 = 1
+		}
+		a.host.OpenFontPopover(button.Bounds())
+	}))
 }
 
-func (a *App) fontPopover(c *ui.Context) {
-	a.applyAppearance(c)
-	c.SetTheme(a.theme)
-	s := &a.settings
-	if c.Vibrancy() {
-		c.Root().Background(ui.Transparent)
-	} else {
-		c.Root().Background(theme.Of(c).Popover)
-	}
-	services := c.Services()
-	if s.fontFamilies == nil && !s.fontLoading {
-		s.fontLoading = true
+func (a *App) fontPopover() {
+	c := ui.Current()
+	a.appearance()
+	st := &a.settings
+	vibrant := c.Vibrancy()
+	c.Root().Style(style.Dynamic(func() style.Attr {
+		if vibrant.Get() {
+			return style.Background(style.Transparent)
+		}
+		return style.Background(theme.Of().Popover)
+	}))
+	if st.fontFamilies == nil && !st.fontLoading {
+		st.fontLoading = true
 		go func() {
 			families := ui.FontFamilies()
 			a.post.Post(func() {
 				a.settings.fontFamilies = families
 				a.settings.fontLoading = false
-				services.Invalidate()
 			})
 		}()
 	}
-	family, fallback := a.fontChoice(s.fontTarget)
-	ui.Column(c).Fill().Padding(8).Gap(6).Children(func() {
-		ui.SearchField(c, &s.fontQuery).Label(locales.MsgSearchFonts()).Placeholder(locales.MsgSearchFonts2()).FillWidth().AutoFocus()
-		ui.Segmented(c, &s.fontFilter, locales.MsgMonospaced(), locales.MsgAllFonts()).Label(locales.MsgFontFilter()).FillWidth()
-		ui.Scroll(c).FillWidth().Grow(1).Children(func() {
-			ui.Column(c).FillWidth().Gap(1).Children(func() {
-				if s.fontLoading {
-					ui.Text(c, locales.MsgLoadingFonts()).TextColor(theme.Of(c).Muted).Padding(8)
-					return
-				}
-				query := strings.ToLower(strings.TrimSpace(s.fontQuery))
-				count := 0
-				if query == "" {
-					a.fontOption(c, "", fallback, family == "")
-					count++
-				}
-				for _, f := range s.fontFamilies {
-					if s.fontFilter == 0 && !f.Monospaced || !strings.Contains(strings.ToLower(f.Name), query) {
-						continue
+	query := ui.NewSignal("")
+	filter := ui.NewSignal(st.fontFilter0)
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(8), style.Gap(6)).Children(func() {
+		ui.SearchField(query).Placeholder(locales.MsgSearchFonts2()).Label(locales.MsgSearchFonts()).Style(style.Width(style.Fill)).AutoFocus()
+		ui.Segmented(filter, locales.MsgMonospaced(), locales.MsgAllFonts()).Label(locales.MsgFontFilter()).Style(style.Width(style.Fill))
+		ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(1)).Children(func() {
+				// The list follows the app's state, the query and the filter.
+				ui.Dynamic(func() {
+					a.track()
+					if st.fontLoading {
+						ui.Text(locales.MsgLoadingFonts()).Style(style.TextColor(theme.Of().Muted), style.Padding(8))
+						return
 					}
-					a.fontOption(c, f.Name, f.Name, family == f.Name)
-					count++
-				}
-				if count == 0 {
-					ui.Text(c, locales.MsgNoFontsFound()).TextColor(theme.Of(c).Muted).Padding(8)
-				}
+					family, fallback := a.fontChoice(st.fontTarget)
+					q := strings.ToLower(strings.TrimSpace(query.Get()))
+					mono := filter.Get() == 0
+					count := 0
+					if q == "" {
+						a.fontOption("", fallback, family == "")
+						count++
+					}
+					for _, f := range st.fontFamilies {
+						if mono && !f.Monospaced || !strings.Contains(strings.ToLower(f.Name), q) {
+							continue
+						}
+						a.fontOption(f.Name, f.Name, family == f.Name)
+						count++
+					}
+					if count == 0 {
+						ui.Text(locales.MsgNoFontsFound()).Style(style.TextColor(theme.Of().Muted), style.Padding(8))
+					}
+				})
 			})
 		})
 	})
 }
 
-func (a *App) fontOption(c *ui.Context, family, label string, selected bool) {
-	row := ui.ButtonBase(c.Key("font:"+family)).Label(label).FillWidth().Padding(7, 10).Radius(8)
+func (a *App) fontOption(family, label string, selected bool) {
+	chosen := func() bool { return selected }
+	row := ui.ButtonBase().Key("font:"+family).Label(label).Style(style.Width(style.Fill), style.Padding(7, 10), style.Radius(8))
 	if selected {
-		row.Background(c.Theme().Accent)
-	} else if row.Hovered() {
-		row.Background(theme.Of(c).Pill)
+		row.Style(style.Background(style.Palette.Accent))
+	} else {
+		row.Style(style.Hover(style.Background(theme.Of().Pill)))
 	}
 	row.Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, label).Grow(1).SingleLine().TextColor(rowText(selected, theme.Of(c).Text))
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+			ui.Text(label).Style(style.Grow(1), style.SingleLine(true), style.TextColor(rowText(chosen, theme.Of().Text)))
 			if selected {
-				glyph.Draw(c, glyph.Check, 12, rowText(true, theme.Of(c).Text))
+				glyph.Draw(glyph.Check, 12, theme.OnAccent)
 			}
 		})
 	})
-	row.OnClick(func() {
+	row.OnClick(a.do(func() {
 		switch a.settings.fontTarget {
 		case fontInterface:
 			a.cfg.UIFontFamily = family
-			a.interfaceFontChanged()
+			a.settingsChanged()
 		case fontTerminal:
 			a.cfg.TermFontFamily = family
 			a.applyTerminalPrefs()
@@ -156,5 +170,5 @@ func (a *App) fontOption(c *ui.Context, family, label string, selected bool) {
 			a.settingsChanged()
 		}
 		a.host.CloseFontPopover()
-	})
+	}))
 }

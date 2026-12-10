@@ -312,7 +312,7 @@ func (a *App) resetGoServer() {
 	sl.server = langserver.New(langserver.Options{
 		Name:          "gopls",
 		Root:          a.root,
-		Start:         a.startLSP(a.serverLog("gopls")),
+		Start:         a.startLSP(a.serverLog("gopls"), a.goEnv()),
 		OnState:       a.serverStateCallback(langGo, "gopls", gen, sl.epoch),
 		OnDiagnostics: a.diagnosticsHandler(gen),
 		Logf:          a.serverLog("gopls"),
@@ -350,7 +350,7 @@ func (a *App) resetPythonServer() {
 	tyPath := tools.TyPath()
 	sl.server = languages.NewPythonServer(
 		a.root,
-		languages.StartTy(a.serverLog("ty"), tyPath),
+		languages.StartTy(a.serverLog("ty"), a.pythonPath(), tyPath),
 		a.serverStateCallback(langPython, "ty", a.gen, sl.epoch),
 		a.diagnosticsHandler(a.gen),
 		a.serverLog("ty"),

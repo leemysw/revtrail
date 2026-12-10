@@ -23,8 +23,6 @@ import (
 // side by side: each shows its documents in editors of its own, which
 // keep their own place, over the buffers all groups share.
 type group struct {
-	lastTabStripWidth    float32
-	lastShownTab         string
 	id                   int
 	order                []string // the tabs, left to right
 	mru                  []string // most recently active last
@@ -36,27 +34,14 @@ type group struct {
 	markdownModes        map[string]markdownMode
 	markdownSplitPercent float32
 	hexPreview           map[string]bool
-	hexLists             map[string]*ui.ListState
 	hexControls          map[string]*hexui.Control
 	diffs                map[string]*gitDiffTab
-	tabSel               int
-	focusHandle          ui.Handle
-	pointerAnchor        ui.Point
+	focusHandle          ui.Element // the group's column, as last shown
 	// changeBars are the Git change bars the editor shows, in the window,
 	// and changeBarPress is whether a press on one is being taken.
-	changeBars         []changeBar
-	changeBarPress     bool
-	caretAnchor        ui.Point
-	charWidthFont      string
-	charWidthSize      float32
-	charWidth          float32
-	caretMeasurePath   string
-	caretMeasureVer    uint64
-	caretMeasurePos    editor.Pos
-	caretMeasureFont   string
-	caretMeasureSize   float32
-	caretMeasureWidth  float32
-	caretMeasureCached bool
+	changeBars     []changeBar
+	changeBarPress bool
+	caretAnchor    ui.Point
 }
 
 // goTo is a place to show in a document: a position of the buffer, or
@@ -153,7 +138,7 @@ func (a *App) groups() []*group { return a.layout.leaves(nil) }
 
 func (a *App) newGroup() *group {
 	a.nextGroup++
-	return &group{id: a.nextGroup, markdownModes: map[string]markdownMode{}, markdownSplitPercent: 50, eds: map[string]*editor.State{}, pending: map[string]goTo{}, tabSel: -1}
+	return &group{id: a.nextGroup, markdownModes: map[string]markdownMode{}, markdownSplitPercent: 50, eds: map[string]*editor.State{}, pending: map[string]goTo{}}
 }
 
 // resetLayout leaves one empty group.
@@ -284,7 +269,6 @@ func (a *App) closeTab(g *group, path string) {
 	delete(g.pending, path)
 	delete(g.markdownModes, path)
 	delete(g.hexPreview, path)
-	delete(g.hexLists, path)
 	if v := g.hexControls[path]; v != nil {
 		v.Cancel()
 	}
@@ -389,7 +373,6 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 	pinned := from.pinned[path]
 	previewMarkdown := from.markdownModes[path]
 	previewHex := from.hexPreview[path]
-	hexList := from.hexLists[path]
 	hexCtl := from.hexControls[path]
 	alreadyOpen := to.has(path)
 	pend, hasPend := from.pending[path]
@@ -411,12 +394,6 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 			to.hexPreview = map[string]bool{}
 		}
 		to.hexPreview[path] = true
-	}
-	if !alreadyOpen && hexList != nil {
-		if to.hexLists == nil {
-			to.hexLists = map[string]*ui.ListState{}
-		}
-		to.hexLists[path] = hexList
 	}
 	if !alreadyOpen && hexCtl != nil {
 		if to.hexControls == nil {
@@ -440,7 +417,6 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 	delete(from.pending, path)
 	delete(from.markdownModes, path)
 	delete(from.hexPreview, path)
-	delete(from.hexLists, path)
 	delete(from.hexControls, path)
 	if from.active == path {
 		from.active = ""
@@ -473,7 +449,7 @@ func (a *App) splitActive(s side) {
 			ng.diffs = map[string]*gitDiffTab{path: {name: v.name, log: &gitLogWindow{filter: v.log.filter, scope: v.log.scope}}}
 		} else if v != nil && v.commit != nil {
 			cv := *v.commit
-			cv.scroll = ui.ScrollState{}
+			cv.scroll = nil
 			ng.diffs = map[string]*gitDiffTab{path: {root: v.root, name: v.name, rev: v.rev, hash: v.hash, commit: &cv}}
 		} else if v != nil {
 			nv := a.newGitDiffTab(v.patch, v.name, v.staged)

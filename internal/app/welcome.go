@@ -8,8 +8,10 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/glyph"
@@ -28,14 +30,12 @@ var (
 
 // welcomeWindow fills the welcome window (welcomeWindowSize), its title
 // bar hidden behind the left side, as Xcode's.
-func (a *App) welcomeWindow(c *ui.Context) {
-	ui.Row(c).Fill().DragWindow().Children(func() {
-		a.welcomeIntro(c)
-		a.welcomeRecent(c)
+func (a *App) welcomeWindow() {
+	ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Height(s.Fill)).DragWindow().Children(func() {
+		a.welcomeIntro()
+		a.welcomeRecent()
 	})
-	if a.git.clone != nil {
-		a.cloneModal(c)
-	}
+	ui.Show(a.flag(func() bool { return a.git.clone != nil }), a.cloneModal)
 }
 
 // The welcome window's size, which does not change, as Xcode's.
@@ -43,33 +43,35 @@ const welcomeWidth, welcomeHeight = 740, 440
 
 // welcomeIntro is the left side: the icon, the name, the version and what
 // to do.
-func (a *App) welcomeIntro(c *ui.Context) {
-	ui.Column(c).Grow(1).Shrink(1).FillHeight().Background(theme.Of(c).WelcomeLeft).Padding(16, 28, 18, 28).Children(func() {
-		ui.Box(c).Height(26) // under the window's buttons
-		ui.Column(c).Grow(1).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Image(c, appIcon).Size(96, 96)
-			ui.Text(c, "Revtrail").FontSize(widget.FontSize(c, 28)).Bold().TextColor(theme.Of(c).Text).TextAlign(ui.Center)
+func (a *App) welcomeIntro() {
+	ui.Column().Style(s.Grow(1), s.Shrink(1), s.Height(s.Fill), s.Background(theme.Of().WelcomeLeft), s.Padding(16, 28, 18, 28)).Children(func() {
+		ui.Box().Style(s.Height(26)) // under the window's buttons
+		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Image(appIcon).Style(s.Width(96), s.Height(96))
+			ui.Text("Revtrail").Style(s.FontSize(widget.FontSize(28)), s.FontWeight(s.Bold), s.TextColor(theme.Of().Text), s.TextAlign(s.Center))
 			if a.version != "" {
-				ui.Text(c, locales.MsgVersion()+a.version).FontSize(widget.FontSize(c, 13)).TextColor(theme.Of(c).Muted)
+				ui.Text(locales.MsgVersion()+a.version).Style(s.FontSize(widget.FontSize(13)), s.TextColor(theme.Of().Muted))
 			}
-			ui.Box(c).Height(12)
-			ui.Column(c).Gap(2).Width(300).Children(func() {
-				a.welcomeAction(c, glyph.WelcomeOpen, "Open Folder…", "Read the source of a folder", widget.ShortcutLabel("O"), a.openFolderDialog)
-				a.welcomeAction(c, glyph.WelcomeOpen, "Open File…", "Read a single file", "", a.openFileDialog)
-				a.welcomeAction(c, glyph.Git, locales.WelcomeClone(), locales.WelcomeCloneDetail(), "", a.openClone)
-				if last := a.lastFolder(); last != "" {
-					a.welcomeAction(c, glyph.WelcomeReopen, "Reopen "+filepath.Base(last), tildePath(last), "", func() { a.openRecent(last) })
-				}
+			ui.Box().Style(s.Height(12))
+			ui.Column().Style(s.Gap(2), s.Width(300)).Children(func() {
+				a.welcomeAction(glyph.WelcomeOpen, "Open Folder…", "Read the source of a folder", widget.ShortcutLabel("O"), a.openFolderDialog)
+				a.welcomeAction(glyph.WelcomeOpen, "Open File…", "Read a single file", "", a.openFileDialog)
+				a.welcomeAction(glyph.Git, locales.WelcomeClone(), locales.WelcomeCloneDetail(), "", a.openClone)
+				on(a, a.lastFolder, func(last string) {
+					if last != "" {
+						a.welcomeAction(glyph.WelcomeReopen, "Reopen "+filepath.Base(last), tildePath(last), "", func() { a.openRecent(last) })
+					}
+				})
 			})
-			if a.welcomeNote != "" {
-				ui.Text(c, a.welcomeNote).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Err).MaxWidth(380).TextAlign(ui.Center).Padding(8, 0, 0, 0)
-			}
+			ui.Show(a.flag(func() bool { return a.welcomeNote != "" }), func() {
+				ui.Text(a.text(func() string { return a.welcomeNote })).Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Err), s.MaxWidth(380), s.TextAlign(s.Center), s.Padding(8, 0, 0, 0))
+			})
 		})
-		showWelcome := !a.cfg.ReopenLast
-		ui.Checkbox(c, &showWelcome, "Show this window when Revtrail launches").FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).OnClick(func() {
-			a.cfg.ReopenLast = !showWelcome
+		showWelcome := bindFunc(a, func() bool { return !a.cfg.ReopenLast }, func(v bool) {
+			a.cfg.ReopenLast = !v
 			a.saveConfig()
 		})
+		ui.Checkbox(showWelcome, "Show this window when Revtrail launches").Style(s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted))
 	})
 }
 
@@ -81,79 +83,64 @@ func (a *App) lastFolder() string {
 	return a.cfg.Recent[0]
 }
 
-func (a *App) welcomeAction(c *ui.Context, icon *ui.SVG, title, detail, shortcut string, fn func()) {
-	row := ui.Row(c).FillWidth().Padding(6, 8).Gap(10).AlignItems(ui.Center).Radius(8).Cursor(ui.CursorPointer).Label(title)
-	if row.Hovered() {
-		row.Background(theme.Of(c).WelcomeHover)
-	}
+func (a *App) welcomeAction(icon *ui.SVG, title, detail, shortcut string, fn func()) {
+	row := ui.Row().Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(10), s.Align(s.Center), s.Radius(8), s.Cursor(s.CursorPointer), s.Hover(s.Background(theme.Of().WelcomeHover))).Label(title)
 	if shortcut != "" {
 		row.Tooltip(shortcut)
 	}
-	row.OnClick(fn).Children(func() {
-		ui.Box(c).Size(30, 30).Shrink(0).Radius(7).Background(theme.Of(c).WelcomeTile).Center().Children(func() {
-			glyph.Draw(c, icon, 16, theme.Of(c).Text)
+	row.OnClick(a.do(fn)).Children(func() {
+		ui.Box().Style(s.Width(30), s.Height(30), s.NoShrink(true), s.Radius(7), s.Background(theme.Of().WelcomeTile), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			glyph.Draw(icon, 16, theme.Of().Text)
 		})
-		ui.Column(c).Grow(1).Shrink(1).Gap(1).Children(func() {
-			ui.Text(c, title).FontSize(widget.FontSize(c, 13)).Bold().TextColor(theme.Of(c).Text).SingleLine()
-			ui.Text(c, detail).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted).SingleLine()
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.Gap(1)).Children(func() {
+			ui.Text(title).Style(s.FontSize(widget.FontSize(13)), s.FontWeight(s.Bold), s.TextColor(theme.Of().Text), s.SingleLine(true))
+			ui.Text(detail).Style(s.FontSize(widget.FontSize(11)), s.TextColor(theme.Of().Muted), s.SingleLine(true))
 		})
 	})
 }
 
 // welcomeRecent is the right side: the folders opened lately, newest
 // first.
-func (a *App) welcomeRecent(c *ui.Context) {
-	ui.Column(c).Width(280).Shrink(0).FillHeight().Background(theme.Of(c).WelcomeRight).
-		BorderWidth(0, 0, 0, 1).BorderColor(theme.Of(c).Separator).Padding(10, 8).Children(func() {
-		recent := a.cfg.Recent
-		if len(recent) == 0 {
-			ui.Column(c).Grow(1).FillWidth().Center().Children(func() {
-				ui.Text(c, locales.MsgNoRecentFolders()).FontSize(widget.FontSize(c, 13)).TextColor(theme.Of(c).Dim)
+func (a *App) welcomeRecent() {
+	ui.Column().Style(s.Width(280), s.NoShrink(true), s.Height(s.Fill), s.Background(theme.Of().WelcomeRight), s.BorderColor(theme.Of().Separator), s.Padding(10, 8), s.BorderWidth(0, 0, 0, 1)).Children(func() {
+		recent := ui.NewMemoFunc(func() []string { a.track(); return slices.Clone(a.cfg.Recent) }, slices.Equal)
+		a.when(func() bool { return len(recent.Get()) == 0 }, func() {
+			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(locales.MsgNoRecentFolders()).Style(s.FontSize(widget.FontSize(13)), s.TextColor(theme.Of().Dim))
 			})
-			return
-		}
-		var forget string
-		ui.Scroll(c).Grow(1).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Gap(2).Children(func() {
-				for i, p := range recent {
-					a.recentRow(c.Key(i), p, &forget)
-				}
+		}, func() {
+			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+					ui.For(recent.Get, func(p string) string { return p }, a.recentRow)
+				})
 			})
 		})
-		if forget != "" {
-			a.cfg.RemoveRecent(forget)
-			a.saveConfig()
-		}
 	})
 }
 
-func (a *App) recentRow(c *ui.Context, p string, forget *string) {
-	current := p == a.root
-	row := ui.Row(c).FillWidth().Padding(7, 10).Gap(10).AlignItems(ui.Center).Radius(7).Cursor(ui.CursorPointer).Label(p).Tooltip(p)
-	switch {
-	case current:
-		row.Background(a.theme.Selection)
-	case row.Hovered():
-		row.Background(theme.Of(c).WelcomeHover)
-	}
-	row.OnClick(func() { a.openRecent(p) })
+func (a *App) recentRow(p string) {
+	current := a.flag(func() bool { return p == a.root })
+	row := ui.Row().Style(s.Width(s.Fill), s.Padding(7, 10), s.Gap(10), s.Align(s.Center), s.Radius(7), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(theme.Of().WelcomeHover)), s.When(current, s.Background(s.Palette.Selection))).Label(p).Tooltip(p)
+	row.OnClick(a.do(func() { a.openRecent(p) }))
 	row.ContextMenu(func(m *ui.Menu) {
-		if m.Item("Open").Chosen() {
+		m.Item("Open").OnClick(a.do(func() {
 			a.openRecent(p)
-		}
+		}))
 		m.Separator()
-		if m.Item("Remove from Recents").Chosen() {
-			*forget = p
-		}
-		if m.Item("Clear Recents").Chosen() {
+		m.Item("Remove from Recents").OnClick(a.do(func() {
+			a.cfg.RemoveRecent(p)
+			a.saveConfig()
+		}))
+		m.Item("Clear Recents").OnClick(a.do(func() {
 			a.cfg.ClearRecent()
-		}
+		}))
 	})
 	row.Children(func() {
-		glyph.Draw(c, glyph.WelcomeFolder, 22, theme.Of(c).Folder)
-		ui.Column(c).Grow(1).Shrink(1).Gap(1).Children(func() {
-			ui.Text(c, filepath.Base(p)).FontSize(widget.FontSize(c, 13)).Bold().TextColor(theme.Of(c).Text).SingleLine()
-			ui.Text(c, tildePath(filepath.Dir(p))).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted).SingleLine()
+		glyph.Draw(glyph.WelcomeFolder, 22, theme.Of().Folder)
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.Gap(1)).Children(func() {
+			ui.Text(filepath.Base(p)).Style(s.FontSize(widget.FontSize(13)), s.FontWeight(s.Bold), s.TextColor(theme.Of().Text), s.SingleLine(true))
+			ui.Text(tildePath(filepath.Dir(p))).Style(s.FontSize(widget.FontSize(11)), s.TextColor(theme.Of().Muted), s.SingleLine(true))
 		})
 	})
 }

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/glyph"
@@ -76,8 +77,7 @@ func (a *App) requestTrash(path string) {
 }
 
 func (a *App) entryTarget() string {
-	if a.treeRow >= 0 && a.treeRow < a.tree.Rows() {
-		p := a.tree.Item(a.treeRow)
+	if p := a.tree.Cur.Peek(); p != "" {
 		if !isPlaceholder(p) {
 			if a.isTreeDir(p) {
 				return p
@@ -111,30 +111,27 @@ func (a *App) withEntryPrompt(dir string, entries []string) []string {
 	return entries
 }
 
-func (a *App) entryPanel(c *ui.Context) {
+func (a *App) entryPanel() {
 	q := a.createEntry
 	title := "New File"
 	if q.folder {
 		title = "New Folder"
 	}
-	ui.Column(c).Grow(1).Gap(3).Children(func() {
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
 			if q.folder {
-				glyph.DrawFolder(c, 16)
+				glyph.DrawFolder(16)
 			} else {
-				glyph.File(c, q.name, 16)
+				glyph.File(q.name, 16)
 			}
-			field := ui.TextInput(c, &q.name).Label(title+locales.MsgName()).Placeholder(locales.MsgPath()).Grow(1).Height(20).Padding(0, 4).FontSize(widget.FontSize(c, 12)).AutoFocus()
-			if field.Submitted() {
-				a.submitEntry(q)
-			}
-			if field.Shortcut(0, ui.KeyEscape) {
-				a.createEntry = nil
-			}
+			input := ui.TextInput(bind(a, &q.name, nil)).Placeholder(locales.MsgPath())
+			field := input.Label(title+locales.MsgName()).Style(s.Grow(1), s.Height(20), s.Padding(0, 4), s.FontSize(widget.FontSize(12))).AutoFocus()
+			input.OnSubmit(a.do(func() { a.submitEntry(q) }))
+			field.OnShortcut(0, ui.KeyEscape, a.do(func() { a.createEntry = nil }))
 		})
-		if q.err != "" {
-			ui.Text(c, q.err).TextColor(theme.Of(c).Err).FontSize(widget.FontSize(c, 12)).Wrap()
-		}
+		a.when(func() bool { return q.err != "" }, func() {
+			ui.Text(a.text(func() string { return q.err })).Style(s.TextColor(theme.Of().Err), s.FontSize(widget.FontSize(12)))
+		})
 	})
 }
 

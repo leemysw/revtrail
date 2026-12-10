@@ -71,7 +71,7 @@ func (a *App) markdownHost(d *doc) mdview.Host {
 		Root:           func() string { return a.root },
 		Context:        func() context.Context { return a.wsCtx },
 		Post:           a.post.Post,
-		ThemeDark:      func() bool { return a.themeDark },
+		Track:          a.track,
 		OpenURL:        func(u string) { a.services.OpenURL(u) },
 		WriteClipboard: func(s string) { a.services.WriteClipboard(s) },
 		ShowInFolder:   mygo.Shell.ShowItemInFolder,
@@ -95,23 +95,23 @@ func (a *App) markdownHost(d *doc) mdview.Host {
 	}
 }
 
-func (a *App) markdownView(c *ui.Context, g *group, d *doc) {
+func (a *App) markdownView(g *group, d *doc) {
 	switch {
 	case isHTML(d.path):
-		a.htmlPreview(c, g, d)
+		a.htmlPreview(g, d)
 		return
 	case !isMarkdown(d.path):
-		a.svgPreview(c, g, d)
+		a.svgPreview(g, d)
 		return
 	}
-	d.mdState().View(c, d.path, d.untitled, d.buf, d.lossy, a.edTheme, a.markdownHost(d), func(scroll ui.Element) {
+	d.mdState().View(d.path, d.untitled, d.buf, d.lossy, a.editorTheme, a.markdownHost(d), func(scroll ui.Element) {
 		a.syncPreviewFocus(g, d.path, scroll, func() { scroll.Focus() })
 	})
 }
 
-func (a *App) syncMarkdownScroll(c *ui.Context, d *doc, st *editor.State) {
+func (a *App) syncMarkdownScroll(d *doc, st *editor.State) {
 	if d != nil && d.md != nil {
-		d.md.SyncScroll(c, d.buf, st)
+		d.md.SyncScroll(d.buf, st)
 	}
 }
 
@@ -135,7 +135,7 @@ func (a *App) jumpMarkdownAnchor(d *doc, fragment string) {
 	}
 }
 
-func (a *App) markdownInput(d *doc, st *editor.State, ev ui.InputEvent) bool {
+func (a *App) markdownInput(d *doc, st *editor.State, ev editor.InputEvent) bool {
 	if d == nil || !isMarkdown(d.path) {
 		return false
 	}

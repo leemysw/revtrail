@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/git"
@@ -67,15 +68,16 @@ type gitLogWindow struct {
 	filesCollapsed, flatFiles bool            // Collapse All: folders not in foldedFiles are folded; flatFiles: Group by Directory off
 	fileSel                   string          // the details' selected file
 	left, center, details     float32
-	list, files, refList      ui.ListState
-	table                     ui.Handle
+	list                      *ui.ListElement[git.Commit, string]
+	table                     ui.Element
 	selection                 int
+	reveal                    int // 1 + the commit to scroll to once the list has it, 0 for none
 	restoreHash               string
 	incoming, outgoing        map[string]bool
 	commits                   []git.Commit
 	lanes                     []string
 	lanesW                    int // the most lanes a row has, for the graph's width
-	horizontal                ui.ScrollState
+	horizontal                *ui.ScrollState
 	detail                    *commitView
 	loading, done             bool
 	err                       string
@@ -105,8 +107,8 @@ func (a *App) hideGitWindow() {
 
 // gitPanel is the Git tool window, drawn in a tool window's background,
 // where its splits' dividers show.
-func (a *App) gitPanel(c *ui.Context) {
-	ui.Column(c.Key("git-window")).Fill().Background(theme.Of(c).Sidebar).Children(func() { a.gitLogWindow(c) })
+func (a *App) gitPanel() {
+	ui.Column().Key("git-window").Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.Of().Sidebar)).Children(func() { a.gitLogWindow() })
 }
 
 func (a *App) showGitWorktrees() {
@@ -128,94 +130,137 @@ const (
 // gitLogWindow is the Git tool window, as IntelliJ's: its title, its Log
 // and Worktrees tabs, + for another log and the list of tabs, then its
 // options and Hide; under them the chosen tab.
-func (a *App) gitLogWindow(c *ui.Context) {
-	pal := theme.Of(c)
-	if a.git.worktreesClosed && a.git.logTab == logTabWorktrees {
-		a.git.logTab = logTabLog
-	}
-	ui.Row(c).Height(editorTabBarHeight).FillWidth().Gap(2).Padding(0, 6, 0, 10).AlignItems(ui.Center).Background(pal.TabBar).BorderWidth(0, 0, 1, 0).BorderColor(pal.Hairline).Children(func() {
-		ui.Text(c, "Git").Bold().SingleLine().Margin(0, 6, 0, 0)
-		a.logWindowTab(c, logTabLog, locales.GitWindowLog(), false)
-		if !a.git.worktreesClosed {
-			a.logWindowTab(c, logTabWorktrees, locales.GitWindowWorktrees(), true)
-		}
-		if toolWindowAction(c, glyph.Plus, locales.GitLogNewTab(), locales.GitLogNewTab(), 0, false).Clicked() {
-			a.hideGitWindow()
-			a.openGitLog()
-		}
-		toolWindowAction(c, glyph.Restore, locales.GitLogTabList(), locales.GitLogTabList(), 0, false).Menu(func(m *ui.Menu) {
-			if m.Item(locales.GitWindowLog()).Checked(a.git.logTab == logTabLog).Chosen() {
-				a.git.logTab = logTabLog
+func (a *App) gitLogWindow() {
+	pal := theme.Of()
+	ui.Row().Style(s.Height(editorTabBarHeight), s.Width(s.Fill), s.Gap(2), s.Padding(0, 6, 0, 10), s.Align(s.Center), s.Background(pal.TabBar), s.BorderColor(pal.Hairline), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+		ui.Text("Git").Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Margin(0, 6, 0, 0))
+		a.live(func() {
+			a.logWindowTab(logTabLog, locales.GitWindowLog(), false)
+			if !a.git.worktreesClosed {
+				a.logWindowTab(logTabWorktrees, locales.GitWindowWorktrees(), true)
 			}
-			if m.Item(locales.GitWindowWorktrees()).Checked(a.git.logTab == logTabWorktrees).Chosen() {
-				a.git.worktreesClosed, a.git.logTab = false, logTabWorktrees
-			}
-		})
-		ui.Box(c).Grow(1)
-		ui.Row(c).Gap(toolWindowActionGap).Shrink(0).AlignItems(ui.Center).Children(func() {
-			toolWindowAction(c, glyph.MoreVertical, locales.ToolOptions(), locales.ToolOptions(), 0, false).Menu(func(m *ui.Menu) {
-				if m.Item(locales.MsgOpenInTab()).Chosen() {
-					a.hideGitWindow()
-					a.openGitLog()
-				}
-				label := locales.TermMaximize()
-				if a.term.maximized == gitWin {
-					label = locales.TermRestore()
-				}
-				if m.Item(label).Chosen() {
-					a.term.toggleMaximized(gitWin)
-				}
+			toolWindowAction(glyph.Plus, locales.GitLogNewTab(), locales.GitLogNewTab(), 0, false).OnClick(a.do(func() {
+				a.hideGitWindow()
+				a.openGitLog()
+			}))
+			toolWindowAction(glyph.Restore, locales.GitLogTabList(), locales.GitLogTabList(), 0, false).Menu(func(m *ui.Menu) {
+				m.Item(locales.GitWindowLog()).Checked(a.gitLogTab() == logTabLog).OnClick(a.do(func() {
+					a.git.logTab = logTabLog
+				}))
+				m.Item(locales.GitWindowWorktrees()).Checked(a.gitLogTab() == logTabWorktrees).OnClick(a.do(func() {
+					a.git.worktreesClosed, a.git.logTab = false, logTabWorktrees
+				}))
 			})
-			toolWindowAction(c, glyph.Hide, locales.GitWindowHide(), locales.GitWindowHide(), 0, false).OnClick(a.hideGitWindow)
+			ui.Box().Style(s.Grow(1))
+			ui.Row().Style(s.Gap(toolWindowActionGap), s.NoShrink(true), s.Align(s.Center)).Children(func() {
+				toolWindowAction(glyph.MoreVertical, locales.ToolOptions(), locales.ToolOptions(), 0, false).Menu(func(m *ui.Menu) {
+					m.Item(locales.MsgOpenInTab()).OnClick(a.do(func() {
+						a.hideGitWindow()
+						a.openGitLog()
+					}))
+					label := locales.TermMaximize()
+					if a.term.maximized == gitWin {
+						label = locales.TermRestore()
+					}
+					m.Item(label).OnClick(a.do(func() {
+						a.term.toggleMaximized(gitWin)
+					}))
+				})
+				toolWindowAction(glyph.Hide, locales.GitWindowHide(), locales.GitWindowHide(), 0, false).OnClick(a.do(a.hideGitWindow))
+			})
 		})
 	})
-	if a.git.logTab == logTabWorktrees {
-		a.worktreesView(c)
-		return
+	on(a, a.gitLogTab, func(tab int) {
+		if tab == logTabWorktrees {
+			a.worktreesView()
+			return
+		}
+		a.gitLogBody(&a.git.logWindow)
+	})
+}
+
+// gitLogTab is the Git tool window's tab shown: the log once Worktrees is
+// closed.
+func (a *App) gitLogTab() int {
+	if a.git.worktreesClosed {
+		return logTabLog
 	}
-	a.gitLogBody(c, &a.git.logWindow)
+	return a.git.logTab
 }
 
 // logWindowTab is a tab of the Git tool window's header: its name over
 // the accent line while chosen, and a close button on a closable one.
-func (a *App) logWindowTab(c *ui.Context, tab int, label string, closable bool) {
-	pal := theme.Of(c)
-	on := a.git.logTab == tab
-	b := ui.ButtonBase(c.Key(label)).Label(label).Height(editorTabBarHeight).Padding(0, 8).Gap(4).AlignItems(ui.Center).Shrink(0).KeepFocus()
+func (a *App) logWindowTab(tab int, label string, closable bool) {
+	pal := theme.Of()
+	on := a.gitLogTab() == tab
+	b := ui.ButtonBase().Label(label).Style(s.Height(editorTabBarHeight), s.Padding(0, 8), s.Gap(4), s.Align(s.Center), s.NoShrink(true), s.Hover(s.Background(pal.Pill))).KeepFocus()
 	if on {
-		b.Background(pal.Pill)
-	} else if b.Hovered() {
-		b.Background(pal.Pill)
+		b.Style(s.Background(pal.Pill))
 	}
 	b.Children(func() {
-		ui.Text(c, label).SingleLine()
+		ui.Text(label).Style(s.SingleLine(true))
 		if closable {
-			close := ui.ButtonBase(c.Key("close")).Label(locales.Close()+" "+label).Size(16, 16).Center().Radius(3)
-			close.Children(func() { glyph.Draw(c, glyph.CloseSmall, 16, pal.Muted) })
-			close.OnClick(func() { a.git.worktreesClosed = true })
+			close := ui.ButtonBase().Label(locales.Close()+" "+label).Style(s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center), s.Radius(3))
+			close.Children(func() { glyph.Draw(glyph.CloseSmall, 16, pal.Muted) })
+			close.OnClick(a.do(func() { a.git.worktreesClosed = true }))
 		}
 		if on {
-			ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(2).Background(pal.TabIndicator)
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(2), s.Background(pal.TabIndicator))
 		}
 	})
-	if b.Clicked() {
+	b.OnClick(a.do(func() {
 		a.git.logTab = tab
-	}
+	}))
 }
 
 // gitLogBody is IntelliJ's log, the same in the tool window and in an
 // editor tab: the branches, the commits of every repository, and the
 // chosen commit's files and message.
-func (a *App) gitLogBody(c *ui.Context, v *gitLogWindow) {
+func (a *App) gitLogBody(v *gitLogWindow) {
 	if v.left == 0 {
 		v.left, v.center, v.details = 28, 69, 66
 	}
-	if a.git.root == "" {
-		msg := locales.MsgLoading()
-		if a.git.err != "" {
-			msg = a.git.err
+	a.sync(func() { a.syncLogWindow(v) })
+	on(a, func() string {
+		switch {
+		case a.git.root != "":
+			return ""
+		case a.git.err != "":
+			return a.git.err
 		}
-		logWindowHint(c, msg)
+		return locales.MsgLoading()
+	}, func(msg string) {
+		if msg != "" {
+			logWindowHint(msg)
+			return
+		}
+		main := func() {
+			on(a, func() bool { return v.hideDetails }, func(hide bool) {
+				if hide {
+					a.logWindowCommits(v)
+					return
+				}
+				widget.SplitPanes(ui.SplitPercent, bind(a, &v.center, nil), func() { a.logWindowCommits(v) }, func() { a.logWindowDetails(v) }).Style(s.Width(s.Fill), s.Height(s.Fill))
+			})
+		}
+		on(a, func() bool { return v.branchesHidden }, func(hidden bool) {
+			if hidden {
+				ui.Row().Style(s.Align(s.Stretch), s.Grow(1), s.Width(s.Fill)).Children(func() {
+					a.logBranchesStrip(v)
+					ui.Column().Style(s.Grow(1), s.Basis(0), s.Height(s.Fill)).Children(main)
+				})
+				return
+			}
+			widget.SplitPanes(ui.SplitPercent, bind(a, &v.left, nil), func() { a.logWindowBranches(v) }, main).Style(s.Grow(1), s.Width(s.Fill))
+		})
+	})
+}
+
+// syncLogWindow keeps a log with the repository: it reads the branches
+// and commits again as they or its filters change, and the chosen
+// commit's details.
+func (a *App) syncLogWindow(v *gitLogWindow) {
+	if a.git.root == "" {
 		return
 	}
 	src := logSource{a.git.root, strings.Join(a.git.roots, "\x00"), a.git.head, a.git.branch, a.git.refs, a.git.upstream}
@@ -286,20 +331,19 @@ func (a *App) gitLogBody(c *ui.Context, v *gitLogWindow) {
 	} else if v.loaded != v.filter || v.loadedScope != v.scope {
 		a.loadWindowLog(v, true)
 	}
-	main := func() {
-		if v.hideDetails {
-			a.logWindowCommits(c, v)
-			return
-		}
-		widget.SplitPanes(c.Key("log-changes"), ui.SplitPercent, &v.center, func() { a.logWindowCommits(c, v) }, func() { a.logWindowDetails(c, v) }).Fill()
+	if v.filter.Text != v.textShown {
+		v.textDraft, v.textShown = v.filter.Text, v.filter.Text
 	}
-	if v.branchesHidden {
-		ui.Row(c).Grow(1).FillWidth().Children(func() {
-			logBranchesStrip(c, v)
-			ui.Column(c).Grow(1).Basis(0).FillHeight().Children(main)
-		})
-	} else {
-		widget.SplitPanes(c.Key("log-branches"), ui.SplitPercent, &v.left, func() { a.logWindowBranches(c, v) }, main).Grow(1).FillWidth()
+	if v.textDraft == "" && v.filter.Text != "" {
+		v.filter.Text, v.textShown = "", ""
+	}
+	if v.err == "" && v.selection >= 0 && v.selection < len(v.commits) {
+		cm := v.commits[v.selection]
+		if v.detail == nil || v.detail.commit.Hash != cm.Hash {
+			v.restoreHash = ""
+			v.detail = a.readCommitViewAt(a.commitRoot(cm), cm)
+			v.foldedFiles, v.filesCollapsed = nil, false
+		}
 	}
 }
 
@@ -316,7 +360,6 @@ func (a *App) loadWindowLog(v *gitLogWindow, reset bool) {
 		}
 		v.commits, v.lanes, v.lanesW, v.detail = nil, nil, 0, nil
 		v.selection = -1
-		v.list = ui.ListState{Selected: &v.selection}
 		v.loaded, v.loadedScope, v.done, v.err = v.filter, v.scope, false, ""
 		v.skips = map[string]int{}
 	} else if v.loading || v.done {
@@ -385,7 +428,7 @@ func (a *App) loadWindowLog(v *gitLogWindow, reset bool) {
 			if v.seek != "" {
 				if i := slices.IndexFunc(commits, func(cm git.Commit) bool { return cm.Hash == v.seek }); i >= 0 {
 					v.selection, v.seek = skip+i, ""
-					v.list.ScrollIntoView(skip + i)
+					v.reveal = skip + i + 1
 				} else if done || v.seekPages >= 50 {
 					a.note(fmt.Sprintf(locales.GitLogNotFound(), shortHash(v.seek)), true)
 					v.seek = ""
@@ -490,105 +533,147 @@ func (v *gitLogWindow) keepRefSelection() {
 	}
 }
 
-func logWindowHint(c *ui.Context, msg string) {
-	ui.Column(c).Fill().Center().Children(func() { ui.Text(c, msg).TextColor(theme.Of(c).Muted).SingleLine().Shrink(1).Tooltip(msg) })
+func logWindowHint[V s.StringValue](msg V) {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Text(msg).Style(s.TextColor(theme.Of().Muted), s.SingleLine(true), s.Shrink(1)).Tooltip(msg)
+	})
 }
 
-func (v *gitLogWindow) branchMenu(m *ui.Menu) {
-	if m.Item(locales.GitWindowAll()).Checked(v.filter.Ref == "").Chosen() {
+func (a *App) branchMenu(v *gitLogWindow, m *ui.Menu) {
+	m.Item(locales.GitWindowAll()).Checked(v.filter.Ref == "").OnClick(a.do(func() {
 		v.filter.Ref = ""
-	}
-	if m.Item(locales.GitWindowHEAD()).Checked(v.filter.Ref == "HEAD").Chosen() {
+	}))
+	m.Item(locales.GitWindowHEAD()).Checked(v.filter.Ref == "HEAD").OnClick(a.do(func() {
 		v.filter.Ref = "HEAD"
-	}
+	}))
 	for _, ref := range v.refs {
-		if m.Item(strings.TrimPrefix(ref, "refs/")).Checked(v.filter.Ref == ref).Chosen() {
+		m.Item(strings.TrimPrefix(ref, "refs/")).Checked(v.filter.Ref == ref).OnClick(a.do(func() {
 			v.filter.Ref = ref
-		}
+		}))
 	}
 }
 
 func (a *App) repositoryMenu(v *gitLogWindow, m *ui.Menu) {
-	if m.Item(locales.GitWindowAll()).Checked(v.scope.repo == "").Chosen() {
+	m.Item(locales.GitWindowAll()).Checked(v.scope.repo == "").OnClick(a.do(func() {
 		v.scope.repo = ""
-	}
+	}))
 	for _, r := range a.git.roots {
-		if m.Item(a.repoLabel(r)).Checked(v.scope.repo == r).Chosen() {
+		m.Item(a.repoLabel(r)).Checked(v.scope.repo == r).OnClick(a.do(func() {
 			v.scope.repo = r
-		}
+		}))
 	}
 }
 
-func (v *gitLogWindow) dateMenu(m *ui.Menu) {
+func (a *App) dateMenu(v *gitLogWindow, m *ui.Menu) {
 	for _, d := range []struct{ title, since string }{{locales.GitWindowAnyDate(), ""}, {locales.GitWindowWeek(), "7 days ago"}, {locales.GitWindowMonth(), "30 days ago"}} {
-		if m.Item(d.title).Checked(v.filter.Since == d.since).Chosen() {
+		m.Item(d.title).Checked(v.filter.Since == d.since).OnClick(a.do(func() {
 			v.filter.Since = d.since
-		}
+		}))
 	}
 }
 
-func (a *App) logWindowCommits(c *ui.Context, v *gitLogWindow) {
-	width := v.table.Bounds(c).W
-	ui.Column(c).Bind(&v.table).Fill().Clip().Children(func() {
-		a.logToolbar(c, v, width)
-		if u := v.scope.update; u != nil {
-			ui.Row(c).FillWidth().Height(26).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(theme.Of(c).Pill).Children(func() {
-				glyph.Draw(c, glyph.Pull, 12, c.Theme().Accent)
-				ui.Text(c, locales.GitUpdateInfo()+" · "+u.label).SingleLine().Shrink(1).Grow(1)
-				widget.GlyphButton(c, glyph.Close, locales.GitShowAllCommits(), locales.GitShowAllCommits(), false, false).OnClick(func() { v.scope.update = nil })
+func (a *App) logWindowCommits(v *gitLogWindow) {
+	ui.Column().Ref(&v.table).Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
+		table := v.table
+		width := func() float32 { return table.Size().Get().Width }
+		a.logToolbar(v, width)
+		on(a, func() *logUpdate { return v.scope.update }, func(u *logUpdate) {
+			if u == nil {
+				return
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Height(26), s.Padding(0, 8), s.Gap(6), s.Align(s.Center), s.Background(theme.Of().Pill)).Children(func() {
+				glyph.Draw(glyph.Pull, 12, s.Palette.Accent)
+				ui.Text(locales.GitUpdateInfo()+" · "+u.label).Style(s.SingleLine(true), s.Shrink(1), s.Grow(1))
+				widget.GlyphButton(glyph.Close, locales.GitShowAllCommits(), locales.GitShowAllCommits(), false, false).OnClick(a.do(func() { v.scope.update = nil }))
 			})
+		})
+		a.when(func() bool {
+			return v.filter.Text != "" || v.filter.Author != "" || v.filter.Since != "" || v.filter.Paths != ""
+		}, func() {
+			ui.Text(locales.GitLogFilteredGraph()).Style(s.TextColor(theme.Of().Muted), s.Padding(4, 12), s.Width(s.Fill))
+		})
+		on(a, func() string {
+			switch {
+			case v.err != "":
+				return v.err
+			case len(v.commits) == 0 && v.loading:
+				return locales.MsgReadingHistory()
+			case len(v.commits) == 0 && a.git.head == "" && a.git.refs == "":
+				return locales.MsgNoCommits()
+			case len(v.commits) == 0:
+				return locales.MsgNoMatches()
+			}
+			return ""
+		}, func(msg string) {
+			switch msg {
+			case "":
+				a.logTable(v, width)
+			case locales.MsgNoCommits(), locales.MsgNoMatches():
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(4)).Children(func() {
+					ui.Text(msg).Style(s.TextColor(theme.Of().Muted))
+					if msg == locales.MsgNoCommits() {
+						ui.ButtonBase().Label(locales.GitWindowCommit()).OnClick(a.do(func() { a.showCommitNavigator() })).Children(func() { ui.Text(locales.GitWindowCommit()).Style(s.TextColor(s.Palette.Accent)) })
+					}
+				})
+			default:
+				logWindowHint(msg)
+			}
+		})
+	})
+}
+
+// commitKey tells a commit of the log from the others, of every
+// repository.
+func commitKey(cm git.Commit) string { return cm.Root + "\x00" + cm.Hash }
+
+// logTable is the log's commits, as IntelliJ's table: as wide as its
+// columns need, scrolling sideways where the log is narrower.
+func (a *App) logTable(v *gitLogWindow, width func() float32) {
+	columns := func() logTableColumns {
+		a.track()
+		columns := logColumns(width(), v.lanesW)
+		if v.hideAuthor {
+			columns.author = 0
 		}
-		if v.filter.Text != "" || v.filter.Author != "" || v.filter.Since != "" || v.filter.Paths != "" {
-			ui.Text(c, locales.GitLogFilteredGraph()).TextColor(theme.Of(c).Muted).Padding(4, 12).FillWidth()
+		if v.hideDate {
+			columns.date = 0
 		}
-		switch {
-		case v.err != "":
-			logWindowHint(c, v.err)
-		case len(v.commits) == 0 && v.loading:
-			logWindowHint(c, locales.MsgReadingHistory())
-		case len(v.commits) == 0:
-			ui.Column(c).Grow(1).FillWidth().Center().Gap(4).Children(func() {
-				msg := locales.MsgNoMatches()
-				if a.git.head == "" && a.git.refs == "" {
-					msg = locales.MsgNoCommits()
-				}
-				ui.Text(c, msg).TextColor(theme.Of(c).Muted)
-				if msg == locales.MsgNoCommits() {
-					ui.ButtonBase(c).Label(locales.GitWindowCommit()).OnClick(func() { a.showCommitNavigator() }).Children(func() { ui.Text(c, locales.GitWindowCommit()).TextColor(c.Theme().Accent) })
-				}
-			})
-		default:
-			columns := logColumns(width, v.lanesW)
-			if v.hideAuthor {
-				columns.author = 0
-			}
-			if v.hideDate {
-				columns.date = 0
-			}
-			if v.hideHash {
-				columns.hash = 0
-			}
-			graphVisible := v.filter.Text == "" && v.filter.Author == "" && v.filter.Since == "" && v.filter.Paths == ""
-			ui.ScrollHorizontal(c).Grow(1).FillWidth().TrackScroll(&v.horizontal).Label(locales.GitLogTable()).Children(func() {
-				ui.Column(c).Width(max(width, columns.minimumWidth())).Shrink(0).FillHeight().Padding(0, 4).Children(func() {
-					ui.List(c, &v.list, len(v.commits), func(i int) {
-						if i == len(v.commits)-1 && !v.done && !v.loading {
-							a.loadWindowLog(v, false)
-						}
-						a.logRow(c, v, i, columns, graphVisible)
-					}).Grow(1).FillWidth().Label(locales.MsgCommits())
+		if v.hideHash {
+			columns.hash = 0
+		}
+		return columns
+	}
+	graphVisible := a.flag(func() bool {
+		return v.filter.Text == "" && v.filter.Author == "" && v.filter.Since == "" && v.filter.Paths == ""
+	})
+	ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.Width(s.Fill)).TrackScroll(scrollOf(&v.horizontal)).Label(locales.GitLogTable()).Children(func() {
+		ui.Column().Style(s.Width(func() float32 { return max(width(), columns().minimumWidth()) }), s.NoShrink(true), s.Height(s.Fill), s.Padding(0, 4)).Children(func() {
+			listThemed().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+				commits := func() []git.Commit { a.track(); return v.commits }
+				chosen := bindFunc(a, func() string {
+					if v.selection >= 0 && v.selection < len(v.commits) {
+						return commitKey(v.commits[v.selection])
+					}
+					return ""
+				}, func(key string) {
+					v.selection = slices.IndexFunc(v.commits, func(cm git.Commit) bool { return commitKey(cm) == key })
+				})
+				v.list = ui.List(commits, commitKey, func(cm git.Commit, _ ui.ListRow) {
+					a.logRow(v, cm, columns, graphVisible)
+				}).Select(chosen).EndReached(func(int) {
+					if !v.done && !v.loading {
+						a.do(func() { a.loadWindowLog(v, false) })()
+					}
+				}).Style(s.Grow(1), s.Width(s.Fill)).Label(locales.MsgCommits())
+				list := v.list
+				ui.Watch(func() int { a.track(); return v.reveal }, func(i, _ int) {
+					if i > 0 {
+						v.reveal = 0
+						list.ScrollTo(i-1, s.Center)
+					}
 				})
 			})
-			if v.selection >= 0 && v.selection < len(v.commits) {
-				cm := v.commits[v.selection]
-				if v.detail == nil || v.detail.commit.Hash != cm.Hash {
-					v.restoreHash = ""
-					v.detail = a.readCommitViewAt(a.commitRoot(cm), cm)
-					v.files = ui.ListState{}
-					v.foldedFiles, v.filesCollapsed = nil, false
-				}
-			}
-		}
+		})
 	})
 }
 
@@ -596,113 +681,122 @@ func (a *App) logWindowCommits(c *ui.Context, v *gitLogWindow) {
 // its .* and Cc, the Branch, User, Date and Paths filters, IntelliSort,
 // then Refresh, Cherry-Pick, View Options and Go to Hash/Branch/Tag.
 // Where it is narrow the filters fold into one menu.
-func (a *App) logToolbar(c *ui.Context, v *gitLogWindow, width float32) {
-	ui.Row(c).Height(editorTabBarHeight).FillWidth().Padding(0, 6).Gap(2).AlignItems(ui.Center).Clip().Children(func() {
+func (a *App) logToolbar(v *gitLogWindow, width func() float32) {
+	ui.Row().Style(s.Height(editorTabBarHeight), s.Width(s.Fill), s.Padding(0, 6), s.Gap(2), s.Align(s.Center), s.Overflow(s.Clip)).Children(func() {
 		// The field holds what is typed; Enter applies it, and emptying it
-		// clears the filter at once.
-		if v.filter.Text != v.textShown {
-			v.textDraft, v.textShown = v.filter.Text, v.filter.Text
-		}
-		if v.textDraft == "" && v.filter.Text != "" {
-			v.filter.Text, v.textShown = "", ""
-		}
-		logSearchField(c, &v.textDraft, locales.MsgFilterCommits(), locales.GitWindowQuery(), func() {
+		// clears the filter at once (syncLogWindow).
+		a.logSearchField(bind(a, &v.textDraft, nil), locales.MsgFilterCommits(), locales.GitWindowQuery(), func() {
 			v.filter.Text, v.textShown = v.textDraft, v.textDraft
 		}, func() {
-			if filterOption(c, ".*", locales.MsgRegularExpression(), v.filter.Regexp).Clicked() {
+			filterOption(".*", locales.MsgRegularExpression(), a.flag(func() bool { return v.filter.Regexp })).OnClick(a.do(func() {
 				v.filter.Regexp = !v.filter.Regexp
-			}
-			if filterOption(c, "Cc", locales.MsgMatchCase(), v.filter.CaseSensitive).Clicked() {
+			}))
+			filterOption("Cc", locales.MsgMatchCase(), a.flag(func() bool { return v.filter.CaseSensitive })).OnClick(a.do(func() {
 				v.filter.CaseSensitive = !v.filter.CaseSensitive
-			}
-		}).Grow(1).Basis(0).MinWidth(150).MaxWidth(300).Margin(0, 4, 0, 0)
+			}))
+		}).Style(s.Grow(1), s.Basis(0), s.MinWidth(150), s.MaxWidth(300), s.Margin(0, 4, 0, 0))
 		// The filters fold into one menu before they squeeze the field.
-		fold := float32(600)
-		if len(a.git.roots) > 1 {
-			fold += 110 // Repositories
-		}
-		if width > 0 && width < fold {
-			active := v.filter.Ref != "" || v.filter.Since != "" || v.filter.Author != "" || v.filter.Paths != "" || v.scope.repo != ""
-			logFilterButton(c, locales.MsgFilters(), active).Menu(func(m *ui.Menu) {
-				m.Submenu(locales.GitWindowBranchFilter(), v.branchMenu)
-				m.Submenu(locales.GitWindowUser(), func(m *ui.Menu) { a.userMenu(v, m) })
-				m.Submenu(locales.GitWindowDate(), v.dateMenu)
-				m.Submenu(locales.GitLogPaths(), func(m *ui.Menu) { a.pathsMenu(v, m) })
-				if len(a.git.roots) > 1 {
-					m.Submenu(locales.GitWindowRepositories(), func(m *ui.Menu) { a.repositoryMenu(v, m) })
-				}
-			})
-		} else {
-			branch := locales.GitWindowBranchFilter()
-			if v.filter.Ref != "" {
-				branch += ": " + strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(v.filter.Ref, "refs/heads/"), "refs/remotes/"), "refs/tags/")
-			}
-			logFilterButton(c, branch, v.filter.Ref != "").Menu(v.branchMenu)
-			user := locales.GitWindowUser()
-			if v.filter.Author != "" {
-				user += ": " + v.filter.Author
-			}
-			logFilterButton(c, user, v.filter.Author != "").Menu(func(m *ui.Menu) { a.userMenu(v, m) })
-			logFilterButton(c, locales.GitWindowDate(), v.filter.Since != "").Menu(v.dateMenu)
-			paths := locales.GitLogPaths()
-			if v.filter.Paths != "" {
-				paths += ": " + strings.ReplaceAll(strings.TrimSpace(v.filter.Paths), "\n", ", ")
-			}
-			logFilterButton(c, paths, v.filter.Paths != "").Menu(func(m *ui.Menu) { a.pathsMenu(v, m) })
+		folded := func() bool {
+			fold := float32(600)
 			if len(a.git.roots) > 1 {
-				logFilterButton(c, locales.GitWindowRepositories(), v.scope.repo != "").Menu(func(m *ui.Menu) { a.repositoryMenu(v, m) })
+				fold += 110 // Repositories
 			}
+			w := width()
+			return w > 0 && w < fold
 		}
-		if logToggle(c, glyph.IntelliSort, locales.GitLogIntelliSort(), !v.filter.DateOrder, false).Clicked() {
-			v.filter.DateOrder = !v.filter.DateOrder
-		}
-		ui.Box(c).Grow(1).MinWidth(4)
-		if toolWindowAction(c, glyph.Refresh, locales.CommitRefresh(), locales.CommitRefresh(), 0, v.loading).Clicked() {
-			a.refreshGit()
-			a.loadWindowLog(v, true)
-		}
-		var selected *git.Commit
-		if v.selection >= 0 && v.selection < len(v.commits) {
-			selected = &v.commits[v.selection]
-		}
-		pick := selected != nil && !a.git.busy && a.git.onBranch() && a.commitRoot(*selected) == a.git.root && len(selected.Parents) < 2 && !v.outgoing[selected.Hash]
-		if toolWindowAction(c, glyph.CherryPick, locales.GitCherryPick(), locales.GitCherryPick(), 0, !pick).Clicked() {
-			a.cherryPick(*selected)
-		}
-		toolWindowAction(c, glyph.CommitView, locales.CommitViewOptions(), locales.CommitViewOptions(), 0, false).Menu(func(m *ui.Menu) {
-			if m.Item(locales.GitLogShowDetails()).Checked(!v.hideDetails).Chosen() {
-				v.hideDetails = !v.hideDetails
-			}
-			m.Separator()
-			if m.Item(locales.GitLogAuthorColumn()).Checked(!v.hideAuthor).Chosen() {
-				v.hideAuthor = !v.hideAuthor
-			}
-			if m.Item(locales.GitWindowDate()).Checked(!v.hideDate).Chosen() {
-				v.hideDate = !v.hideDate
-			}
-			if m.Item(locales.GitLogHashColumn()).Checked(!v.hideHash).Chosen() {
-				v.hideHash = !v.hideHash
+		on(a, folded, func(folded bool) {
+			a.live(func() { a.logFilters(v, folded) })
+		})
+		a.live(func() { a.logActions(v) })
+	})
+}
+
+// logFilters are the log's filters, in one menu where folded.
+func (a *App) logFilters(v *gitLogWindow, folded bool) {
+	if folded {
+		active := v.filter.Ref != "" || v.filter.Since != "" || v.filter.Author != "" || v.filter.Paths != "" || v.scope.repo != ""
+		logFilterButton(locales.MsgFilters(), active).Menu(func(m *ui.Menu) {
+			m.Submenu(locales.GitWindowBranchFilter(), func(m *ui.Menu) { a.branchMenu(v, m) })
+			m.Submenu(locales.GitWindowUser(), func(m *ui.Menu) { a.userMenu(v, m) })
+			m.Submenu(locales.GitWindowDate(), func(m *ui.Menu) { a.dateMenu(v, m) })
+			m.Submenu(locales.GitLogPaths(), func(m *ui.Menu) { a.pathsMenu(v, m) })
+			if len(a.git.roots) > 1 {
+				m.Submenu(locales.GitWindowRepositories(), func(m *ui.Menu) { a.repositoryMenu(v, m) })
 			}
 		})
-		if toolWindowAction(c, glyph.Search, locales.GitLogGoTo(), locales.GitLogGoTo(), 0, false).Clicked() {
-			a.promptGoToCommit(v)
-		}
+		return
+	}
+	branch := locales.GitWindowBranchFilter()
+	if v.filter.Ref != "" {
+		branch += ": " + strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(v.filter.Ref, "refs/heads/"), "refs/remotes/"), "refs/tags/")
+	}
+	logFilterButton(branch, v.filter.Ref != "").Menu(func(m *ui.Menu) { a.branchMenu(v, m) })
+	user := locales.GitWindowUser()
+	if v.filter.Author != "" {
+		user += ": " + v.filter.Author
+	}
+	logFilterButton(user, v.filter.Author != "").Menu(func(m *ui.Menu) { a.userMenu(v, m) })
+	logFilterButton(locales.GitWindowDate(), v.filter.Since != "").Menu(func(m *ui.Menu) { a.dateMenu(v, m) })
+	paths := locales.GitLogPaths()
+	if v.filter.Paths != "" {
+		paths += ": " + strings.ReplaceAll(strings.TrimSpace(v.filter.Paths), "\n", ", ")
+	}
+	logFilterButton(paths, v.filter.Paths != "").Menu(func(m *ui.Menu) { a.pathsMenu(v, m) })
+	if len(a.git.roots) > 1 {
+		logFilterButton(locales.GitWindowRepositories(), v.scope.repo != "").Menu(func(m *ui.Menu) { a.repositoryMenu(v, m) })
+	}
+}
+
+// logActions are the log toolbar's IntelliSort, then Refresh,
+// Cherry-Pick, View Options and Go to Hash/Branch/Tag.
+func (a *App) logActions(v *gitLogWindow) {
+	logToggle(glyph.IntelliSort, locales.GitLogIntelliSort(), !v.filter.DateOrder, false).OnClick(a.do(func() {
+		v.filter.DateOrder = !v.filter.DateOrder
+	}))
+	ui.Box().Style(s.Grow(1), s.MinWidth(4))
+	toolWindowAction(glyph.Refresh, locales.CommitRefresh(), locales.CommitRefresh(), 0, v.loading).OnClick(a.do(func() {
+		a.refreshGit()
+		a.loadWindowLog(v, true)
+	}))
+	var selected *git.Commit
+	if v.selection >= 0 && v.selection < len(v.commits) {
+		selected = &v.commits[v.selection]
+	}
+	pick := selected != nil && !a.git.busy && a.git.onBranch() && a.commitRoot(*selected) == a.git.root && len(selected.Parents) < 2 && !v.outgoing[selected.Hash]
+	toolWindowAction(glyph.CherryPick, locales.GitCherryPick(), locales.GitCherryPick(), 0, !pick).OnClick(a.do(func() {
+		a.cherryPick(*selected)
+	}))
+	toolWindowAction(glyph.CommitView, locales.CommitViewOptions(), locales.CommitViewOptions(), 0, false).Menu(func(m *ui.Menu) {
+		m.Item(locales.GitLogShowDetails()).Checked(!v.hideDetails).OnClick(a.do(func() {
+			v.hideDetails = !v.hideDetails
+		}))
+		m.Separator()
+		m.Item(locales.GitLogAuthorColumn()).Checked(!v.hideAuthor).OnClick(a.do(func() {
+			v.hideAuthor = !v.hideAuthor
+		}))
+		m.Item(locales.GitWindowDate()).Checked(!v.hideDate).OnClick(a.do(func() {
+			v.hideDate = !v.hideDate
+		}))
+		m.Item(locales.GitLogHashColumn()).Checked(!v.hideHash).OnClick(a.do(func() {
+			v.hideHash = !v.hideHash
+		}))
 	})
+	toolWindowAction(glyph.Search, locales.GitLogGoTo(), locales.GitLogGoTo(), 0, false).OnClick(a.do(func() {
+		a.promptGoToCommit(v)
+	}))
 }
 
 // logFilterButton is a filter of the log's toolbar: its name, with what
 // it keeps once set, over a down arrow.
-func logFilterButton(c *ui.Context, label string, active bool) ui.Element {
-	pal := theme.Of(c)
-	b := ui.ButtonBase(c.Key(label)).Label(label).Tooltip(label).Height(24).Padding(0, 2, 0, 6).Gap(1).Radius(4).AlignItems(ui.Center).Shrink(0).KeepFocus()
+func logFilterButton(label string, active bool) ui.Element {
+	pal := theme.Of()
+	b := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Height(24), s.Padding(0, 2, 0, 6), s.Gap(1), s.Radius(4), s.Align(s.Center), s.NoShrink(true), s.Hover(s.Background(pal.Pill))).KeepFocus()
 	if active {
-		b.Background(pal.SelectedRow)
-	} else if b.Hovered() {
-		b.Background(pal.Pill)
+		b.Style(s.Background(pal.SelectedRow))
 	}
 	b.Children(func() {
-		ui.Text(c, label).SingleLine().Ellipsis("…").MaxWidth(160)
-		glyph.Draw(c, glyph.Restore, 16, pal.Muted)
+		ui.Text(label).Style(s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(160))
+		glyph.Draw(glyph.Restore, 16, pal.Muted)
 	})
 	return b
 }
@@ -710,11 +804,13 @@ func logFilterButton(c *ui.Context, label string, active bool) ui.Element {
 // userMenu is IntelliJ's User filter: anyone, me, the authors of the
 // commits read so far, or a name to type.
 func (a *App) userMenu(v *gitLogWindow, m *ui.Menu) {
-	if m.Item(locales.GitLogAll()).Checked(v.filter.Author == "").Chosen() {
+	m.Item(locales.GitLogAll()).Checked(v.filter.Author == "").OnClick(a.do(func() {
 		v.filter.Author = ""
-	}
-	if v.me != "" && m.Item(locales.GitLogMe()).Checked(v.filter.Author == v.me).Chosen() {
-		v.filter.Author = v.me
+	}))
+	if v.me != "" {
+		m.Item(locales.GitLogMe()).Checked(v.filter.Author == v.me).OnClick(a.do(func() {
+			v.filter.Author = v.me
+		}))
 	}
 	var authors []string
 	for _, cm := range v.commits {
@@ -730,30 +826,30 @@ func (a *App) userMenu(v *gitLogWindow, m *ui.Menu) {
 		m.Separator()
 	}
 	for _, name := range authors {
-		if m.Item(name).Checked(v.filter.Author == name).Chosen() {
+		m.Item(name).Checked(v.filter.Author == name).OnClick(a.do(func() {
 			v.filter.Author = name
-		}
+		}))
 	}
 	m.Separator()
-	if m.Item(locales.GitLogSelectUser()).Chosen() {
+	m.Item(locales.GitLogSelectUser()).OnClick(a.do(func() {
 		a.ask(&gitPrompt{title: locales.GitWindowUser(), placeholder: locales.GitLogAuthor(), submitLabel: locales.GitLogApply(), value: v.filter.Author, optional: true,
 			submit: func(name string, _ bool) { v.filter.Author = strings.TrimSpace(name) }})
-	}
+	}))
 }
 
 // pathsMenu is IntelliJ's Paths filter: every path, or the folders and
 // files typed, one per line.
 func (a *App) pathsMenu(v *gitLogWindow, m *ui.Menu) {
-	if m.Item(locales.GitLogAll()).Checked(v.filter.Paths == "").Chosen() {
+	m.Item(locales.GitLogAll()).Checked(v.filter.Paths == "").OnClick(a.do(func() {
 		v.filter.Paths = ""
-	}
+	}))
 	if v.filter.Paths != "" {
 		m.Item(strings.ReplaceAll(strings.TrimSpace(v.filter.Paths), "\n", ", ")).Checked(true)
 	}
-	if m.Item(locales.GitLogSelectPaths()).Chosen() {
+	m.Item(locales.GitLogSelectPaths()).OnClick(a.do(func() {
 		a.ask(&gitPrompt{title: locales.GitLogPaths(), detail: locales.GitLogPathsDetail(), placeholder: "internal/app", submitLabel: locales.GitLogApply(), value: v.filter.Paths, optional: true, multiline: true,
 			submit: func(paths string, _ bool) { v.filter.Paths = strings.TrimSpace(paths) }})
-	}
+	}))
 }
 
 // promptGoToCommit is IntelliJ's Go to Hash/Branch/Tag.
@@ -786,83 +882,114 @@ func (a *App) promptGoToCommit(v *gitLogWindow) {
 // logDetailsToolbar is the toolbar over a commit's files, as IntelliJ's:
 // Show Diff, Revert Selected Changes, Show History and View Options, then
 // Expand and Collapse All.
-func (a *App) logDetailsToolbar(c *ui.Context, v *gitLogWindow, d *commitView) {
+func (a *App) logDetailsToolbar(v *gitLogWindow, d *commitView) {
+	ui.Row().Style(s.Height(editorTabBarHeight), s.Width(s.Fill), s.Padding(0, 6), s.Gap(toolWindowActionGap), s.Align(s.Center)).Children(func() {
+		a.live(func() { a.logDetailsActions(v, d) })
+	})
+}
+
+func (a *App) logDetailsActions(v *gitLogWindow, d *commitView) {
 	var sel *git.FileStat
 	for i := range d.details.Files {
 		if d.details.Files[i].Path == v.fileSel {
 			sel = &d.details.Files[i]
 		}
 	}
-	ui.Row(c).Height(editorTabBarHeight).FillWidth().Padding(0, 6).Gap(toolWindowActionGap).AlignItems(ui.Center).Children(func() {
-		if toolWindowAction(c, glyph.ShowDiff, locales.CommitShowDiff(), locales.CommitShowDiff(), 0, sel == nil).Clicked() {
-			a.term.maximized = noToolWin
-			a.openCommitFile(d.root, a.focus, d.commit, *sel)
-		}
-		if toolWindowAction(c, glyph.Revert, locales.GitLogRevertSelected(), locales.GitLogRevertSelected(), 0, sel == nil || a.git.busy).Clicked() {
-			ctx, root, hash, p := a.wsCtx, d.root, d.commit.Hash, sel.Path
-			a.startGitJob(gitJob{done: fmt.Sprintf(locales.GitLogReverted(), path.Base(p)), run: func() error { return git.RevertFiles(ctx, root, hash, []string{p}) }})
-		}
-		if toolWindowAction(c, glyph.CommitHistory, locales.GitLogShowHistory(), locales.GitLogShowHistory(), 0, sel == nil || sel.Status == 'D').Clicked() {
-			a.openFileHistoryOf(filepath.Join(d.root, filepath.FromSlash(sel.Path)))
-		}
-		toolWindowAction(c, glyph.CommitView, locales.CommitViewOptions(), locales.CommitViewOptions(), 0, false).Menu(func(m *ui.Menu) {
-			if m.Item(locales.CommitGroupDirectory()).Checked(!v.flatFiles).Chosen() {
-				v.flatFiles = !v.flatFiles
-			}
-		})
-		ui.Box(c).Grow(1)
-		if toolWindowAction(c, glyph.ExpandChanges, locales.CommitExpandAll(), locales.CommitExpandAll(), 0, v.flatFiles).Clicked() {
-			v.foldedFiles, v.filesCollapsed = nil, false
-		}
-		if toolWindowAction(c, glyph.CollapseChanges, locales.CommitCollapseAll(), locales.CommitCollapseAll(), 0, v.flatFiles).Clicked() {
-			v.foldedFiles, v.filesCollapsed = nil, true
-		}
+	toolWindowAction(glyph.ShowDiff, locales.CommitShowDiff(), locales.CommitShowDiff(), 0, sel == nil).OnClick(a.do(func() {
+		a.term.maximized = noToolWin
+		a.openCommitFile(d.root, a.focus, d.commit, *sel)
+	}))
+	toolWindowAction(glyph.Revert, locales.GitLogRevertSelected(), locales.GitLogRevertSelected(), 0, sel == nil || a.git.busy).OnClick(a.do(func() {
+		ctx, root, hash, p := a.wsCtx, d.root, d.commit.Hash, sel.Path
+		a.startGitJob(gitJob{done: fmt.Sprintf(locales.GitLogReverted(), path.Base(p)), run: func() error { return git.RevertFiles(ctx, root, hash, []string{p}) }})
+	}))
+	toolWindowAction(glyph.CommitHistory, locales.GitLogShowHistory(), locales.GitLogShowHistory(), 0, sel == nil || sel.Status == 'D').OnClick(a.do(func() {
+		a.openFileHistoryOf(filepath.Join(d.root, filepath.FromSlash(sel.Path)))
+	}))
+	toolWindowAction(glyph.CommitView, locales.CommitViewOptions(), locales.CommitViewOptions(), 0, false).Menu(func(m *ui.Menu) {
+		m.Item(locales.CommitGroupDirectory()).Checked(!v.flatFiles).OnClick(a.do(func() {
+			v.flatFiles = !v.flatFiles
+		}))
 	})
+	ui.Box().Style(s.Grow(1))
+	toolWindowAction(glyph.ExpandChanges, locales.CommitExpandAll(), locales.CommitExpandAll(), 0, v.flatFiles).OnClick(a.do(func() {
+		v.foldedFiles, v.filesCollapsed = nil, false
+	}))
+	toolWindowAction(glyph.CollapseChanges, locales.CommitCollapseAll(), locales.CommitCollapseAll(), 0, v.flatFiles).OnClick(a.do(func() {
+		v.foldedFiles, v.filesCollapsed = nil, true
+	}))
 }
 
-func (a *App) logWindowDetails(c *ui.Context, v *gitLogWindow) {
-	d := v.detail
-	widget.SplitPanes(c.Key("log-detail"), ui.SplitVerticalPercent, &v.details, func() {
-		if d == nil {
-			logWindowHint(c, locales.GitWindowSelect())
-			return
-		}
-		if d.loading {
-			logWindowHint(c, locales.MsgReadingTheCommit())
-			return
-		}
-		if d.err != "" {
-			logWindowHint(c, d.err)
-			return
-		}
-		ui.Column(c).Fill().Children(func() {
-			a.logDetailsToolbar(c, v, d)
-			folded := func(dir string) bool {
-				if f, ok := v.foldedFiles[dir]; ok {
-					return f
-				}
-				return v.filesCollapsed && dir != ""
+func (a *App) logWindowDetails(v *gitLogWindow) {
+	widget.SplitPanes(ui.SplitVerticalPercent, bind(a, &v.details, nil), func() {
+		on(a, func() *commitView { return v.detail }, func(d *commitView) {
+			if d == nil {
+				logWindowHint(locales.GitWindowSelect())
+				return
 			}
-			rows := commitFileTree(d.details.Files, folded, v.flatFiles)
-			ui.List(c, &v.files, len(rows), func(i int) {
-				a.logFileRow(c, v, d, rows[i])
-			}).FillWidth().Grow(1).Label(locales.MsgDFileSChanged(len(d.details.Files)))
-		})
-	}, func() {
-		if d == nil {
-			logWindowHint(c, locales.GitWindowDetails())
-			return
-		}
-		ui.Scroll(c.Key(d.commit.Hash)).Fill().Children(func() {
-			ui.Column(c).FillWidth().Padding(6, 10).Gap(4).Children(func() {
-				ui.Text(c, d.commit.Subject).Bold().Selectable()
-				ui.Text(c, d.commit.Short+" · "+d.commit.Author+" · "+d.commit.Date.Format("2006-01-02 15:04")).TextColor(theme.Of(c).Muted).Selectable()
-				if body := messageBody(d.details.Body, d.commit.Subject); body != "" {
-					ui.Text(c, body).Selectable().FillWidth()
+			on(a, func() string {
+				switch {
+				case d.loading:
+					return locales.MsgReadingTheCommit()
+				case d.err != "":
+					return d.err
 				}
+				return ""
+			}, func(msg string) {
+				if msg != "" {
+					logWindowHint(msg)
+					return
+				}
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					a.logDetailsToolbar(v, d)
+					a.logFileList(v, d)
+				})
 			})
 		})
-	}).Fill()
+	}, func() {
+		on(a, func() *commitView { return v.detail }, func(d *commitView) {
+			if d == nil {
+				logWindowHint(locales.GitWindowDetails())
+				return
+			}
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(6, 10), s.Gap(4)).Children(func() {
+					ui.Text(d.commit.Subject).Style(s.FontWeight(s.Bold)).Selectable()
+					ui.Text(d.commit.Short + " · " + d.commit.Author + " · " + d.commit.Date.Format("2006-01-02 15:04")).Style(s.TextColor(theme.Of().Muted)).Selectable()
+					on(a, func() string { return messageBody(d.details.Body, d.commit.Subject) }, func(body string) {
+						if body != "" {
+							ui.Text(body).Selectable().Style(s.Width(s.Fill))
+						}
+					})
+				})
+			})
+		})
+	}).Style(s.Width(s.Fill), s.Height(s.Fill))
+}
+
+// logFileList is the chosen commit's files, as a tree by folder.
+func (a *App) logFileList(v *gitLogWindow, d *commitView) {
+	rows := func() []commitFileRow {
+		a.track()
+		folded := func(dir string) bool {
+			if f, ok := v.foldedFiles[dir]; ok {
+				return f
+			}
+			return v.filesCollapsed && dir != ""
+		}
+		return commitFileTree(d.details.Files, folded, v.flatFiles)
+	}
+	ui.List(rows, commitFileRow.key, func(r commitFileRow, _ ui.ListRow) {
+		a.logFileRow(v, d, r)
+	}).Style(s.Width(s.Fill), s.Grow(1)).Label(locales.MsgDFileSChanged(len(d.details.Files)))
+}
+
+// key tells a row of a commit's file tree from the others, as it shows.
+func (r commitFileRow) key() string {
+	if r.file != nil {
+		return fmt.Sprintf("file:%s:%d:%s", r.file.Path, r.depth, r.name)
+	}
+	return fmt.Sprintf("dir:%s:%d:%d:%v:%s", r.dir, r.depth, r.count, r.folded, r.name)
 }
 
 // commitFileRow is a row of a commit's file tree: a folder, with how
@@ -926,37 +1053,29 @@ func commitFileTree(files []git.FileStat, folded func(dir string) bool, flat boo
 	return rows
 }
 
-func (a *App) logFileRow(c *ui.Context, v *gitLogWindow, d *commitView, r commitFileRow) {
-	pal := theme.Of(c)
-	key := r.dir
-	if r.file != nil {
-		key = "file:" + r.file.Path
-	}
-	row := ui.ButtonBase(c.Key(key)).Height(logRowHeight).FillWidth().Padding(0, 8, 0, float32(4+16*r.depth)).Gap(4).AlignItems(ui.Center).Justify(ui.Start).Radius(4)
-	if r.file != nil && r.file.Path == v.fileSel {
-		row.Background(pal.ListSelection)
-	} else if row.Hovered() {
-		row.Background(pal.Pill)
-	}
+func (a *App) logFileRow(v *gitLogWindow, d *commitView, r commitFileRow) {
+	pal := theme.Of()
+	row := ui.ButtonBase().Style(s.Height(logRowHeight), s.Width(s.Fill), s.Padding(0, 8, 0, float32(4+16*r.depth)), s.Gap(4), s.Align(s.Center), s.Justify(s.Start), s.Radius(4), s.Hover(s.Background(pal.Pill)))
 	if f := r.file; f != nil {
+		row.Style(s.When(a.flag(func() bool { return f.Path == v.fileSel }), s.Background(pal.ListSelection)))
 		label := f.Path
 		if f.OldPath != "" {
 			label = f.OldPath + " → " + f.Path
 		}
 		row.Label(locales.MsgOpen2() + f.Path + locales.MsgAsADiff()).Tooltip(label)
 		row.Children(func() {
-			ui.Box(c).Width(16).Shrink(0)
-			glyph.File(c, r.name, 16)
-			ui.Text(c, r.name).TextColor(pal.GitFileColor(f.Status)).SingleLine().Ellipsis("…").Shrink(1)
+			ui.Box().Style(s.Width(16), s.NoShrink(true))
+			glyph.File(r.name, 16)
+			ui.Text(r.name).Style(s.TextColor(pal.GitFileColor(f.Status)), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1))
 			if f.OldPath != "" {
-				ui.Text(c, "← "+f.OldPath).TextColor(pal.Muted).SingleLine().Ellipsis("…").Shrink(1)
+				ui.Text("← "+f.OldPath).Style(s.TextColor(pal.Muted), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1))
 			}
 		})
-		row.OnClick(func() {
+		row.OnClick(a.do(func() {
 			v.fileSel = f.Path
 			a.term.maximized = noToolWin
 			a.openCommitFile(d.root, a.focus, d.commit, *f)
-		})
+		}))
 		return
 	}
 	name := r.name
@@ -969,19 +1088,19 @@ func (a *App) logFileRow(c *ui.Context, v *gitLogWindow, d *commitView, r commit
 		if r.folded {
 			arrow = glyph.Forward
 		}
-		glyph.Draw(c, arrow, 16, pal.Muted)
-		glyph.Draw(c, glyph.Folder, 16, pal.Muted)
+		glyph.Draw(arrow, 16, pal.Muted)
+		glyph.Draw(glyph.Folder, 16, pal.Muted)
 		if r.dir == "" {
-			ui.Text(c, name).TextColor(pal.Muted).SingleLine()
+			ui.Text(name).Style(s.TextColor(pal.Muted), s.SingleLine(true))
 			return
 		}
-		ui.Text(c, name).SingleLine().Ellipsis("…").Shrink(1)
-		ui.Text(c, locales.MsgDFileS(r.count)).TextColor(pal.Muted).SingleLine().Shrink(0)
+		ui.Text(name).Style(s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1))
+		ui.Text(locales.MsgDFileS(r.count)).Style(s.TextColor(pal.Muted), s.SingleLine(true), s.NoShrink(true))
 	})
-	row.OnClick(func() {
+	row.OnClick(a.do(func() {
 		if v.foldedFiles == nil {
 			v.foldedFiles = map[string]bool{}
 		}
 		v.foldedFiles[r.dir] = !r.folded
-	})
+	}))
 }

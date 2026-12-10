@@ -17,7 +17,7 @@ func markdownHarness(t *testing.T, files map[string]string, mode markdownMode) (
 	d := h.open("README.md")
 	h.a.setMarkdownMode(h.a.focus, mode)
 	for i := 0; i < 4; i++ {
-		h.tt.Frame()
+		h.frame()
 	}
 	return h, d
 }
@@ -49,8 +49,8 @@ func TestMarkdownPreviewShowsGitHubHTML(t *testing.T) {
 	if err := h.tt.Click("More info"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
-	h.tt.Frame()
+	h.frame()
+	h.frame()
 	if !h.tt.HasText("Hidden text.") {
 		t.Fatalf("opening details shows nothing: %q", h.tt.Texts())
 	}
@@ -84,18 +84,30 @@ func TestMarkdownSideBySideScrollsTogether(t *testing.T) {
 	st := h.a.focus.eds[h.a.focus.active]
 	st.ScrollTo(120)
 	for i := 0; i < 4; i++ {
-		h.tt.Frame()
+		h.frame()
 	}
 	ps := d.md
-	if ps.Scroll.Y <= 0 {
-		t.Fatalf("scrolling the source left the preview at %v", ps.Scroll.Y)
+	if ps.Scroll.Y() <= 0 {
+		t.Fatalf("scrolling the source left the preview at %v", ps.Scroll.Y())
 	}
 	before := st.ScrollY()
-	ps.Scroll.Y /= 2
+	ps.Scroll.ScrollTo(ps.Scroll.X(), ps.Scroll.Y()/2)
 	for i := 0; i < 4; i++ {
-		h.tt.Frame()
+		h.frame()
 	}
 	if st.ScrollY() >= before {
 		t.Fatalf("scrolling the preview up left the source at %v (was %v)", st.ScrollY(), before)
+	}
+}
+
+func TestMarkdownPreviewDrawsDiagrams(t *testing.T) {
+	src := "```mermaid\nflowchart TD\n  Alpha --> Beta\n```\n\n```mermaid\nflowchart TD\n  Gamma -->\n```\n"
+	h, _ := markdownHarness(t, map[string]string{"README.md": src}, markdownRendered)
+	texts := strings.Join(h.tt.Texts(), "\n")
+	if strings.Contains(texts, "Alpha --> Beta") {
+		t.Fatalf("a Mermaid flowchart shows as code: %q", texts)
+	}
+	if !strings.Contains(texts, "Gamma -->") || !strings.Contains(texts, "Cannot draw the diagram") {
+		t.Fatalf("a broken diagram does not show its code and why: %q", texts)
 	}
 }

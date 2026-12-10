@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/langserver"
@@ -49,29 +50,32 @@ func (a *App) serverStateLog(source string, state langserver.State, err error) {
 }
 
 // logView draws the output panel.
-func (a *App) logView(c *ui.Context) {
-	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).FillWidth().Padding(6, 12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.MsgOutput()).Bold().Grow(1)
-			if ui.Button(c, locales.MsgClear()).Label(locales.MsgClearOutput()).Clicked() {
+func (a *App) logView() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(6, 12), s.Align(s.Center)).Children(func() {
+			ui.Text(locales.MsgOutput()).Style(s.FontWeight(s.Bold), s.Grow(1))
+			ui.Button(locales.MsgClear()).Label(locales.MsgClearOutput()).OnClick(a.do(func() {
 				a.logs.Clear()
-			}
+			}))
 		})
-		entries := a.logs.Snapshot()
-		if len(entries) == 0 {
-			ui.Text(c, locales.MsgNoOutputYet()).TextColor(theme.Of(c).Muted).Padding(12)
-			return
-		}
-		ui.Scroll(c).Grow(1).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Padding(2, 12, 12, 12).Gap(3).Children(func() {
-				for i, e := range entries {
-					color := theme.Of(c).Muted
-					if e.Level >= slog.LevelError {
-						color = theme.Of(c).Err
-					}
-					ui.Text(c.Key(i), e.At.Format("15:04:05")+"  "+strings.ToUpper(e.Level.String())+"  "+e.Source+"  "+e.Message).FontSize(widget.FontSize(c, 12)).TextColor(color)
-				}
+		a.when(func() bool { return len(a.logs.Snapshot()) == 0 }, func() {
+			ui.Text(locales.MsgNoOutputYet()).Style(s.TextColor(theme.Of().Muted), s.Padding(12))
+		})
+		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(2, 12, 12, 12), s.Gap(3)).Children(func() {
+				a.live(func() { a.logEntries() })
 			})
 		})
 	})
+}
+
+// logEntries are the output panel's lines.
+func (a *App) logEntries() {
+	for _, e := range a.logs.Snapshot() {
+		color := theme.Of().Muted
+		if e.Level >= slog.LevelError {
+			color = theme.Of().Err
+		}
+		ui.Text(e.At.Format("15:04:05")+"  "+strings.ToUpper(e.Level.String())+"  "+e.Source+"  "+e.Message).Style(s.FontSize(widget.FontSize(12)), s.TextColor(color))
+	}
 }

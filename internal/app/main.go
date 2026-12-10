@@ -15,7 +15,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
-	"github.com/egoist/mygo/plugins/updater/native"
+
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/cli"
@@ -42,7 +42,7 @@ func Main() {
 	}
 	shellpath.Start()
 	startProfiling()
-	mygo.Use(native.Plugin)
+	mygo.Use(updater.Plugin)
 	cfg := config.Load(config.Path())
 	a := newApp(cfg)
 	a.hasWelcome = true
@@ -118,7 +118,7 @@ func Main() {
 			TrafficLightPosition: &mygo.Point{X: trafficLightX, Y: (toolbarHeight - trafficLightSize) / 2},
 			Vibrancy:             mygo.VibrancySidebar,
 			Hidden:               true, // until a folder opens (windows.sync)
-			Content:              ui.View(func(c *ui.Context) { a.view(c); wins.sync(win) }),
+			Content:              ui.View(a.view),
 		})
 		// The welcome window, as Xcode's: of its own, of one size, its
 		// buttons over its left side.
@@ -131,12 +131,11 @@ func Main() {
 			DisableMaximize: true,
 			TitleBarStyle:   mygo.TitleBarHiddenInset,
 			Hidden:          true,
-			Content: ui.View(func(c *ui.Context) {
-				if c.Shortcut(ui.Cmd, ui.KeyW) {
+			Content: ui.View(func() {
+				ui.Shortcut(ui.Cmd, ui.KeyW, func() {
 					welcome.Close() // as its close button
-				}
-				a.welcomeView(c)
-				wins.sync(welcome)
+				})
+				a.welcomeView()
 			}),
 		})
 		configureProjectTab(win)
@@ -202,7 +201,7 @@ func Main() {
 					}
 					next := foregroundProject()
 					a.showWelcome = next == nil && len(projects) == 1
-					wins.sync(nil)
+					wins.sync()
 					if next != nil {
 						activate(next)
 						next.win.Focus()
@@ -257,7 +256,7 @@ func Main() {
 		welcome.OnFocus(func() { activate(primary) })
 		newProjectWindow := func(path string, parent *projectWindow) *projectWindow {
 			a.showWelcome = false
-			wins.sync(nil)
+			wins.sync()
 			if path != "" {
 				if root, err := workspace.CanonicalRoot(path); err == nil {
 					for _, p := range projects {
@@ -286,7 +285,7 @@ func Main() {
 			configureProjectTab(childWin)
 			p := &projectWindow{app: child, win: childWin}
 			projects = append(projects, p)
-			child.post = platform.SchedulerFunc(func(fn func()) { childWin.Update(fn) })
+			child.setPost(platform.SchedulerFunc(func(fn func()) { childWin.Update(fn) }))
 			host := newWindowHost(child, childWin)
 			host.own = true
 			if path == "" {
@@ -334,7 +333,7 @@ func Main() {
 			if fi, err := os.Stat(path); err == nil && fi.IsDir() {
 				if a.root == "" && foregroundProject() == nil {
 					a.openWorkspace(path)
-					wins.sync(nil)
+					wins.sync()
 					win.Focus()
 					return
 				}
@@ -345,10 +344,10 @@ func Main() {
 			// folder, a tab of its own otherwise.
 			a.showWelcome = false
 			a.openFile(path, nil)
-			wins.sync(nil)
+			wins.sync()
 			win.Show()
 			win.Focus()
-			win.Update(func() {})
+			a.touch()
 		}
 		openFromSystem = func(path string) { win.Update(func() { openPath(path) }) }
 		// What the app was launched with may have arrived before its
@@ -359,7 +358,8 @@ func Main() {
 		}
 		pendingOpen = nil
 
-		a.post = platform.SchedulerFunc(func(fn func()) { win.Update(func() { fn(); wins.sync(nil) }) })
+		a.setPost(platform.SchedulerFunc(win.Update))
+		a.onTouch = wins.sync
 		if ready := shellpath.Ready(); ready != nil {
 			go func() {
 				<-ready
@@ -404,14 +404,14 @@ func Main() {
 				}
 				if a.root == "" {
 					a.openCLIPath(path)
-					wins.sync(nil)
+					wins.sync()
 					win.Focus()
 					return
 				}
 				dir, file := cli.Split(path)
 				if p := openProject(dir); file != "" {
 					p.app.revealCLIPath(file)
-					p.win.Update(func() {})
+					p.app.touch()
 				}
 			})
 		})
@@ -438,7 +438,7 @@ func Main() {
 					if _, err := workspace.CanonicalRoot(path); err != nil {
 						a.openWorkspace(path)
 						a.showWelcome = true
-						wins.sync(nil)
+						wins.sync()
 						welcome.Focus()
 						return
 					}
@@ -457,7 +457,7 @@ func Main() {
 		cfg.SetRecentHook(setMenu)
 		host.setMenu = setMenu
 		setMenu()
-		defer wins.sync(nil)
+		defer wins.sync()
 		if openedBySystem {
 			return
 		}
@@ -468,7 +468,7 @@ func Main() {
 			restoreProjectWindows(cfg, func(root string, parent *projectWindow) *projectWindow {
 				if a.root == "" {
 					a.openWorkspace(root)
-					wins.sync(nil)
+					wins.sync()
 					return primary
 				}
 				return newProjectWindow(root, parent)
@@ -577,10 +577,10 @@ const settingsBarHeight = 52
 
 func revealProjectPath(wins *windows, p *projectWindow, path string) {
 	p.app.revealCLIPath(path)
-	wins.sync(nil)
+	wins.sync()
 	p.win.Show()
 	p.win.Focus()
-	p.win.Update(func() {}) // draws the file
+	p.app.touch() // draws the file
 }
 
 func watchWindowResize(win *mygo.Window, a *App) {
