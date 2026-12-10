@@ -67,7 +67,7 @@ func (a *App) refactorSite(again func()) *refactorSite {
 	}
 	m := a.serverFor(d.path)
 	if m == nil {
-		a.note(locales.MsgNoLanguageServerIsConfiguredForThisFile(), false)
+		a.noServer(d.path)
 		return nil
 	}
 	if !a.cfg.IsTrusted(a.root) {

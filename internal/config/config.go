@@ -91,10 +91,11 @@ type Config struct {
 	NotifySound          bool                 `json:"notifySound,omitempty"`
 	DockBadge            bool                 `json:"dockBadge,omitempty"`
 	BounceDock           bool                 `json:"bounceDock,omitempty"`
-	PanelPct             float64              `json:"panelPercent,omitempty"`      // the editors' share over the bottom panel
-	TerminalRight        bool                 `json:"terminalRight,omitempty"`     // the Terminal tool window is on the right, not at the bottom
-	RightPanelPct        float64              `json:"rightPanelPercent,omitempty"` // the editors' share beside the right panel
-	TermFontSize         float64              `json:"terminalFontSize,omitempty"`  // 12 when 0
+	JavaScript           bool                 `json:"javascriptIntelligence,omitempty"` // tsrs reads .js, .jsx, .mjs and .cjs files; off by default
+	PanelPct             float64              `json:"panelPercent,omitempty"`           // the editors' share over the bottom panel
+	TerminalRight        bool                 `json:"terminalRight,omitempty"`          // the Terminal tool window is on the right, not at the bottom
+	RightPanelPct        float64              `json:"rightPanelPercent,omitempty"`      // the editors' share beside the right panel
+	TermFontSize         float64              `json:"terminalFontSize,omitempty"`       // 12 when 0
 	TermCopyOnSelect     bool                 `json:"terminalCopyOnSelect,omitempty"`
 	TermNoVenv           bool                 `json:"terminalNoVirtualenv,omitempty"` // off is PyCharm's Activate virtualenv: terminals start in the project's Python environment
 	Workspaces           map[string]Workspace `json:"workspaceSessions,omitempty"`

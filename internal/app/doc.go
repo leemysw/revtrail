@@ -63,7 +63,7 @@
 //   - find_popup.go：Find in Files 弹窗的结果列表、摘要与所选结果所在文件的只读预览。
 //   - find_scope.go：查找范围栏（项目 / 模块 / 目录 / 自定义范围）与目录选择。
 //   - file_symbols.go：File Structure（@ 查询）的符号拉取、过滤与结构导航栏。
-//   - lsp_nav.go：语言服务器路由 / 重启、Go to Definition（在声明处改为查找用法）/ Implementation / Type Declaration、Find Usages / Callers 与相关项预览加载。
+//   - lsp_nav.go：语言服务器路由 / 重启（JavaScript 由设置开关决定是否交给 tsrs，开关变化时同步已打开的文档）、Go to Definition（在声明处改为查找用法）/ Implementation / Type Declaration、Find Usages / Callers 与相关项预览加载。
 //   - problems.go：Problems 工具窗口的列表与跳转。
 //   - diagnostics.go：诊断落到文档、F2 / F8 在当前文件的问题间跳转。
 //
@@ -110,14 +110,14 @@
 // 设置与外观：
 //   - settings.go：设置窗口框架、侧栏导航、通用设置卡片与偏好同步。
 //   - settings_general.go：设置窗口的外观、通用、编辑器、通知与终端面板。
-//   - settings_tools.go：设置窗口的代码智能、搜索、版本控制、快捷键、高级与关于面板。
+//   - settings_tools.go：设置窗口的代码智能（含 JavaScript 开关）、搜索、版本控制、快捷键、高级与关于面板。
 //   - settings_python.go：设置窗口的 Python 解释器面板（按项目选择、添加、新建 .venv、已装的包），给 ty 的解释器与给终端的激活变量。
 //   - settings_go.go：设置窗口的 Go 面板（GOROOT、GOPATH、Go Modules 环境变量）与 goEnv：gopls 与 Go 任务的 Go 环境。
 //   - ai_settings.go：设置 › AI 面板与模型列表拉取。
 //   - font_settings.go：字体选择弹窗与预览。
 //   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
 //   - toolbar.go：顶部工具栏（项目徽标、设置）、状态栏（路径、光标、行分隔符、编码、缩进）、项目选择器与活动指示。
-//   - *_test.go：行为测试（52 个文件）；harness_test.go 是界面测试夹具。
+//   - *_test.go：行为测试（53 个文件）；harness_test.go 是界面测试夹具。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package app
