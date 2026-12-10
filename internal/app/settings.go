@@ -190,7 +190,7 @@ func (a *App) settingsSidebar() {
 		// The app's own row, as System Settings shows the account's.
 		if q == "" {
 			chosen := a.flag(func() bool { return st.pane == "about" })
-			sidebarRow(chosen, "Revtrail", func() { a.settingsGo("about") }).Style(style.Padding(6, 6), style.Gap(8)).Children(func() {
+			sidebarRow(chosen, "Revtrail", a.do(func() { a.settingsGo("about") })).Style(style.Padding(6, 6), style.Gap(8)).Children(func() {
 				ui.Image(appIcon).Style(style.Width(34), style.Height(34), style.NoShrink(true))
 				ui.Column().Style(style.Grow(1), style.Shrink(1), style.Gap(1)).Children(func() {
 					ui.Text("Revtrail").Style(style.FontSize(widget.FontSize(13)), style.FontWeight(style.Bold), style.SingleLine(true), style.TextColor(rowText(chosen, theme.Of().Text)))
@@ -213,7 +213,7 @@ func (a *App) settingsSidebar() {
 				group = p.group
 			}
 			chosen := a.flag(func() bool { return st.pane == p.id })
-			sidebarRow(chosen, p.title, func() { a.settingsGo(p.id) }).Key(p.id).Children(func() {
+			sidebarRow(chosen, p.title, a.do(func() { a.settingsGo(p.id) })).Key(p.id).Children(func() {
 				iconTile(p.icon, p.tile, 20)
 				ui.Text(p.title).Style(style.FontSize(widget.FontSize(13)), style.SingleLine(true), style.Shrink(1), style.TextColor(rowText(chosen, theme.Of().Text)))
 			})

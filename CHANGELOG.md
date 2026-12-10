@@ -4,6 +4,18 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- Find Usages now lists the results in a Find tool window at the bottom, grouped by file with a code preview beside them, as IntelliJ's; Show Usages (and Go to Definition on a declaration) shows them in a compact popup at the caret that closes when you click elsewhere.
+- Clicking a pane in the settings sidebar now switches to it at once.
+- Typing fast in a large file with unsaved changes no longer writes its recovery copy on every keystroke; the writes are merged, so less disk and CPU is used.
+
+### 简体中文
+
+- 查找用法改为在底部的 Find 工具窗口中按文件分组列出结果，旁边预览代码，与 IntelliJ 一致；显示用法（以及在声明处跳转到定义）改为在光标处弹出紧凑的列表，点击别处即关闭。
+- 点击设置侧栏中的面板会立即切换过去。
+- 在有未保存改动的大文件中快速输入时，不再每按一次键就写一次恢复副本，写入会被合并，磁盘与 CPU 占用更低。
+
 ## [1.1.0] - 2026-12-10
 
 ### English

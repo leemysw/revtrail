@@ -96,6 +96,7 @@ func (a *App) showGitLogPanel() {
 		}
 	}
 	tp.log = true
+	tp.usages = false
 }
 
 func (a *App) hideGitWindow() {

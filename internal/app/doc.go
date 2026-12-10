@@ -28,7 +28,7 @@
 //   - editor_menu.go：编辑器右键菜单中 App 追加的部分（Show Context Actions、Find Usages、Refactor、Go To、Copy Path/Reference、Compare with Clipboard、Open In、Git）。
 //
 // 编辑器与标签：
-//   - editor_area.go：编辑区布局、分屏放置区、源码视图、行号栏分隔线、改动条与其弹窗、相关项弹窗与检查小部件。
+//   - editor_area.go：编辑区布局、分屏放置区、源码视图、行号栏分隔线、改动条与其弹窗与检查小部件。
 //   - groups.go：编辑器组、标签增删、激活、固定、预览标签与最近文件记录。
 //   - group_actions.go：在编辑器组间循环焦点、把标签移到下一组。
 //   - tabbar.go：标签栏：标签样式、中键关闭、固定图标与右侧操作（Markdown 三种布局与 ⋮ 菜单）。
@@ -38,6 +38,7 @@
 //   - recovery.go：崩溃恢复记录的读写。
 //   - session.go：保存 / 恢复标签、分屏、diff 标签、固定状态与书签。
 //   - hover.go：IntelliJ Quick Documentation 式的悬浮文档、定义预览、Cmd 悬停链接，以及光标处的 Quick Definition 与 Parameter Info。
+//   - usages.go：IntelliJ 的 Show Usages 弹窗（光标处的紧凑列表，点外面或 Esc 关闭）与底部 Find 工具窗口（按文件分组的结果树 + 代码预览）。
 //   - places.go：书签（F3 / Cmd+F3）、Recent Locations、Last Edit Location 与编辑位置的记录。
 //   - refactor.go：语言服务器完成的重构与代码操作（Rename、Refactor This、Extract Variable / Method、Inline、Show Context Actions、Optimize Imports、Reformat Code），WorkspaceEdit 落到缓冲与磁盘，代码操作弹窗。
 //   - markdown.go：Markdown / SVG / HTML 预览模式切换（Cmd+I）及 internal/mdview 与 *App 的桥接。
@@ -63,7 +64,7 @@
 //   - find_popup.go：Find in Files 弹窗的结果列表、摘要与所选结果所在文件的只读预览。
 //   - find_scope.go：查找范围栏（项目 / 模块 / 目录 / 自定义范围）与目录选择。
 //   - file_symbols.go：File Structure（@ 查询）的符号拉取、过滤与结构导航栏。
-//   - lsp_nav.go：语言服务器路由 / 重启、Go to Definition（在声明处改为查找用法）/ Implementation / Type Declaration、Find Usages / Callers 与相关项预览加载。
+//   - lsp_nav.go：语言服务器路由 / 重启、Go to Definition（在声明处改为查找用法）/ Implementation / Type Declaration、Find Usages / Callers（结果进 Find 工具窗口，Show Usages 与在声明处跳转时进弹窗）与结果代码的读取。
 //   - problems.go：Problems 工具窗口的列表与跳转。
 //   - diagnostics.go：诊断落到文档、F2 / F8 在当前文件的问题间跳转。
 //
@@ -93,7 +94,7 @@
 //   - avatars.go：作者头像的异步加载、缓存与绘制。
 //
 // 终端、任务与工具：
-//   - terminal.go：终端面板（编辑器底色）、标签与启动；终端链接（路径、file:// 超链接、vscode://file 等编辑器 URL）在 Revtrail 中打开；Terminal 工具窗口 Move To 底部 / 右侧，编辑区与右侧（Notifications 在上、Terminal 在下）、底部工具窗口的分栏。
+//   - terminal.go：终端面板（编辑器底色）、标签与启动；终端链接（路径、file:// 超链接、vscode://file 等编辑器 URL）在 Revtrail 中打开；Terminal 工具窗口 Move To 底部 / 右侧，编辑区与右侧（Notifications 在上、Terminal 在下）、底部工具窗口（Terminal、Git 或 Find）的分栏。
 //   - terminal_header.go：终端各标签组的标签条（左上那组带标题、右上那组带工具窗口操作）：配置切换、SSH 连接对话框。
 //   - terminal_groups.go：终端的标签组，对齐 IntelliJ 的终端分屏：Split Right / Split Down 新开一组，标签拖到组边分出新组、拖到中间并入，拖动时标出落点。
 //   - terminal_find.go：终端查找条（Cmd+F）：高亮匹配、计数、上下切换、Esc 关闭。
@@ -117,7 +118,7 @@
 //   - font_settings.go：字体选择弹窗与预览。
 //   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
 //   - toolbar.go：顶部工具栏（项目徽标、设置）、状态栏（路径、光标、行分隔符、编码、缩进）、项目选择器与活动指示。
-//   - *_test.go：行为测试（52 个文件）；harness_test.go 是界面测试夹具。
+//   - *_test.go：行为测试（54 个文件）；harness_test.go 是界面测试夹具。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package app

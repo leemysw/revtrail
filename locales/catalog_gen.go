@@ -14421,3 +14421,87 @@ func FindPreviewUnavailable() string {
 func (msgs Messages) FindPreviewUnavailable() string {
 	return Catalog.Format(msgs.locale, "findPreviewUnavailable", nil)
 }
+
+// CommandShowUsages says "Show Usages"
+// in the language the app shows.
+func CommandShowUsages() string {
+	return i18n.Say(func(l string) string { return In(l).CommandShowUsages() })
+}
+
+// CommandShowUsages says "Show Usages"
+// in the language of msgs.
+func (msgs Messages) CommandShowUsages() string {
+	return Catalog.Format(msgs.locale, "commandShowUsages", nil)
+}
+
+// UsagesFindWindow says "Find"
+// in the language the app shows.
+func UsagesFindWindow() string {
+	return i18n.Say(func(l string) string { return In(l).UsagesFindWindow() })
+}
+
+// UsagesFindWindow says "Find"
+// in the language of msgs.
+func (msgs Messages) UsagesFindWindow() string {
+	return Catalog.Format(msgs.locale, "usagesFindWindow", nil)
+}
+
+// UsagesTab says "{name} in Project Files"
+// in the language the app shows.
+func UsagesTab(name string) string {
+	return i18n.Say(func(l string) string { return In(l).UsagesTab(name) })
+}
+
+// UsagesTab says "{name} in Project Files"
+// in the language of msgs.
+func (msgs Messages) UsagesTab(name string) string {
+	return Catalog.Format(msgs.locale, "usagesTab", map[string]any{"name": name})
+}
+
+// UsagesHide says "Hide"
+// in the language the app shows.
+func UsagesHide() string {
+	return i18n.Say(func(l string) string { return In(l).UsagesHide() })
+}
+
+// UsagesHide says "Hide"
+// in the language of msgs.
+func (msgs Messages) UsagesHide() string {
+	return Catalog.Format(msgs.locale, "usagesHide", nil)
+}
+
+// UsagesOpenInFindWindow says "Open in Find Tool Window"
+// in the language the app shows.
+func UsagesOpenInFindWindow() string {
+	return i18n.Say(func(l string) string { return In(l).UsagesOpenInFindWindow() })
+}
+
+// UsagesOpenInFindWindow says "Open in Find Tool Window"
+// in the language of msgs.
+func (msgs Messages) UsagesOpenInFindWindow() string {
+	return Catalog.Format(msgs.locale, "usagesOpenInFindWindow", nil)
+}
+
+// UsagesLoadingPreview says "Loading code preview…"
+// in the language the app shows.
+func UsagesLoadingPreview() string {
+	return i18n.Say(func(l string) string { return In(l).UsagesLoadingPreview() })
+}
+
+// UsagesLoadingPreview says "Loading code preview…"
+// in the language of msgs.
+func (msgs Messages) UsagesLoadingPreview() string {
+	return Catalog.Format(msgs.locale, "usagesLoadingPreview", nil)
+}
+
+// UsagesResults says "{count, plural, one {# result} other {# results}}"
+// in the language the app shows.
+func UsagesResults(count int) string {
+	return i18n.Say(func(l string) string { return In(l).UsagesResults(count) })
+}
+
+// UsagesResults says "{count, plural, one {# result} other {# results}}"
+// in the language of msgs.
+func (msgs Messages) UsagesResults(count int) string {
+	return Catalog.Format(msgs.locale, "usagesResults", map[string]any{"count": count})
+}

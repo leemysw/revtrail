@@ -1,6 +1,6 @@
-// INPUT: 编辑器光标、缓冲区版本、nav.Places 与相关项弹窗（defChoices）。
+// INPUT: 编辑器光标、缓冲区版本、nav.Places 与 Show Usages 弹窗（defChoices，usages.go）。
 // OUTPUT: leave（记入后退历史与最近位置）、编辑位置的记录、书签（Toggle / Show Bookmarks）、Recent Locations 与 Last Edit Location。
-// POS: IntelliJ 的书签与最近位置；列表借用定义 / 用法的预览弹窗。
+// POS: IntelliJ 的书签与最近位置；列表借用 Show Usages 弹窗。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
 package app
@@ -131,9 +131,7 @@ func (a *App) showPlaces(title, none string, places []nav.Entry) {
 			targets[i] = target{path: e.Path, pos: lsp.Position{Line: e.Line, Character: e.ByteColumn}}
 		}
 		a.cancelNav()
-		a.choices = &defChoices{g: g, from: here, enc: lsp.UTF8, locs: targets, title: title}
-		a.git.peek = nil
-		a.loadRelatedPreviews(a.choices)
+		a.showChoices(&defChoices{g: g, from: here, enc: lsp.UTF8, locs: targets, title: title})
 		return
 	}
 	if ok {

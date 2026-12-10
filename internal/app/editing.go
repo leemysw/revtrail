@@ -1,5 +1,5 @@
 // INPUT: 文档缓冲、appdir 草稿目录与平台文件对话框。
-// OUTPUT: 新建 / 打开文件、草稿缓存、未保存确认、保存与另存为。
+// OUTPUT: 新建 / 打开文件、草稿缓存（连续改动合并成一次写盘）、未保存确认、保存与另存为。
 // POS: 文档写盘的唯一路径（原子写入）。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -160,7 +160,7 @@ func writeFileAtomic(path string, data []byte, defaultPerm os.FileMode) error {
 func (a *App) writeCachedSnapshot(cache *draftCache, snap editor.Snapshot, path, tmpPattern string, write func(*os.File) error) {
 	post := a.post.Post
 	gen := cache.gen.Load()
-	go func() {
+	job := func() {
 		cache.mu.Lock()
 		defer cache.mu.Unlock()
 		if cache.removed || cache.gen.Load() != gen || snap.Version() < cache.version {
@@ -175,6 +175,29 @@ func (a *App) writeCachedSnapshot(cache *draftCache, snap editor.Snapshot, path,
 				a.note(locales.MsgCouldNotCacheUnsavedFile()+err.Error(), true)
 			}
 		})
+	}
+	// One writer at a time; what comes meanwhile replaces what waits.
+	cache.qmu.Lock()
+	cache.queued = job
+	if cache.writing {
+		cache.qmu.Unlock()
+		return
+	}
+	cache.writing = true
+	cache.qmu.Unlock()
+	go func() {
+		for {
+			cache.qmu.Lock()
+			next := cache.queued
+			cache.queued = nil
+			if next == nil {
+				cache.writing = false
+				cache.qmu.Unlock()
+				return
+			}
+			cache.qmu.Unlock()
+			next()
+		}
 	}()
 }
 

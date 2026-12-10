@@ -1204,5 +1204,12 @@
   "recentToolWindows": "Tool Windows",
   "recentNoEdited": "No files edited lately",
   "findPreview": "Preview",
-  "findPreviewUnavailable": "No preview for this file"
+  "findPreviewUnavailable": "No preview for this file",
+  "commandShowUsages": "Show Usages",
+  "usagesFindWindow": "Find",
+  "usagesTab": "{name} in Project Files",
+  "usagesHide": "Hide",
+  "usagesOpenInFindWindow": "Open in Find Tool Window",
+  "usagesLoadingPreview": "Loading code preview…",
+  "usagesResults": "{count, plural, one {# result} other {# results}}"
 }

@@ -244,11 +244,11 @@ func (a *App) fileActions(g *group, wide bool) {
 	relatedMenu := func(menu *ui.Menu) {
 		menu.Item("Callers").OnClick(a.do(func() {
 			a.focus = g
-			a.findUsages(true)
+			a.findUsages(true, false)
 		}))
 		menu.Item("References").OnClick(a.do(func() {
 			a.focus = g
-			a.findUsages(false)
+			a.findUsages(false, false)
 		}))
 	}
 	modes := []struct {

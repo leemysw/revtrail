@@ -42,11 +42,11 @@ func (a *App) editorMenu(menu *ui.Menu, g *group, d *doc, st *editor.State) {
 	menu.Separator()
 	a.commandItem(menu, "Find Usages", commandLabel("Find Usages"), false, func() {
 		a.focus = g
-		a.findUsages(false)
+		a.findUsages(false, false)
 	})
 	menu.Item(commandLabel("Find Callers")).OnClick(a.do(func() {
 		a.focus = g
-		a.findUsages(true)
+		a.findUsages(true, false)
 	}))
 	menu.Submenu(locales.MenuRefactor(), func(sub *ui.Menu) {
 		a.commandItem(sub, "Refactor This…", commandLabel("Refactor This…"), st.ReadOnly, at(a.refactorThis))
