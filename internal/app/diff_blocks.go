@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -22,83 +23,143 @@ import (
 	"revtrail/locales"
 )
 
-func (a *App) workingDiffView(c *ui.Context, v *gitDiffTab) ui.Element {
-	if v.hash != "" || v.rev != "" || v.staged || len(v.hunks) == 0 || v.digest == "" {
-		return editor.DiffView(c, v.state).Grow(1).FillWidth()
+// blockState is what a working tree diff's block checkboxes show: the
+// change it is of, and which blocks the commit takes.
+type blockState struct {
+	current, stale bool
+	ch             git.Change
+	sel            git.BlockSelection
+	mask           string
+}
+
+func (a *App) blockState(v *gitDiffTab) blockState {
+	i := slices.IndexFunc(a.git.changes, func(ch git.Change) bool { return ch.Root == v.root && ch.Path == v.name })
+	b := blockState{current: i >= 0, ch: git.Change{Root: v.root, Path: v.name}}
+	if b.current {
+		b.ch = a.git.changes[i]
 	}
+	n := len(v.hunks)
+	b.sel = a.git.blocks[changeID(b.ch)]
+	b.stale = b.current && b.sel.Mask != "" && (b.sel.Digest != v.digest || len(b.sel.Mask) != n)
+	b.mask = b.sel.Mask
+	if !b.current || b.stale || b.mask == "" {
+		bit := "0"
+		if b.current && !b.stale && a.git.isIncluded(b.ch) {
+			bit = "1"
+		}
+		b.mask = strings.Repeat(bit, n)
+	}
+	return b
+}
+
+// workingDiffView is a working tree file's diff, with a checkbox on each
+// block to commit it alone, as IntelliJ's.
+func (a *App) workingDiffView(v *gitDiffTab) ui.Element {
+	if v.hash != "" || v.rev != "" || v.staged || len(v.hunks) == 0 || v.digest == "" {
+		return editor.DiffView(v.state).Style(s.Grow(1), s.Width(s.Fill))
+	}
+	// moved counts the times the diff's view moved, for the blocks'
+	// checkboxes to follow it.
+	moved := ui.NewSignal(0)
+	before := v.state.OnView
+	v.state.OnView = func() {
+		if before != nil {
+			before()
+		}
+		moved.Set(moved.Peek() + 1)
+	}
+	ui.OnCleanup(func() { v.state.OnView = before })
+	state := func() blockState { a.track(); return a.blockState(v) }
 	var view ui.Element
-	ui.Column(c).Grow(1).FillWidth().Children(func() {
-		i := slices.IndexFunc(a.git.changes, func(ch git.Change) bool { return ch.Root == v.root && ch.Path == v.name })
-		current := i >= 0
-		ch := git.Change{Root: v.root, Path: v.name}
-		if current {
-			ch = a.git.changes[i]
-		}
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
 		n := len(v.hunks)
-		sel := a.git.blocks[changeID(ch)]
-		stale := current && sel.Mask != "" && (sel.Digest != v.digest || len(sel.Mask) != n)
-		mask := sel.Mask
-		if !current || stale || mask == "" {
-			bit := "0"
-			if current && !stale && a.git.isIncluded(ch) {
-				bit = "1"
-			}
-			mask = strings.Repeat(bit, n)
-		}
-		ui.Row(c).FillWidth().Height(25).Padding(0, 8).Gap(8).AlignItems(ui.Center).Background(theme.Of(c).Toolbar).Children(func() {
-			ui.Text(c, workspace.RelPath(a.realRoot, filepath.Join(v.root, v.name))).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).TextColor(theme.Of(c).Muted)
-			switch {
-			case stale:
-				ui.Button(c, locales.DiffReviewAgain()).OnClick(func() {
-					delete(a.git.blocks, changeID(ch))
-					a.git.included[changeID(ch)] = false
-					a.showGitDiff(ch, false)
-				})
-			case current:
-				all := strings.Count(mask, "1") == n
-				box := ui.Checkbox(c, &all, locales.DiffCurrentVersion()).Disabled(a.git.busy || ch.Status() == '!')
-				if sel.Mask != "" {
-					box.Mixed()
+		ui.Row().Style(s.Width(s.Fill), s.Height(25), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Background(theme.Of().Toolbar)).Children(func() {
+			ui.Text(a.text(func() string { return workspace.RelPath(a.realRoot, filepath.Join(v.root, v.name)) })).Style(s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0), s.TextColor(theme.Of().Muted))
+			on(a, func() int {
+				b := a.blockState(v)
+				switch {
+				case b.stale:
+					return 1
+				case b.current:
+					return 2
 				}
-				box.OnClick(func() { a.toggleIncluded([]git.Change{ch}) })
-				ui.Text(c, fmt.Sprintf(locales.DiffBlockCount(), n, strings.Count(mask, "1"))).TextColor(theme.Of(c).Muted)
-			}
+				return 0
+			}, func(mode int) {
+				switch mode {
+				case 1:
+					ui.Button(locales.DiffReviewAgain()).OnClick(a.do(func() {
+						ch := a.blockState(v).ch
+						delete(a.git.blocks, changeID(ch))
+						a.git.included[changeID(ch)] = false
+						a.showGitDiff(ch, false)
+					}))
+				case 2:
+					all := bindFunc(a, func() ui.CheckState {
+						b := a.blockState(v)
+						switch {
+						case b.sel.Mask != "":
+							return ui.CheckMixed
+						case strings.Count(b.mask, "1") == n:
+							return ui.CheckOn
+						}
+						return ui.CheckOff
+					}, func(ui.CheckState) { a.toggleIncluded([]git.Change{a.blockState(v).ch}) })
+					ui.CheckboxState(all, locales.DiffCurrentVersion()).Disabled(a.flag(func() bool { return a.git.busy || a.blockState(v).ch.Status() == '!' }))
+					ui.Text(a.text(func() string {
+						return fmt.Sprintf(locales.DiffBlockCount(), n, strings.Count(a.blockState(v).mask, "1"))
+					})).Style(s.TextColor(theme.Of().Muted))
+				}
+			})
 		})
-		box := ui.Box(c).Grow(1).FillWidth().Clip()
-		box.Children(func() {
-			view = editor.DiffView(c, v.state).Fill()
-			if !current || ch.Status() == '!' || a.git.busy {
-				return
-			}
-			share := v.state.SplitPercent
-			if share == 0 {
-				share = 50
-			}
+		ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.Overflow(s.Clip)).Children(func() {
+			view = editor.DiffView(v.state).Style(s.Width(s.Fill), s.Height(s.Fill))
 			for index, h := range v.hunks {
-				y := v.state.LineTop(editor.DiffNew, h.NewStart)
-				if h.OldEnd > h.OldStart {
-					y = min(y, v.state.LineTop(editor.DiffOld, h.OldStart))
-				}
-				y -= v.state.ScrollY()
-				if y < 0 || y >= v.state.ViewportHeight() {
-					continue
-				}
-				row := ui.Row(c.Key(index)).Absolute().Top(float32(y)).Gap(1).AlignItems(ui.Center).Background(theme.Of(c).TabBar).Radius(2)
-				if v.state.Layout == editor.DiffSplit {
-					row.RightPercent(100 - share)
-				} else {
-					row.Right(12)
-				}
-				row.Children(func() {
-					// A rename, creation or deletion also changes the directory entry.
-					// Whole-file rollback owns those operations.
-					if v.patch.OldName == v.name && v.patch.NewName == v.name {
-						tip := fmt.Sprintf(locales.DiffRollbackBlock(), index+1)
-						widget.GlyphButton(c, glyph.Forward, tip, tip, false, false).OnClick(func() { a.confirmBlockRollback(v, index) })
+				top := func() float64 {
+					moved.Get()
+					y := v.state.LineTop(editor.DiffNew, h.NewStart)
+					if h.OldEnd > h.OldStart {
+						y = min(y, v.state.LineTop(editor.DiffOld, h.OldStart))
 					}
-					tip := fmt.Sprintf(locales.DiffIncludeBlock(), index+1)
-					checked := mask[index] == '1'
-					ui.Checkbox(c, &checked, "").Label(tip).Tooltip(tip).KeepFocus().OnClick(func() { a.toggleBlock(ch, v, index, mask) })
+					return y - v.state.ScrollY()
+				}
+				shown := func() bool {
+					b := state()
+					if !b.current || b.ch.Status() == '!' || a.git.busy {
+						return false
+					}
+					y := top()
+					return y >= 0 && y < v.state.ViewportHeight()
+				}
+				ui.Show(shown, func() {
+					right := func() s.Length {
+						moved.Get()
+						if v.state.Layout != editor.DiffSplit {
+							return 12
+						}
+						share := v.state.SplitPercent
+						if share == 0 {
+							share = 50
+						}
+						return s.Percent(100 - share)
+					}
+					row := ui.Row().Style(s.Position(s.Absolute), s.Top(func() float32 { return float32(top()) }), s.Right(right), s.Gap(1), s.Align(s.Center), s.Background(theme.Of().TabBar), s.Radius(2))
+					row.Children(func() {
+						// A rename, creation or deletion also changes the directory entry.
+						// Whole-file rollback owns those operations.
+						if v.patch.OldName == v.name && v.patch.NewName == v.name {
+							tip := fmt.Sprintf(locales.DiffRollbackBlock(), index+1)
+							widget.GlyphButton(glyph.Forward, tip, tip, false, false).OnClick(a.do(func() { a.confirmBlockRollback(v, index) }))
+						}
+						tip := fmt.Sprintf(locales.DiffIncludeBlock(), index+1)
+						checked := bindFunc(a, func() bool {
+							mask := a.blockState(v).mask
+							return index < len(mask) && mask[index] == '1'
+						}, func(bool) {
+							b := a.blockState(v)
+							a.toggleBlock(b.ch, v, index, b.mask)
+						})
+						ui.Checkbox(checked, "").Label(tip).Tooltip(tip).KeepFocus()
+					})
 				})
 			}
 		})

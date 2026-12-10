@@ -97,6 +97,7 @@ func TestInstallingRipgrepFromSettingsShowsFailureAndRemoves(t *testing.T) {
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	h.a.touch() // as the install job does once it is done
 	for range 2 {
 		st.Frame()
 	}

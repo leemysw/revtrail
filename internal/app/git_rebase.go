@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/git"
@@ -23,7 +24,6 @@ type rebaseDialog struct {
 	from, label string
 	steps       []git.RebaseStep
 	sel         int
-	list        ui.ListState
 	loading     bool
 	err         string
 }
@@ -135,16 +135,17 @@ func (a *App) fixupCommit(cm git.Commit, prefix string) {
 	a.showCommitNavigator()
 }
 
-func (a *App) rebaseModal(c *ui.Context) {
+func (a *App) rebaseModal() {
 	d := a.git.rebase
 	if d == nil {
 		return
 	}
-	pal := theme.Of(c)
 	dismiss := func() { a.git.rebase = nil }
-	squashFirst := len(d.steps) > 0 && (d.steps[0].Action == git.RebaseSquash || d.steps[0].Action == git.RebaseFixup)
+	squashFirst := func() bool {
+		return len(d.steps) > 0 && (d.steps[0].Action == git.RebaseSquash || d.steps[0].Action == git.RebaseFixup)
+	}
 	start := func() {
-		if d.loading || d.err != "" || len(d.steps) == 0 || squashFirst {
+		if d.loading || d.err != "" || len(d.steps) == 0 || squashFirst() {
 			return
 		}
 		a.git.rebase = nil
@@ -156,65 +157,99 @@ func (a *App) rebaseModal(c *ui.Context) {
 			d.sel = j
 		}
 	}
-	modal(c, locales.GitRebaseTitle(), 720, 480, dismiss, nil, func() {
-		modalHeader(c, locales.GitRebaseTitle(), fmt.Sprintf(locales.GitRebaseDetail(), d.label), dismiss)
-		switch {
-		case d.loading:
-			modalHint(c, locales.MsgLoading())
-			return
-		case d.err != "":
-			modalHint(c, d.err)
-			return
-		case len(d.steps) == 0:
-			modalHint(c, locales.MsgNoCommits())
-			return
-		}
-		d.sel = min(d.sel, len(d.steps)-1)
-		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-			for _, act := range rebaseActions {
-				b := ui.Button(c, rebaseActionLabel(act))
-				if d.steps[d.sel].Action == act {
-					b.Background(pal.ListSelection)
-				}
-				b.OnClick(func() { d.steps[d.sel].Action = act })
+	a.modal(locales.GitRebaseTitle(), 720, 480, dismiss, nil, func() {
+		a.modalHeader(locales.GitRebaseTitle(), fmt.Sprintf(locales.GitRebaseDetail(), d.label), dismiss)
+		on(a, func() string {
+			switch {
+			case d.loading:
+				return locales.MsgLoading()
+			case d.err != "":
+				return d.err
+			case len(d.steps) == 0:
+				return locales.MsgNoCommits()
 			}
-			ui.Box(c).Grow(1)
-			ui.Button(c, locales.GitMoveUp()).Disabled(d.sel == 0).OnClick(func() { move(-1) })
-			ui.Button(c, locales.GitMoveDown()).Disabled(d.sel == len(d.steps)-1).OnClick(func() { move(1) })
+			return ""
+		}, func(msg string) {
+			if msg != "" {
+				modalHint(msg)
+				return
+			}
+			a.rebaseSteps(d, move)
 		})
-		ui.Column(c).Grow(1).FillWidth().MinHeight(0).Border(1, pal.Hairline).Radius(5).Clip().Children(func() {
-			ui.List(c, &d.list, len(d.steps), func(i int) {
-				s := d.steps[i]
-				row := ui.Row(c).FillWidth().Padding(5, 8).Gap(10).AlignItems(ui.Center).Label(s.Commit.Subject)
-				if i == d.sel {
-					row.Background(pal.ListSelection)
-				}
-				row.OnClick(func() { d.sel = i })
-				row.Children(func() {
-					label := ui.Text(c, rebaseActionLabel(s.Action)).Width(90).SingleLine().Bold()
-					subject := ui.Text(c, firstLine(s.Message)).SingleLine().Grow(1).Shrink(1)
-					switch s.Action {
-					case git.RebaseDrop:
-						label.TextColor(a.edTheme.Deleted)
-						subject.TextColor(pal.Muted)
-					case git.RebasePick:
-						label.TextColor(pal.Muted)
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+			a.when(squashFirst, func() {
+				ui.Text(locales.GitRebaseFirstSquash()).Style(style.TextColor(a.edTheme.Deleted), style.FontSize(widget.FontSize(11)))
+			})
+			ui.Box().Style(style.Grow(1))
+			ui.Button(locales.Cancel()).OnClick(a.do(dismiss))
+			ui.PrimaryButton(locales.GitRebaseStart()).Disabled(a.flag(func() bool { return squashFirst() || a.git.busy })).OnClick(a.do(start))
+		})
+	})
+}
+
+// rebaseStepRow is a commit of the rebase as the list shows it.
+type rebaseStepRow struct {
+	i      int
+	hash   string
+	action git.RebaseAction
+}
+
+// rebaseSteps are the rebase's commits, with what to do with the chosen
+// one over them and its message, while it is reworded, under them.
+func (a *App) rebaseSteps(d *rebaseDialog, move func(int)) {
+	pal := theme.Of()
+	d.sel = min(d.sel, len(d.steps)-1)
+	ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center)).Children(func() {
+		for _, act := range rebaseActions {
+			chosen := a.flag(func() bool { return d.sel < len(d.steps) && d.steps[d.sel].Action == act })
+			ui.Button(rebaseActionLabel(act)).Style(style.When(chosen, style.Background(pal.ListSelection))).OnClick(a.do(func() { d.steps[d.sel].Action = act }))
+		}
+		ui.Box().Style(style.Grow(1))
+		ui.Button(locales.GitMoveUp()).Disabled(a.flag(func() bool { return d.sel == 0 })).OnClick(a.do(func() { move(-1) }))
+		ui.Button(locales.GitMoveDown()).Disabled(a.flag(func() bool { return d.sel == len(d.steps)-1 })).OnClick(a.do(func() { move(1) }))
+	})
+	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.BorderWidth(1), style.BorderColor(pal.Hairline), style.Radius(5), style.Overflow(style.Clip)).Children(func() {
+		rows := func() []rebaseStepRow {
+			a.track()
+			out := make([]rebaseStepRow, len(d.steps))
+			for i, st := range d.steps {
+				out[i] = rebaseStepRow{i, st.Commit.Hash, st.Action}
+			}
+			return out
+		}
+		ui.List(rows, func(r rebaseStepRow) rebaseStepRow { return r }, func(r rebaseStepRow, _ ui.ListRow) {
+			st := d.steps[r.i]
+			chosen := a.flag(func() bool { return r.i == d.sel })
+			row := ui.Row().Style(style.Width(style.Fill), style.Padding(5, 8), style.Gap(10), style.Align(style.Center), style.When(chosen, style.Background(pal.ListSelection))).Label(st.Commit.Subject)
+			row.OnClick(a.do(func() { d.sel = r.i }))
+			row.Children(func() {
+				label := ui.Text(rebaseActionLabel(st.Action)).Style(style.Width(90), style.SingleLine(true), style.FontWeight(style.Bold))
+				subject := ui.Text(a.text(func() string {
+					if r.i < len(d.steps) {
+						return firstLine(d.steps[r.i].Message)
 					}
-					ui.Text(c, s.Commit.Short).SingleLine().TextColor(pal.Muted).FontSize(widget.FontSize(c, 11))
-				})
-			}).Grow(1).FillWidth()
-		})
-		if s := &d.steps[d.sel]; s.Action == git.RebaseReword {
-			ui.TextArea(c.Key(s.Commit.Hash), &s.Message).FillWidth().Height(110).Label(locales.GitActionReword())
+					return ""
+				})).Style(style.SingleLine(true), style.Grow(1), style.Shrink(1))
+				switch st.Action {
+				case git.RebaseDrop:
+					label.Style(style.TextColor(a.edTheme.Deleted))
+					subject.Style(style.TextColor(pal.Muted))
+				case git.RebasePick:
+					label.Style(style.TextColor(pal.Muted))
+				}
+				ui.Text(st.Commit.Short).Style(style.SingleLine(true), style.TextColor(pal.Muted), style.FontSize(widget.FontSize(11)))
+			})
+		}).Style(style.Grow(1), style.Width(style.Fill))
+	})
+	on(a, func() *git.RebaseStep {
+		if d.sel >= 0 && d.sel < len(d.steps) && d.steps[d.sel].Action == git.RebaseReword {
+			return &d.steps[d.sel]
 		}
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			if squashFirst {
-				ui.Text(c, locales.GitRebaseFirstSquash()).TextColor(a.edTheme.Deleted).FontSize(widget.FontSize(c, 11))
-			}
-			ui.Box(c).Grow(1)
-			ui.Button(c, locales.Cancel()).OnClick(dismiss)
-			ui.PrimaryButton(c, locales.GitRebaseStart()).Disabled(squashFirst || a.git.busy).OnClick(start)
-		})
+		return nil
+	}, func(st *git.RebaseStep) {
+		if st != nil {
+			ui.TextArea(bind(a, &st.Message, nil)).Style(style.Width(style.Fill), style.Height(110)).Label(locales.GitActionReword())
+		}
 	})
 }
 

@@ -50,6 +50,7 @@ var commandMessages = map[string]string{
 	"Go to File":                      "msgOpenQuickly",
 	"Recent Files":                    "commandRecentFiles",
 	"Copy Path":                       "commandCopyPath",
+	"Copy Path From Content Root":     "commandCopyPathFromContentRoot",
 	"Select in Project View":          "tabSelectInProject",
 	"Update Project":                  "commandUpdateProject",
 	"Go to Symbol":                    "commandSearchWorkspaceSymbols",

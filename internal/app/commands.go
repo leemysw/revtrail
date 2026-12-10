@@ -83,7 +83,7 @@ func buildCommands() []command {
 		{"Git: Unshallow Repository", "", "", 0, 0, func(a *App) { a.gitUnshallow() }},
 		{"Git: Pull", "", "", 0, 0, func(a *App) { a.gitPull() }},
 		{"Git: Push", "Shift+Cmd+", "K", ui.Shift | ui.Cmd, ui.KeyK, func(a *App) { a.reviewPush() }},
-		{"Git: Switch Branch…", "", "", 0, 0, func(a *App) { a.openBranchPicker(a.git.picker.anchor) }},
+		{"Git: Switch Branch…", "", "", 0, 0, func(a *App) { a.openBranchPicker() }},
 		{"Git: Continue Operation", "", "", 0, 0, func(a *App) { a.continueGitOp() }},
 		{"Git: Skip Operation", "", "", 0, 0, func(a *App) { a.skipGitOp() }},
 		{"Git: Abort Operation", "", "", 0, 0, func(a *App) { a.abortGitOp() }},
@@ -225,6 +225,7 @@ func buildCommands() []command {
 	}
 	cmds = append(cmds,
 		command{"Copy Path", "", "", 0, 0, func(a *App) { a.copyActivePath() }},
+		command{"Copy Path From Content Root", "", "", 0, 0, func(a *App) { a.copyActiveRootPath() }},
 		command{"Select in Project View", "", "", 0, 0, func(a *App) { a.selectActiveInProject() }},
 		command{"Update Project", "", "", 0, 0, func(a *App) { a.reviewUpdate() }},
 	)

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/avatar"
@@ -119,33 +120,37 @@ func (a *App) fetchAvatar(e *avatarEntry, key string) {
 // personAvatar is the picture of someone, size DIPs across, as Peek's:
 // the picture cut to a circle, else the initials Avatar draws for its
 // own size, scaled to this one.
-func (a *App) personAvatar(c *ui.Context, name, email string, size float32) ui.Element {
-	box := ui.Box(c.Key("avatar:"+email)).Size(size, size).Shrink(0).Radius(size / 2).Role(ui.RoleImage).Label(name)
-	if bm := a.avatarOf(email); bm != nil {
-		return box.Clip().Children(func() {
-			ui.Image(c, bm).Fit(ui.Cover).Size(size, size)
+func (a *App) personAvatar(name, email string, size float32) ui.Element {
+	c := ui.Current()
+	box := ui.Box().Key("avatar:"+email).Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Radius(size/2), s.Overflow(s.Clip)).Role(ui.RoleImage).Label(name)
+	return box.Children(func() {
+		on(a, func() *ui.Bitmap { return a.avatarOf(email) }, func(bm *ui.Bitmap) {
+			if bm != nil {
+				ui.Image(bm).Fit(ui.Cover).Style(s.Width(size), s.Height(size))
+				return
+			}
+			own := ui.Untrack(c.Theme).FontSize * 2.25
+			k, off := size/own, (size-own)/2
+			ui.Avatar(name, nil).Style(s.Position(s.Absolute), s.Left(off), s.Top(off), s.Scale(k))
 		})
-	}
-	own := c.Theme().FontSize * 2.25
-	k, off := size/own, (size-own)/2
-	return box.Children(func() { ui.Avatar(c, name, nil).Absolute().Left(off).Top(off).Scale(k, k) })
+	})
 }
 
 // personLine is someone of a commit in its tab: their picture, their
 // name with their part where they are not the author, and under it detail.
-func (a *App) personLine(c *ui.Context, p git.Person, role, detail string) {
-	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-		a.personAvatar(c, p.Name, p.Email, 24)
-		ui.Column(c).Grow(1).Shrink(1).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, p.Name).Bold().SingleLine()
+func (a *App) personLine(p git.Person, role, detail string) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+		a.personAvatar(p.Name, p.Email, 24)
+		ui.Column().Style(s.Grow(1), s.Shrink(1)).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text(p.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 				if role != "" {
-					ui.Text(c, role).TextColor(theme.Of(c).Muted).Background(theme.Of(c).Pill).Padding(0, 5).Radius(4).SingleLine()
+					ui.Text(role).Style(s.TextColor(theme.Of().Muted), s.Background(theme.Of().Pill), s.Padding(0, 5), s.Radius(4), s.SingleLine(true))
 				} else {
-					ui.Text(c, p.Email).TextColor(theme.Of(c).Muted).SingleLine().Shrink(1)
+					ui.Text(p.Email).Style(s.TextColor(theme.Of().Muted), s.SingleLine(true), s.Shrink(1))
 				}
 			})
-			ui.Text(c, detail).TextColor(theme.Of(c).Muted).SingleLine()
+			ui.Text(detail).Style(s.TextColor(theme.Of().Muted), s.SingleLine(true))
 		})
 	})
 }

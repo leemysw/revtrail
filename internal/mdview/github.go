@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -38,6 +39,7 @@ const (
 var imageSlots = make(chan struct{}, 6)
 
 type cachedImage struct {
+	ready    *ui.Signal[bool] // src is loaded
 	src      ui.ImageSource
 	err      error
 	loading  bool
@@ -49,32 +51,81 @@ type codeLinkCache struct {
 	ok   bool
 }
 
-func (s *State) renderBlock(c *ui.Context, docPath string, untitled bool, host Host, md *parser.Document, i int) bool {
+func (s *State) renderBlock(docPath string, untitled bool, host Host, md *parser.Document, i int) bool {
 	b := md.Block(i)
-	s.mark(c, md.Source(), b.Start)
-	if s.inDetails && b.Parent <= 0 {
-		src := strings.ToLower(md.Lines(i))
-		if b.Kind == parser.HTMLBlock && strings.Contains(src, "</details>") {
-			s.inDetails = false
-			if strings.TrimSpace(strings.ReplaceAll(src, "</details>", "")) == "" {
+	s.mark(md, i)
+	if b.Parent <= 0 {
+		if opener, ok := detailsAround(md, i); ok {
+			src := strings.ToLower(md.Lines(i))
+			if b.Kind == parser.HTMLBlock && strings.Contains(src, "</details>") && strings.TrimSpace(strings.ReplaceAll(src, "</details>", "")) == "" {
 				return true
 			}
-		} else if s.folded {
+			// A block between an HTML block's <details> and its </details>
+			// shows while the details are open.
+			ui.Show(s.detailsOpen(s.foldKey(md.Block(opener).Start), false), func() {
+				ui.Column().Style(style.Width(style.Fill)).Children(func() {
+					markdown.View(md.Lines(i), s.plainOptions()).Style(style.Width(style.Fill))
+				})
+			})
 			return true
 		}
 	}
 	switch b.Kind {
 	case parser.HTMLBlock:
-		return s.renderHTML(c, docPath, untitled, host, md.Lines(i), fmt.Sprint(b.Start))
+		return s.renderHTML(docPath, untitled, host, md.Lines(i), fmt.Sprint(b.Start))
 	case parser.Paragraph:
 		imgs, ok := linkedImages(md.Inlines(i))
 		if !ok {
 			return false
 		}
-		s.imageRow(c, docPath, untitled, host, imgs, ui.Start)
+		s.imageRow(docPath, untitled, host, imgs, style.Start)
 		return true
 	}
 	return false
+}
+
+// detailsAround returns the top-level HTML block before block i that
+// opens a <details> it does not close, when no block between them closes
+// it: i is then inside the details.
+func detailsAround(md *parser.Document, i int) (int, bool) {
+	for j := i - 1; j >= 0; j-- {
+		b := md.Block(j)
+		if b.Parent > 0 || b.Kind != parser.HTMLBlock {
+			continue
+		}
+		src := strings.ToLower(md.Lines(j))
+		opens, closes := strings.Count(src, "<details"), strings.Count(src, "</details>")
+		switch {
+		case opens > closes:
+			return j, true
+		case closes > 0:
+			return 0, false
+		}
+	}
+	return 0, false
+}
+
+// foldKey is the key of the <details> an HTML block starting at start
+// leaves open, as renderHTML made it.
+func (s *State) foldKey(start int) string {
+	if k, ok := s.folds[start]; ok {
+		return k
+	}
+	return "fold/" + strconv.Itoa(start)
+}
+
+// plainOptions are the document's options without its own blocks, for a
+// block shown inside folded details.
+func (s *State) plainOptions() *markdown.Options {
+	o := s.Options
+	if s.plain == nil {
+		s.plain = &markdown.Options{
+			Extensions: o.Extensions, LoadImage: o.LoadImage, OnLink: o.OnLink, LinkMenu: o.LinkMenu,
+			CodeLink: o.CodeLink, Math: o.Math, InlineMath: o.InlineMath, Code: o.Code,
+		}
+	}
+	s.plain.Theme = o.Theme
+	return s.plain
 }
 
 type htmlImage struct {
@@ -118,7 +169,7 @@ type htmlRender struct {
 	host     Host
 	key      string
 	n        int
-	lastOpen bool
+	lastKey  string // the last <details> it made
 }
 
 func (r *htmlRender) next() string {
@@ -126,7 +177,7 @@ func (r *htmlRender) next() string {
 	return r.key + "/" + strconv.Itoa(r.n)
 }
 
-func (s *State) renderHTML(c *ui.Context, docPath string, untitled bool, host Host, src, key string) bool {
+func (s *State) renderHTML(docPath string, untitled bool, host Host, src, key string) bool {
 	if s.html == nil {
 		s.html = map[string][]*html.Node{}
 	}
@@ -143,10 +194,15 @@ func (s *State) renderHTML(c *ui.Context, docPath string, untitled bool, host Ho
 		return false
 	}
 	r := &htmlRender{state: s, docPath: docPath, untitled: untitled, host: host, key: key}
-	ui.Column(c.Key(key)).FillWidth().Gap(8).Children(func() { r.blocks(c, nodes, ui.Start) })
+	ui.Column().Key(key).Style(style.Width(style.Fill), style.Gap(8)).Children(func() { r.blocks(nodes, style.Start) })
 	lower := strings.ToLower(src)
-	if strings.Count(lower, "<details") > strings.Count(lower, "</details>") {
-		s.inDetails, s.folded = true, !r.lastOpen
+	if strings.Count(lower, "<details") > strings.Count(lower, "</details>") && r.lastKey != "" {
+		// The blocks up to its </details> fold with it (renderBlock).
+		if s.folds == nil {
+			s.folds = map[int]string{}
+		}
+		start, _ := strconv.Atoi(key)
+		s.folds[start] = r.lastKey
 	}
 	return true
 }
@@ -154,11 +210,11 @@ func (s *State) renderHTML(c *ui.Context, docPath string, untitled bool, host Ho
 var htmlInline = map[string]bool{"a": true, "img": true, "b": true, "strong": true, "i": true, "em": true, "code": true, "span": true, "br": true,
 	"sub": true, "sup": true, "kbd": true, "s": true, "del": true, "strike": true, "ins": true, "mark": true, "small": true, "picture": true, "source": true, "u": true}
 
-func (r *htmlRender) blocks(c *ui.Context, nodes []*html.Node, align ui.Align) {
+func (r *htmlRender) blocks(nodes []*html.Node, align style.Alignment) {
 	var run []*html.Node
 	flush := func() {
 		if len(run) > 0 {
-			r.inline(c, run, align)
+			r.inline(run, align)
 			run = nil
 		}
 	}
@@ -170,7 +226,7 @@ func (r *htmlRender) blocks(c *ui.Context, nodes []*html.Node, align ui.Align) {
 			run = append(run, n)
 		case n.Type == html.ElementNode:
 			flush()
-			r.block(c, n, align)
+			r.block(n, align)
 		}
 	}
 	flush()
@@ -193,51 +249,44 @@ func attr(n *html.Node, key string) string {
 	return ""
 }
 
-func htmlAlign(n *html.Node, align ui.Align) ui.Align {
+func htmlAlign(n *html.Node, align style.Alignment) style.Alignment {
 	if n.Data == "center" {
-		return ui.Center
+		return style.Center
 	}
 	switch strings.ToLower(attr(n, "align")) {
 	case "center", "middle":
-		return ui.Center
+		return style.Center
 	case "right":
-		return ui.End
+		return style.End
 	case "left":
-		return ui.Start
+		return style.Start
 	}
 	return align
 }
 
-func (r *htmlRender) block(c *ui.Context, n *html.Node, align ui.Align) {
+func (r *htmlRender) block(n *html.Node, align style.Alignment) {
 	align = htmlAlign(n, align)
 	switch n.Data {
 	case "script", "style", "head", "title", "meta", "link", "template":
 	case "h1", "h2", "h3", "h4", "h5", "h6":
-		r.markdown(c, strings.Repeat("#", int(n.Data[1]-'0'))+" "+inlineMarkdown(children(n)), align)
+		r.markdown(strings.Repeat("#", int(n.Data[1]-'0'))+" "+inlineMarkdown(children(n)), align)
 	case "hr":
-		r.markdown(c, "---", ui.Start)
+		r.markdown("---", style.Start)
 	case "pre":
-		r.markdown(c, "```\n"+strings.TrimRight(textOf(n), "\n")+"\n```", ui.Start)
+		r.markdown("```\n"+strings.TrimRight(textOf(n), "\n")+"\n```", style.Start)
 	case "ul", "ol", "table", "blockquote", "dl":
-		r.markdown(c, blockMarkdown(n, ""), align)
+		r.markdown(blockMarkdown(n, ""), align)
 	case "details":
-		r.details(c, n, align)
+		r.details(n, align)
 	default:
-		ui.Column(c.Key(r.next())).FillWidth().AlignItems(align).Gap(8).Children(func() { r.blocks(c, children(n), align) })
+		ui.Column().Key(r.next()).Style(style.Width(style.Fill), style.Align(align), style.Gap(8)).Children(func() { r.blocks(children(n), align) })
 	}
 }
 
-func (r *htmlRender) details(c *ui.Context, n *html.Node, align ui.Align) {
+func (r *htmlRender) details(n *html.Node, align style.Alignment) {
 	key := r.next()
-	s := r.state
-	if s.details == nil {
-		s.details = map[string]bool{}
-	}
-	open, set := s.details[key]
-	if !set {
-		open = hasAttr(n, "open")
-	}
-	r.lastOpen = open
+	open := r.state.detailsOpen(key, hasAttr(n, "open"))
+	r.lastKey = key
 	var summary []*html.Node
 	var rest []*html.Node
 	for _, ch := range children(n) {
@@ -247,25 +296,40 @@ func (r *htmlRender) details(c *ui.Context, n *html.Node, align ui.Align) {
 		}
 		rest = append(rest, ch)
 	}
-	ui.Column(c.Key(key)).FillWidth().Gap(8).Children(func() {
-		head := ui.ButtonBase(c.Key("summary")).FillWidth().Gap(6).AlignItems(ui.Center)
-		head.Cursor(ui.CursorPointer)
+	ui.Column().Key(key).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+		head := ui.ButtonBase().Key("summary").Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center), style.Cursor(style.CursorPointer))
 		head.Children(func() {
-			chevron := glyph.Draw(c, glyph.Chevron, 10, theme.Of(c).Muted)
-			if open {
-				chevron.Rotate(90)
-			}
+			glyph.Draw(glyph.Chevron, 10, theme.Of().Muted).Style(style.Rotate(func() float32 {
+				if open.Get() {
+					return 90
+				}
+				return 0
+			}))
 			text := strings.Join(strings.Fields(textOfNodes(summary)), " ")
 			if text == "" {
 				text = "Details"
 			}
-			ui.Text(c, text).Grow(1)
+			ui.Text(text).Style(style.Grow(1))
 		})
-		head.OnClick(func() { s.details[key] = !open })
-		if open {
-			ui.Column(c.Key("body")).FillWidth().Padding(0, 0, 0, 18).Gap(8).Children(func() { r.blocks(c, rest, align) })
-		}
+		head.OnClick(func() { open.Update(func(v bool) bool { return !v }) })
+		ui.Show(open, func() {
+			ui.Column().Key("body").Style(style.Width(style.Fill), style.Padding(0, 0, 0, 18), style.Gap(8)).Children(func() { r.blocks(rest, align) })
+		})
 	})
+}
+
+// detailsOpen returns whether the <details> of key shows its body,
+// starting as open says.
+func (s *State) detailsOpen(key string, open bool) *ui.Signal[bool] {
+	if s.details == nil {
+		s.details = map[string]*ui.Signal[bool]{}
+	}
+	if v := s.details[key]; v != nil {
+		return v
+	}
+	v := ui.NewSignal(open)
+	s.details[key] = v
+	return v
 }
 
 func hasAttr(n *html.Node, key string) bool {
@@ -277,23 +341,23 @@ func hasAttr(n *html.Node, key string) bool {
 	return false
 }
 
-func (r *htmlRender) inline(c *ui.Context, run []*html.Node, align ui.Align) {
+func (r *htmlRender) inline(run []*html.Node, align style.Alignment) {
 	if imgs, ok := htmlImages(run, ""); ok && len(imgs) > 0 {
-		r.state.imageRow(c, r.docPath, r.untitled, r.host, imgs, align)
+		r.state.imageRow(r.docPath, r.untitled, r.host, imgs, align)
 		return
 	}
 	md := strings.TrimSpace(inlineMarkdown(run))
 	if md == "" {
 		return
 	}
-	r.markdown(c, md, align)
+	r.markdown(md, align)
 }
 
-func (r *htmlRender) markdown(c *ui.Context, src string, align ui.Align) {
-	ui.Column(c.Key(r.next())).FillWidth().AlignItems(align).Children(func() {
-		v := markdown.View(c, src, r.innerOptions())
-		if align == ui.Start {
-			v.FillWidth()
+func (r *htmlRender) markdown(src string, align style.Alignment) {
+	ui.Column().Key(r.next()).Style(style.Width(style.Fill), style.Align(align)).Children(func() {
+		v := markdown.View(src, r.innerOptions())
+		if align == style.Start {
+			v.Style(style.Width(style.Fill))
 		}
 	})
 }
@@ -501,19 +565,19 @@ func textOfNodes(nodes []*html.Node) string {
 	return sb.String()
 }
 
-func (s *State) imageRow(c *ui.Context, docPath string, untitled bool, host Host, imgs []htmlImage, align ui.Align) {
-	ui.Row(c).FillWidth().Wrap().Gap(4).Justify(align).AlignItems(ui.End).Children(func() {
+func (s *State) imageRow(docPath string, untitled bool, host Host, imgs []htmlImage, align style.Alignment) {
+	ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(4), style.Justify(align), style.Align(style.End)).Children(func() {
 		for i, im := range imgs {
-			el := s.imageView(c.Key(i), host, im)
+			el := s.imageView(host, im).Key(i)
 			if im.href != "" {
 				href := im.href
-				el.Cursor(ui.CursorPointer).Tooltip(href).OnClick(func() { s.OpenLink(docPath, untitled, href, host) })
+				el.Style(style.Cursor(style.CursorPointer)).Tooltip(href).OnClick(func() { s.OpenLink(docPath, untitled, href, host) })
 			}
 		}
 	})
 }
 
-func (s *State) imageView(c *ui.Context, host Host, im htmlImage) ui.Element {
+func (s *State) imageView(host Host, im htmlImage) ui.Element {
 	if s.images == nil {
 		s.images = map[string]*cachedImage{}
 	}
@@ -532,7 +596,7 @@ func (s *State) imageView(c *ui.Context, host Host, im htmlImage) ui.Element {
 					}
 				}
 			}
-			e = &cachedImage{}
+			e = &cachedImage{ready: ui.NewSignal(false)}
 			s.images[im.src] = e
 		}
 		e.loading = true
@@ -569,30 +633,31 @@ func (s *State) imageView(c *ui.Context, host Host, im htmlImage) ui.Element {
 					if err != nil {
 						e.failedAt = time.Now()
 					}
+					e.ready.Set(img != nil)
 				})
 			}
 		}()
 	}
-	box := ui.ButtonBase(c).Shrink(1).MinWidth(0).Label(im.alt)
+	box := ui.ButtonBase().Style(style.Shrink(1), style.MinWidth(0)).Label(im.alt)
 	box.Children(func() {
-		if e.src == nil {
+		ui.Show(e.ready, func() {
+			w, h := ui.ImageSize(e.src)
+			switch {
+			case im.w > 0 && im.h > 0:
+				w, h = im.w, im.h
+			case im.w > 0 && w > 0:
+				w, h = im.w, h*im.w/w
+			case im.h > 0 && h > 0:
+				w, h = w*im.h/h, im.h
+			}
+			ui.Image(func() ui.ImageSource { return e.src }).Fit(ui.Contain).Style(style.Width(w), style.Height(h), style.MaxWidth(850)).Label(im.alt)
+		}, func() {
 			alt := im.alt
 			if alt == "" {
 				alt = "image"
 			}
-			ui.Text(c, "["+alt+"]").FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted)
-			return
-		}
-		w, h := ui.ImageSize(e.src)
-		switch {
-		case im.w > 0 && im.h > 0:
-			w, h = im.w, im.h
-		case im.w > 0 && w > 0:
-			w, h = im.w, h*im.w/w
-		case im.h > 0 && h > 0:
-			w, h = w*im.h/h, im.h
-		}
-		ui.Image(c, e.src).Width(w).Height(h).MaxWidth(850).Fit(ui.Contain).Label(im.alt)
+			ui.Text("["+alt+"]").Style(style.FontSize(widget.FontSize(12)), style.TextColor(theme.Of().Muted))
+		})
 	})
 	return box
 }
@@ -647,12 +712,14 @@ func (s *State) LinkMenu(m *ui.Menu, docPath string, untitled bool, dest string,
 		return
 	}
 	if u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "mailto" {
-		if m.Item(locales.MdOpenLink()).Chosen() {
+		m.Item(locales.MdOpenLink()).OnClick(func() {
 			s.OpenLink(docPath, untitled, dest, host)
-		}
-		if m.Item(locales.MdCopyLink()).Chosen() && host.WriteClipboard != nil {
-			host.WriteClipboard(dest)
-		}
+		})
+		m.Item(locales.MdCopyLink()).OnClick(func() {
+			if host.WriteClipboard != nil {
+				host.WriteClipboard(dest)
+			}
+		})
 		m.Separator()
 		m.EditItems()
 		return
@@ -663,15 +730,19 @@ func (s *State) LinkMenu(m *ui.Menu, docPath string, untitled bool, dest string,
 	}
 	p, _, _, _, ok := ResolveTarget(docPath, untitled, root, dest)
 	if ok {
-		if m.Item(locales.MsgOpen()).Chosen() {
+		m.Item(locales.MsgOpen()).OnClick(func() {
 			s.OpenLink(docPath, untitled, dest, host)
-		}
-		if m.Item(locales.CommandCopyPath()).Chosen() && host.WriteClipboard != nil {
-			host.WriteClipboard(p)
-		}
-		if m.Item(locales.TabRevealInFinder()).Chosen() && host.ShowInFolder != nil {
-			host.ShowInFolder(p)
-		}
+		})
+		m.Item(locales.CommandCopyPath()).OnClick(func() {
+			if host.WriteClipboard != nil {
+				host.WriteClipboard(p)
+			}
+		})
+		m.Item(locales.TabRevealInFinder()).OnClick(func() {
+			if host.ShowInFolder != nil {
+				host.ShowInFolder(p)
+			}
+		})
 		m.Separator()
 	}
 	m.EditItems()

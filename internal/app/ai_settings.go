@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/commitai"
@@ -35,7 +36,7 @@ func aiClient(base string) (commitai.Client, error) {
 	return commitai.Client{BaseURL: base, Key: string(key)}, err
 }
 
-func (a *App) aiPane(c *ui.Context) {
+func (a *App) aiPane() {
 	s := a.settings.ai
 	if s == nil {
 		s = &aiSettings{base: a.cfg.AIBaseURL}
@@ -46,47 +47,45 @@ func (a *App) aiPane(c *ui.Context) {
 			a.fetchAIModels(s, false)
 		}
 	}
-	fieldWidth := func(e ui.Element) ui.Element { return e.WidthPercent(55).MaxWidth(330).Shrink(0) }
-	heading(c, locales.AiProvider())
-	card(c, func() {
-		labeled(c, locales.AiBaseURL(), "")
-		fieldWidth(ui.TextInput(c, &s.base)).Label(locales.AiBaseURL()).Disabled(s.loading)
+	fieldWidth := style.Of(style.Width(style.Percent(55)), style.MaxWidth(330), style.Shrink(0))
+	loading := a.flag(func() bool { return s.loading })
+	heading(locales.AiProvider())
+	card(func() {
+		labeled(locales.AiBaseURL(), "")
+		ui.TextInput(bind(a, &s.base, nil)).Label(locales.AiBaseURL()).Style(fieldWidth).Disabled(loading)
 	}, func() {
-		labeled(c, "API Key", locales.AiKeyHint())
-		key := fieldWidth(ui.TextInput(c, &s.key).Password()).Label("API Key").Disabled(s.loading)
-		if hint := a.savedKeyHint(s); hint != "" {
-			key.Placeholder(hint)
-		}
+		labeled("API Key", locales.AiKeyHint())
+		ui.TextInput(bind(a, &s.key, nil)).Password(true).Placeholder(a.text(func() string { return a.savedKeyHint(s) })).
+			Label("API Key").Style(fieldWidth).Disabled(loading)
 	}, func() {
-		ui.Box(c).Grow(1)
-		if s.loading {
-			ui.Spinner(c)
-		}
-		ui.Button(c, locales.AiLoadModels()).Disabled(s.loading).OnClick(func() { a.fetchAIModels(s, true) })
+		ui.Box().Style(style.Grow(1))
+		ui.Show(loading, func() { ui.Spinner() })
+		ui.Button(locales.AiLoadModels()).Disabled(loading).OnClick(a.do(func() { a.fetchAIModels(s, true) }))
 	})
-	if s.err != "" {
-		ui.Text(c, s.err).Wrap().TextColor(theme.Of(c).Err)
-	}
-	if a.cfg.AIBaseURL == "" || strings.TrimRight(strings.TrimSpace(s.base), "/") != a.cfg.AIBaseURL {
-		return
-	}
-	heading(c, locales.AiCommitModel())
-	card(c, func() {
-		labeled(c, locales.AiModel(), locales.AiModelHint())
-		fieldWidth(ui.Row(c)).Gap(6).AlignItems(ui.Center).Children(func() {
-			if ui.TextInput(c, &a.cfg.AIModel).Grow(1).MinWidth(0).Label(locales.AiModel()).Changed() {
-				a.settingsChanged()
-			}
-			if len(s.models) > 0 {
-				ui.Button(c, locales.MsgChoose()).Menu(func(m *ui.Menu) {
-					for _, id := range s.models {
-						if m.Item(id).Checked(a.cfg.AIModel == id).Chosen() {
-							a.cfg.AIModel = id
-							a.settingsChanged()
+	a.live(func() {
+		if s.err != "" {
+			ui.Text(s.err).Style(style.TextColor(theme.Of().Err))
+		}
+	})
+	a.when(func() bool {
+		return a.cfg.AIBaseURL != "" && strings.TrimRight(strings.TrimSpace(s.base), "/") == a.cfg.AIBaseURL
+	}, func() {
+		heading(locales.AiCommitModel())
+		card(func() {
+			labeled(locales.AiModel(), locales.AiModelHint())
+			ui.Row().Style(fieldWidth, style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.TextInput(bind(a, &a.cfg.AIModel, a.settingsChanged)).Label(locales.AiModel()).Style(style.Grow(1), style.MinWidth(0))
+				a.when(func() bool { return len(s.models) > 0 }, func() {
+					ui.Button(locales.MsgChoose()).Menu(func(m *ui.Menu) {
+						for _, id := range s.models {
+							m.Item(id).Checked(a.cfg.AIModel == id).OnClick(a.do(func() {
+								a.cfg.AIModel = id
+								a.settingsChanged()
+							}))
 						}
-					}
+					})
 				})
-			}
+			})
 		})
 	})
 }
@@ -140,7 +139,6 @@ func (a *App) fetchAIModels(s *aiSettings, save bool) {
 					a.settingsChanged()
 				}
 			}
-			a.host.RefreshSettings()
 		})
 	}()
 }

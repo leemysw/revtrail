@@ -10,13 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -78,7 +78,7 @@ func (a *App) runGoTask(kind tasks.Kind) {
 	ctx, cancel := context.WithCancel(a.wsCtx)
 	run := &taskRun{kind: kind, output: &tasks.Output{}, cancel: cancel, status: "taskRunning"}
 	a.task = run
-	gen, root, post := a.gen, a.root, a.post
+	gen, root, post, goEnv := a.gen, a.root, a.post, a.goEnv()
 	var pending atomic.Bool
 	run.output.Changed = func() {
 		if pending.CompareAndSwap(false, true) {
@@ -90,9 +90,9 @@ func (a *App) runGoTask(kind tasks.Kind) {
 		err := shellpath.Wait(ctx)
 		if err == nil {
 			var executable string
-			executable, err = exec.LookPath("go")
+			executable, err = goEnv.Go()
 			if err == nil {
-				err = tasks.Run(ctx, executable, root, kind, run.output)
+				err = tasks.Run(ctx, executable, root, goEnv.Environ(os.Environ()), kind, run.output)
 			}
 		}
 		post.Post(func() {
@@ -184,42 +184,60 @@ func (r *taskRun) outputLines() ([]string, bool) {
 	return r.lines, r.truncated
 }
 
-func (a *App) taskView(c *ui.Context) {
-	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).FillWidth().Padding(6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.TasksTitle()).Bold().Grow(1)
-			ui.Button(c, locales.TasksBuild()).Label(commandLabel("Go: Build Workspace")).OnClick(func() { a.runGoTask(tasks.Build) })
-			ui.Button(c, locales.TasksTest()).Label(commandLabel("Go: Test Workspace")).OnClick(func() { a.runGoTask(tasks.Test) })
-			if a.task != nil && a.task.status == "taskRunning" {
-				ui.Button(c, locales.TasksStop()).Label(commandLabel("Tasks: Stop")).OnClick(a.stopGoTask)
-			}
+func (a *App) taskView() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(6, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(locales.TasksTitle()).Style(s.FontWeight(s.Bold), s.Grow(1))
+			ui.Button(locales.TasksBuild()).Label(commandLabel("Go: Build Workspace")).OnClick(a.do(func() { a.runGoTask(tasks.Build) }))
+			ui.Button(locales.TasksTest()).Label(commandLabel("Go: Test Workspace")).OnClick(a.do(func() { a.runGoTask(tasks.Test) }))
+			a.when(func() bool { return a.task != nil && a.task.status == "taskRunning" }, func() {
+				ui.Button(locales.TasksStop()).Label(commandLabel("Tasks: Stop")).OnClick(a.do(a.stopGoTask))
+			})
 		})
-		run := a.task
-		if run == nil {
-			ui.Text(c, locales.TasksEmpty()).TextColor(theme.Of(c).Muted).Padding(12)
+		on(a, func() *taskRun { return a.task }, func(run *taskRun) {
+			if run == nil {
+				ui.Text(locales.TasksEmpty()).Style(s.TextColor(theme.Of().Muted), s.Padding(12))
+				return
+			}
+			a.taskRunView(run)
+		})
+	})
+}
+
+// taskRunView is the output of the task run, its locations linked.
+func (a *App) taskRunView(run *taskRun) {
+	ui.Text(a.text(func() string {
+		return "go " + strings.Join(run.kind.Args(), " ") + " — " + taskStatusLabel(run.status)
+	})).Style(s.FontSize(widget.FontSize(12)), s.Padding(4, 12))
+	a.when(func() bool { return run.err != nil && run.status == "taskFailed" }, func() {
+		ui.Text(a.text(func() string { return run.err.Error() })).Style(s.TextColor(theme.Of().Err), s.Padding(4, 12))
+	})
+	a.when(func() bool { _, truncated := run.outputLines(); return truncated }, func() {
+		ui.Text(locales.TasksTruncated()).Style(s.TextColor(theme.Of().Muted), s.Padding(4, 12))
+	})
+	type line struct {
+		i    int
+		text string
+	}
+	lines := func() []line {
+		a.track()
+		texts, _ := run.outputLines()
+		out := make([]line, len(texts))
+		for i, t := range texts {
+			out[i] = line{i, t}
+		}
+		return out
+	}
+	ui.List(lines, func(l line) int { return l.i }, func(l line, _ ui.ListRow) {
+		path, pos, linked := taskLocation(a.root, l.text)
+		if !linked {
+			ui.Text(l.text).Style(s.FontSize(widget.FontSize(12)), s.Padding(2, 12)).Selectable()
 			return
 		}
-		ui.Text(c, "go "+strings.Join(run.kind.Args(), " ")+" — "+taskStatusLabel(run.status)).FontSize(widget.FontSize(c, 12)).Padding(4, 12)
-		if run.err != nil && run.status == "taskFailed" {
-			ui.Text(c, run.err.Error()).TextColor(theme.Of(c).Err).Padding(4, 12)
-		}
-		lines, truncated := run.outputLines()
-		if truncated {
-			ui.Text(c, locales.TasksTruncated()).TextColor(theme.Of(c).Muted).Padding(4, 12)
-		}
-		ui.List(c, &a.taskList, len(lines), func(i int) {
-			line := lines[i]
-			path, pos, linked := taskLocation(a.root, line)
-			if linked {
-				row := ui.ButtonBase(c.Key(i)).Justify(ui.Start).FillWidth().Height(24).Padding(2, 12).Radius(4).Label(fmt.Sprintf("%s:%d:%d", path, pos.Line+1, pos.Col+1)).Tooltip(line)
-				if row.Hovered() {
-					row.Background(theme.Of(c).Pill)
-				}
-				row.OnClick(func() { a.openTaskLocation(path, pos) })
-				row.Children(func() { ui.Text(c, line).FontSize(widget.FontSize(c, 12)).SingleLine().TextColor(c.Theme().Accent) })
-			} else {
-				ui.Text(c.Key(i), line).FontSize(widget.FontSize(c, 12)).Padding(2, 12).Selectable()
-			}
-		}).Grow(1).FillWidth().Label(locales.TasksTitle())
-	})
+		row := ui.ButtonBase().Style(s.Justify(s.Start), s.Width(s.Fill), s.Height(24), s.Padding(2, 12), s.Radius(4), s.Hover(s.Background(theme.Of().Pill))).Label(fmt.Sprintf("%s:%d:%d", path, pos.Line+1, pos.Col+1)).Tooltip(l.text)
+		row.OnClick(a.do(func() { a.openTaskLocation(path, pos) }))
+		row.Children(func() {
+			ui.Text(l.text).Style(s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.TextColor(s.Palette.Accent))
+		})
+	}).Style(s.Grow(1), s.Width(s.Fill)).Label(locales.TasksTitle())
 }

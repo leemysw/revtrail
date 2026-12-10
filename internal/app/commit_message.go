@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/i18n"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/glyph"
@@ -18,55 +19,60 @@ import (
 	"revtrail/locales"
 )
 
-func (a *App) commitMessageActions(c *ui.Context, included int) {
+func (a *App) commitMessageActions(included func() int) {
 	history := locales.CommitMessageHistory()
-	b := toolWindowAction(c, glyph.CommitHistory, history, history+" (Ctrl+M)", 0, a.git.busy)
-	if b.Clicked() || (!a.git.busy && c.Shortcut(ui.Ctrl, ui.KeyM)) {
-		a.git.messageHistoryOpen = !a.git.messageHistoryOpen
-	}
-	ui.PopoverBase(c, b, &a.git.messageHistoryOpen, func(panel ui.Element) {
-		pal := theme.Of(c)
-		panel.Width(300).Padding(4).Background(pal.Popover).Radius(6).Border(1, pal.PopoverEdge)
-		ui.Scroll(c).FillWidth().MaxHeight(260).Children(func() {
-			ui.Column(c).FillWidth().Children(func() {
-				if len(a.git.messageHistory) == 0 {
-					ui.Text(c, locales.CommitHistoryEmpty()).Padding(7).TextColor(pal.Muted)
-				}
-				for _, msg := range a.git.messageHistory {
-					title, _, _ := strings.Cut(msg, "\n")
-					row := ui.ButtonBase(c.Key(msg)).FillWidth().Padding(5, 8).Radius(4).Label(title).Tooltip(msg)
-					if row.Hovered() {
-						row.Background(pal.Pill)
+	toggle := a.do(func() {
+		if !a.git.busy {
+			a.git.messageHistoryOpen = !a.git.messageHistoryOpen
+		}
+	})
+	b := toolWindowAction(glyph.CommitHistory, history, history+" (Ctrl+M)", 0, a.flag(func() bool { return a.git.busy })).OnClick(toggle)
+	ui.Shortcut(ui.Ctrl, ui.KeyM, toggle)
+	open := bind(a, &a.git.messageHistoryOpen, nil)
+	ui.PopoverBase(b, open, func(panel ui.Element) {
+		pal := theme.Of()
+		panel.Style(s.Width(300), s.Padding(4), s.Background(pal.Popover), s.Radius(6), s.BorderWidth(1), s.BorderColor(pal.PopoverEdge))
+		ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(260)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				a.live(func() {
+					if len(a.git.messageHistory) == 0 {
+						ui.Text(locales.CommitHistoryEmpty()).Style(s.Padding(7), s.TextColor(pal.Muted))
 					}
-					row.Children(func() { ui.Text(c, title).SingleLine().Ellipsis("…") })
-					row.OnClick(func() { a.git.message = msg; a.git.messageHistoryOpen = false })
-				}
+					for _, msg := range a.git.messageHistory {
+						title, _, _ := strings.Cut(msg, "\n")
+						row := ui.ButtonBase().Style(s.Width(s.Fill), s.Padding(5, 8), s.Radius(4), s.Hover(s.Background(pal.Pill))).Label(title).Tooltip(msg)
+						row.Children(func() { ui.Text(title).Style(s.SingleLine(true), s.Ellipsis("…")) })
+						row.OnClick(a.do(func() { a.git.message = msg; a.git.messageHistoryOpen = false }))
+					}
+				})
 			})
 		})
 	})
-	if a.git.generatingMessage {
-		ui.Spinner(c).Tooltip(locales.AiGenerating())
-		return
-	}
-	title := locales.AiGenerateCommit()
-	configured := a.cfg.AIBaseURL != "" && strings.TrimSpace(a.cfg.AIModel) != ""
-	disabled := a.git.busy || configured && included == 0 && !a.git.amend
-	tip := title
-	if !configured {
-		tip = locales.AiConfigure()
-	} else if included == 0 && !a.git.amend {
-		tip = locales.AiIncludeFirst()
-	}
-	generate := toolWindowAction(c, glyph.AISparkle, title, tip, 0, disabled)
-	if generate.Clicked() {
-		if !configured {
-			a.host.OpenSettings()
-			a.settingsGo("ai")
-			a.host.RefreshSettings()
+	a.live(func() {
+		if a.git.generatingMessage {
+			ui.Spinner().Tooltip(locales.AiGenerating())
 			return
 		}
-		a.generateCommitMessage()
-	}
+		title := locales.AiGenerateCommit()
+		configured := a.cfg.AIBaseURL != "" && strings.TrimSpace(a.cfg.AIModel) != ""
+		n := included()
+		disabled := a.git.busy || configured && n == 0 && !a.git.amend
+		tip := title
+		if !configured {
+			tip = locales.AiConfigure()
+		} else if n == 0 && !a.git.amend {
+			tip = locales.AiIncludeFirst()
+		}
+		toolWindowAction(glyph.AISparkle, title, tip, 0, disabled).OnClick(a.do(func() {
+			if !configured {
+				a.host.OpenSettings()
+				a.settingsGo("ai")
+				a.host.RefreshSettings()
+				return
+			}
+			a.generateCommitMessage()
+		}))
+	})
 }
 
 func (a *App) generateCommitMessage() {

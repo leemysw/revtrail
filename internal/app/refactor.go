@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -661,10 +662,11 @@ func (p *refactorPopup) move(dir int) {
 	}
 }
 
-func (a *App) refactorPopupView(c *ui.Context) {
+func (a *App) refactorPopupView() {
+	c := ui.Current()
 	p := a.refactorPopup
-	pal := theme.Of(c)
-	w, h := c.Size()
+	pal := theme.Of()
+	size := c.Size()
 	dismiss := func() { a.refactorPopup = nil }
 	choose := func(i int) {
 		if i >= 0 && i < len(p.items) && p.items[i].disabled == "" {
@@ -674,46 +676,41 @@ func (a *App) refactorPopupView(c *ui.Context) {
 	}
 	const width, rowHeight = 340, 24
 	height := float32(min(len(p.items), 14))*rowHeight + 38
-	x := max(8, min(p.anchor.X, w-width-8))
-	y := p.anchor.Y + 4
-	if y+height > h-8 {
-		y = max(8, p.anchor.Y-height-24)
-	}
-	ui.Overlay(c, func() {
-		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Modal()
-		switch {
-		case back.OverlayShortcut(0, ui.KeyEscape):
-			dismiss()
-		case back.OverlayShortcut(0, ui.KeyEnter):
-			choose(p.sel)
-		case back.OverlayShortcut(0, ui.KeyUp):
-			p.move(-1)
-		case back.OverlayShortcut(0, ui.KeyDown):
-			p.move(1)
+	x := func() float32 { return max(8, min(p.anchor.X, size.Get().Width-width-8)) }
+	y := func() float32 {
+		if y := p.anchor.Y + 4; y+height <= size.Get().Height-8 {
+			return y
 		}
+		return max(8, p.anchor.Y-height-24)
+	}
+	ui.Overlay(func() {
+		back := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).Modal()
+		back.OverlayShortcut(0, ui.KeyEscape, a.do(dismiss))
+		back.OverlayShortcut(0, ui.KeyEnter, a.do(func() { choose(p.sel) }))
+		back.OverlayShortcut(0, ui.KeyUp, a.do(func() { p.move(-1) }))
+		back.OverlayShortcut(0, ui.KeyDown, a.do(func() { p.move(1) }))
 		back.Children(func() {
-			ui.ButtonBase(c.Key("outside")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Label(locales.Close()).OnClick(dismiss)
-			ui.Column(c).Absolute().Left(x).Top(y).Width(width).Padding(4).Radius(8).
-				Border(1, pal.PopoverEdge).Background(pal.Popover).Shadow(0, 6, 20, 0, theme.Shade(.25)).
+			ui.ButtonBase().Key("outside").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).Label(locales.Close()).OnClick(a.do(dismiss))
+			ui.Column().Style(style.Position(style.Absolute), style.Left(x), style.Top(y), style.Width(width), style.Padding(4), style.Radius(8), style.BorderWidth(1), style.BorderColor(pal.PopoverEdge), style.Background(pal.Popover), style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 20, Spread: 0, Color: theme.Shade(.25)})).
 				Role(ui.RoleMenu).Label(p.title).Children(func() {
-				ui.Text(c, p.title).FontSize(widget.FontSize(c, 12)).Bold().TextColor(pal.Muted).Padding(4, 8, 6, 8).SingleLine()
-				ui.Scroll(c).FillWidth().MaxHeight(14 * rowHeight).Children(func() {
-					ui.Column(c).FillWidth().Children(func() {
+				ui.Text(p.title).Style(style.FontSize(widget.FontSize(12)), style.FontWeight(style.Bold), style.TextColor(pal.Muted), style.Padding(4, 8, 6, 8), style.SingleLine(true))
+				ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(14*rowHeight)).Children(func() {
+					ui.Column().Style(style.Width(style.Fill)).Children(func() {
 						for i, it := range p.items {
-							row := ui.ButtonBase(c.Key(i)).FillWidth().Height(rowHeight).Padding(0, 8).Gap(8).AlignItems(ui.Center).Justify(ui.Start).Radius(4).Label(it.label)
+							row := ui.ButtonBase().Style(style.Width(style.Fill), style.Height(rowHeight), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Justify(style.Start), style.Radius(4)).Label(it.label)
 							if it.disabled != "" {
 								row.Disabled(true).Tooltip(it.disabled)
-							} else if i == p.sel {
-								row.Background(pal.ListSelection)
+							} else {
+								row.Style(style.When(a.flag(func() bool { return i == p.sel }), style.Background(pal.ListSelection)))
 							}
 							row.Children(func() {
 								color := pal.Text
 								if it.disabled != "" {
 									color = pal.Dim
 								}
-								ui.Text(c, it.label).TextColor(color).SingleLine().Ellipsis("…").Grow(1).Shrink(1)
+								ui.Text(it.label).Style(style.TextColor(color), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.Shrink(1))
 							})
-							row.OnClick(func() { choose(i) })
+							row.OnClick(a.do(func() { choose(i) }))
 						}
 					})
 				})

@@ -9,8 +9,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"revtrail/internal/langserver"
 	"revtrail/internal/languages"
 	"revtrail/internal/tools"
@@ -18,8 +16,8 @@ import (
 
 // installManagedTypeScript installs tsrs into Revtrail's own data folder, as
 // any other tool: one job at a time, its error on the row that asked.
-func (a *App) installManagedTypeScript(services ui.Services) {
-	a.runInstallJob("typescript", services, func(ctx context.Context) error {
+func (a *App) installManagedTypeScript() {
+	a.runInstallJob("typescript", func(ctx context.Context) error {
 		return languages.InstallTypeScript(ctx, languages.ManagedTypeScriptDir())
 	}, func() {
 		if a.serverJobErr == "" {
@@ -30,7 +28,7 @@ func (a *App) installManagedTypeScript(services ui.Services) {
 
 // removeManagedTypeScript deletes Revtrail's installation, stopping the server
 // that runs from it first.
-func (a *App) removeManagedTypeScript(services ui.Services) {
+func (a *App) removeManagedTypeScript() {
 	if a.serverJob {
 		return
 	}
@@ -41,7 +39,7 @@ func (a *App) removeManagedTypeScript(services ui.Services) {
 	sl.state, sl.err = langserver.Off, nil
 	gen := a.gen
 	dest := languages.ManagedTypeScriptDir()
-	a.runInstallJob("typescript", services, func(context.Context) error {
+	a.runInstallJob("typescript", func(context.Context) error {
 		if old != nil {
 			old.StopWait(2 * time.Second)
 		}

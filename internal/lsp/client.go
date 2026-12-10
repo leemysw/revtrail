@@ -1,4 +1,4 @@
-// INPUT: 服务器进程的 stdin / stdout 与 Options。
+// INPUT: 服务器进程的 stdin / stdout 与 Options（含进程环境、按 section 回答 workspace/configuration 的设置）。
 // OUTPUT: Client：初始化、文档同步、定义 / 实现 / 类型定义、悬浮、签名帮助、符号、诊断回调；重构请求在 refactor.go。
 // POS: LSP 客户端。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
@@ -21,6 +21,12 @@ import (
 type Options struct {
 	// RootPath is the workspace's directory, RootURI its URI.
 	RootPath, RootURI string
+	// Env is the server's environment; nil is this process's.
+	Env []string
+	// Settings answer workspace/configuration by section, as an editor's
+	// settings for the server ("ty" → its options); a section without
+	// settings gets null, the server's defaults.
+	Settings map[string]any
 	// InitializationOptions are passed to the server during initialization.
 	InitializationOptions any
 	// Name names the workspace folder.
@@ -62,7 +68,10 @@ func Start(ctx context.Context, command string, args []string, opts Options) (*C
 	cmd := exec.Command(command, args...)
 	hideWindow(cmd)
 	cmd.Dir = opts.RootPath
-	cmd.Env = os.Environ()
+	cmd.Env = opts.Env
+	if cmd.Env == nil {
+		cmd.Env = os.Environ()
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -415,10 +424,16 @@ func (h *handler) Handle(ctx context.Context, method string, params json.RawMess
 	switch method {
 	case "workspace/configuration":
 		var p struct {
-			Items []json.RawMessage `json:"items"`
+			Items []struct {
+				Section string `json:"section"`
+			} `json:"items"`
 		}
 		_ = json.Unmarshal(params, &p)
-		return make([]any, len(p.Items)), nil // null for each: the server's defaults
+		out := make([]any, len(p.Items)) // null: the server's defaults
+		for i, it := range p.Items {
+			out[i] = h.opts.Settings[it.Section]
+		}
+		return out, nil
 	case "workspace/applyEdit":
 		return h.applyEdit(ctx, params)
 	case "workspace/workspaceFolders":

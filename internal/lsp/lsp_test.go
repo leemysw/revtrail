@@ -194,7 +194,7 @@ func (f *fakeServer) serve() {
 			// server's before answering: none may stall the client.
 			f.send(`{not json`)
 			f.send(`{"jsonrpc":"2.0","method":"window/logMessage","params":{"type":3,"message":"hi"}}`)
-			f.send(`{"jsonrpc":"2.0","id":"s1","method":"workspace/configuration","params":{"items":[{},{}]}}`)
+			f.send(`{"jsonrpc":"2.0","id":"s1","method":"workspace/configuration","params":{"items":[{"section":"ty"},{}]}}`)
 			f.send(`{"jsonrpc":"2.0","id":"s2","method":"custom/unknown","params":{}}`)
 			reply(`{"capabilities":` + f.caps + `}`)
 		case "textDocument/documentSymbol":
@@ -222,7 +222,8 @@ func connect(t *testing.T, f *fakeServer, r io.Reader, w io.WriteCloser, onExit 
 	go f.serve()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	c, err := Connect(ctx, r, w, Options{RootPath: "/w", RootURI: "file:///w", Name: "w", Logf: t.Logf, OnExit: onExit})
+	c, err := Connect(ctx, r, w, Options{RootPath: "/w", RootURI: "file:///w", Name: "w", Logf: t.Logf, OnExit: onExit,
+		Settings: map[string]any{"ty": map[string]any{"x": 1}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +258,9 @@ func connect(t *testing.T, f *fakeServer, r io.Reader, w io.WriteCloser, onExit 
 		seen[reply.ID] = true
 		switch reply.ID {
 		case "s1":
-			if string(reply.Result) != "[null,null]" || reply.Error != nil {
+			// a section's settings, and null (the server's defaults) for
+			// one without
+			if string(reply.Result) != `[{"x":1},null]` || reply.Error != nil {
 				t.Fatalf("configuration reply: %s", body)
 			}
 		case "s2":

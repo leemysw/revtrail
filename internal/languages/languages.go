@@ -1,5 +1,5 @@
 // INPUT: REVTRAIL_GOPLS、REVTRAIL_TYPESCRIPT_LANGUAGE_SERVER、PATH 与 Go bin 目录。
-// OUTPUT: gopls / tsrs 的查找与启动、可恢复的 Server。
+// OUTPUT: gopls / tsrs 的查找与启动（gopls 在设置的 Go 环境里运行）、可恢复的 Server。
 // POS: 各语言服务器的登记处；新增语言在这里加。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 
+	"revtrail/internal/goenv"
 	"revtrail/internal/langserver"
 	"revtrail/internal/lsp"
 	"revtrail/internal/shellpath"
@@ -91,8 +92,10 @@ func findExecutable(root, envVar, bin string, missing error, managed func() stri
 	return p, nil
 }
 
-func startClient(ctx context.Context, root, path string, args []string, logf func(string, ...any), onExit func(error)) (langserver.Client, error) {
+func startClient(ctx context.Context, root, path string, args []string, env []string, settings map[string]any, logf func(string, ...any), onExit func(error)) (langserver.Client, error) {
 	return lsp.Start(ctx, path, args, lsp.Options{
+		Env:      env,
+		Settings: settings,
 		RootPath: root,
 		RootURI:  uri.FromPath(root),
 		Name:     filepath.Base(root),
@@ -101,7 +104,9 @@ func startClient(ctx context.Context, root, path string, args []string, logf fun
 	})
 }
 
-func starterFor(find func(string) (string, error), logf func(string, ...any)) langserver.Starter {
+// starterFor starts the server find finds, in the environment env makes
+// of this process's, or in this process's when env is nil.
+func starterFor(find func(string) (string, error), env func([]string) []string, logf func(string, ...any)) langserver.Starter {
 	return func(ctx context.Context, root string, onExit func(error)) (langserver.Client, error) {
 		if err := shellpath.Wait(ctx); err != nil {
 			return nil, err
@@ -110,7 +115,11 @@ func starterFor(find func(string) (string, error), logf func(string, ...any)) la
 		if err != nil {
 			return nil, err
 		}
-		return startClient(ctx, root, path, nil, logf, onExit)
+		var vars []string
+		if env != nil {
+			vars = env(os.Environ())
+		}
+		return startClient(ctx, root, path, nil, vars, nil, logf, onExit)
 	}
 }
 
@@ -142,9 +151,10 @@ func newRecoveringServer(
 	})
 }
 
-// StartGopls is the langserver.Starter of the real gopls.
-func StartGopls(logf func(string, ...any)) langserver.Starter {
-	return starterFor(func(root string) (string, error) { return FindGopls(root) }, logf)
+// StartGopls is the langserver.Starter of the real gopls, run in the Go
+// environment go chooses.
+func StartGopls(logf func(string, ...any), goEnv goenv.Settings) langserver.Starter {
+	return starterFor(func(root string) (string, error) { return FindGopls(root) }, goEnv.Environ, logf)
 }
 
 var ErrNoTypeScriptServer = errors.New("tsrs is not installed")
@@ -201,6 +211,6 @@ func StartTypeScript(logf func(string, ...any)) langserver.Starter {
 			args = append([]string{path}, args...)
 			path = runtimePath
 		}
-		return startClient(ctx, root, path, args, logf, onExit)
+		return startClient(ctx, root, path, args, nil, nil, logf, onExit)
 	}
 }

@@ -24,7 +24,7 @@ func TestTaskPanelLinksAndStop(t *testing.T) {
 	h.a.task = run
 	run.output.Write([]byte("b.go:3:6: example compile error\n"))
 	h.a.showTasks()
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("go build ./... — Running") {
 		t.Fatalf("task panel missing: %v", h.tt.Texts())
 	}
@@ -39,7 +39,7 @@ func TestTaskPanelLinksAndStop(t *testing.T) {
 	if h.a.activePath() != filepath.Join(h.a.root, "a.txt") || h.a.activeEditor().CursorPos() != (editor.Pos{Line: 1, Col: 2}) {
 		t.Fatal("jump lost history")
 	}
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click(commandLabel("Tasks: Stop")); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestTaskPanelLinksAndStop(t *testing.T) {
 func TestGoBuildTrustAndExecution(t *testing.T) {
 	h := newHarness(t, writeTree(t, map[string]string{"go.mod": "module example.test/tasks\n\ngo 1.18\n", "a.go": "package main\n\nfunc main() {}\n"}))
 	h.tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
-	h.tt.Frame()
+	h.frame()
 	if !h.a.trustAsk || h.a.task != nil {
 		t.Fatal("untrusted workspace executed task")
 	}

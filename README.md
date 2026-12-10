@@ -34,7 +34,7 @@ A fast, native desktop source code reader and lightweight IDE written in Go with
 
 - **Native speed, low memory** — Rendered natively in Go without Electron or Chromium overhead; background and minimized windows on macOS release their drawing memory automatically.
 - **IntelliJ IDEA muscle memory** — Behavior, command names, GoLand New UI aesthetics, and macOS shortcuts follow IntelliJ IDEA, without waiting on heavy project indexing.
-- **Everything for code reading & review in one window** — Project tree, split tabs, ripgrep search, LSP navigation & refactoring, multi-repo Git log & three-way merge, GitHub-flavored Markdown with math, hex viewer, and an integrated terminal wired for AI coding agents.
+- **Everything for code reading & review in one window** — Project tree, split tabs, ripgrep search, LSP navigation & refactoring, multi-repo Git log & three-way merge, GitHub-flavored Markdown with math and diagrams, hex viewer, and an integrated terminal wired for AI coding agents.
 
 ## Install
 
@@ -55,7 +55,7 @@ Download the latest installer from [GitHub Releases](https://github.com/leemysw/
 ### Workspace & Navigation
 - **One window per folder** — Reopens your previous tabs, split editors, and workspace state where you left off.
 - **Project tree** — IntelliJ-style file operations, colored file-type icons, and Finder-friendly copy shortcuts.
-- **Instant navigation** — Search Everywhere (`Double Shift`), Go to File, Go to Symbol, File Structure (`Cmd+F12`), Recent Files, Recent Locations, Last Edit Location, Bookmarks, Back/Forward history, and Find Action (`Cmd+Shift+A`).
+- **Instant navigation** — Search Everywhere (`Double Shift`), Go to File, Go to Symbol, File Structure (`Cmd+F12`), Recent Files (with the tool windows, and `Cmd+E` again for edited files only), Recent Locations, Last Edit Location, Bookmarks, Back/Forward history, and Find Action (`Cmd+Shift+A`).
 - **Fast search** — In-file find and workspace-wide search powered by `ripgrep`.
 
 ### Code Intelligence & Refactoring (LSP)
@@ -69,6 +69,8 @@ Revtrail connects to standard Language Server Protocol servers — using tools o
 | **C / C++ / Objective-C** | `clangd` |
 | **CMake** | `cmake-language-server` |
 
+- **Go environment** — As GoLand's Go settings: choose the GOROOT from the Go SDKs found on the machine (downloads in `~/sdk`, toolchains the go command fetched, Homebrew, goenv, gvm…) or add one by its folder, and set GOPATH and module variables such as `GOPROXY`. gopls, Go build / test, the managed gopls install, and new terminals all use it.
+- **Python interpreter** — As PyCharm's Python Interpreter settings, chosen per project: Automatic uses the project's `.venv`, or pick any interpreter found on the machine (virtualenv, conda, pyenv, uv, Poetry, Homebrew, python.org…) or add one by its folder. ty resolves imports in it, new terminals start with it activated (after your shell's startup files, prompt included), its packages are listed, and a project without an environment can create a `.venv`. Installing packages or creating a `.venv` in the terminal is picked up by itself.
 - **Navigation & inspection** — Go to Definition (`Cmd+B` / `Cmd`+click; on a declaration it shows the usages, as IntelliJ's Go to Declaration or Usages), Go to Implementation(s), Go to Type Declaration, Find Usages, Call Hierarchy / Callers, Quick Definition (`Cmd+Y`), Parameter Info (`Cmd+P`), hover documentation, and live diagnostics.
 - **Refactorings** — Rename, Refactor This, Extract Variable / Method, Inline, Show Context Actions, Optimize Imports, and Reformat Code (where offered by the language server).
 
@@ -79,12 +81,12 @@ Revtrail connects to standard Language Server Protocol servers — using tools o
 - **AI commit messages** — Optional commit message generation using any OpenAI-compatible API configured in Settings.
 
 ### Previews & Markdown Writing
-- **GitHub-flavored Markdown** — Synced side-by-side scrolling, interactive task checkboxes, clickable workspace code references (`file:line`, `file#Lline`, `file.md#heading`), link context menus, pure-Go **TeX & Typst math** rendering, File Structure heading outline, status-bar word & CJK count, and source-mode writing helpers (list/quote continuation, `Tab` indent/outdent, delimiter selection wrapping, and smart URL paste).
+- **GitHub-flavored Markdown** — Synced side-by-side scrolling, interactive task checkboxes, clickable workspace code references (`file:line`, `file#Lline`, `file.md#heading`), link context menus, pure-Go **TeX & Typst math** rendering, **Mermaid** (flowchart, sequence, state and class) and **Graphviz DOT** diagrams drawn natively in the preview, File Structure heading outline, status-bar word & CJK count, and source-mode writing helpers (list/quote continuation, `Tab` indent/outdent, delimiter selection wrapping, and smart URL paste).
 - **Multi-format previews** — SVG preview, HTML pages in a web view, image viewer, and a **Hex viewer** for inspecting any binary file.
 - **Instant toggle** — Press **`Cmd+I`** to switch a Markdown, SVG, or HTML file between source text and preview, just like Typora.
 
 ### Terminal, Tasks & AI Coding Agents
-- **Integrated terminal** — Tabs, split panes, configurable scroll speed, unfocused pane dimming, and bell/waiting notifications; move it to the right of the editors (**Move To** in its options or stripe button menu, or drag its stripe button to the right stripe) to keep the Git tool window open below. `Cmd`+clicking a file link — a printed path, a `file://` hyperlink, or an editor URL such as Codex's `vscode://file/…` — opens it in Revtrail at its line; a project folder is selected in the project view.
+- **Integrated terminal** — Tabs that split into groups side by side or stacked, as IntelliJ's: `Cmd+D` / `Cmd+Shift+D` or **Split Right** / **Split Down** in a tab's context menu open a terminal beside the current one, and dragging a tab to a group's edge splits it off there, or onto a group's middle or tab bar joins it; find (`Cmd+F`) through the output and scrollback, configurable scroll speed, unfocused pane dimming, and bell/waiting notifications; move it to the right of the editors (**Move To** in its options or stripe button menu, or drag its stripe button to the right stripe) to keep the Git tool window open below. `Cmd`+clicking a file link — a printed path, a `file://` hyperlink, or an editor URL such as Codex's `vscode://file/…` — opens it in Revtrail at its line; a project folder is selected in the project view.
 - **AI coding agent integration** — Quick-launch buttons for **Claude Code**, **Codex CLI**, and **GitHub Copilot CLI**, plus live editor selection sharing with Claude Code and Codex.
 - **Go tasks** — Built-in `go build` and `go test` task runner with completion/failure notifications.
 
@@ -109,6 +111,8 @@ Every command is searchable via **Find Action** (`Cmd+Shift+A`), and **Settings*
 | `Alt+Cmd+B` / `Ctrl+Shift+B` | Go to Implementation(s) / Type Declaration |
 | `Cmd+I` | Toggle Preview / Source (Markdown, SVG, HTML) |
 | `Alt+Cmd+C` / `Cmd+C` | Copy Pathname / Copy Files in Project View |
+| `Alt+Shift+Cmd+C` | Copy Path From Content Root (the relative path) |
+| `Backspace` / `Delete` | Delete the chosen files in Project View (to the Trash, after asking) |
 
 <details>
 <summary><strong>Intentional differences from IntelliJ IDEA</strong></summary>
@@ -128,7 +132,7 @@ Every command is searchable via **Find Action** (`Cmd+Shift+A`), and **Settings*
 
 ## Development
 
-Requires **Go 1.27.3** or later (`git`, `ripgrep`, and `gopls` are required for full verification).
+Requires **Go 1.27.5** or later (`git`, `ripgrep`, and `gopls` are required for full verification).
 
 ```sh
 go tool mygo dev        # Run with live reload

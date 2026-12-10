@@ -27,9 +27,9 @@ func (a *App) commandItem(m *ui.Menu, name, label string, disabled bool, run fun
 			break
 		}
 	}
-	if item.Chosen() {
+	item.OnClick(a.do(func() {
 		run()
-	}
+	}))
 }
 
 // editorMenu is what Revtrail adds to the editor's menu after the
@@ -44,10 +44,10 @@ func (a *App) editorMenu(menu *ui.Menu, g *group, d *doc, st *editor.State) {
 		a.focus = g
 		a.findUsages(false)
 	})
-	if menu.Item(commandLabel("Find Callers")).Chosen() {
+	menu.Item(commandLabel("Find Callers")).OnClick(a.do(func() {
 		a.focus = g
 		a.findUsages(true)
-	}
+	}))
 	menu.Submenu(locales.MenuRefactor(), func(sub *ui.Menu) {
 		a.commandItem(sub, "Refactor This…", commandLabel("Refactor This…"), st.ReadOnly, at(a.refactorThis))
 		sub.Separator()
@@ -89,21 +89,21 @@ func (a *App) editorMenu(menu *ui.Menu, g *group, d *doc, st *editor.State) {
 		menu.Submenu(locales.TabCopyPathReference(), func(sub *ui.Menu) {
 			a.copyReferenceMenuItems(sub, []string{d.path})
 			sub.Separator()
-			if sub.Item(locales.EditorCodeReference()).Chosen() {
+			sub.Item(locales.EditorCodeReference()).OnClick(a.do(func() {
 				ref := a.codeReference(d, st)
 				a.services.WriteClipboard(ref)
 				a.note(locales.MsgCopied()+ref+".", false)
-			}
+			}))
 			if link := a.webLink(d, st); link != "" {
 				host := hostName(a.git.web)
-				if sub.Item(locales.EditorHostLink(host)).Chosen() {
+				sub.Item(locales.EditorHostLink(host)).OnClick(a.do(func() {
 					a.services.WriteClipboard(link)
 					a.note(locales.MsgCopiedThe()+host+locales.MsgLink(), false)
-				}
+				}))
 			}
 		})
 	}
-	if menu.Item(locales.EditorCompareWithClipboard()).Chosen() {
+	menu.Item(locales.EditorCompareWithClipboard()).OnClick(a.do(func() {
 		text := st.SelectedText()
 		what := locales.EditorSelection()
 		if text == "" {
@@ -111,14 +111,16 @@ func (a *App) editorMenu(menu *ui.Menu, g *group, d *doc, st *editor.State) {
 		}
 		a.focus = g
 		a.compareTexts(what+" ↔ "+locales.EditorClipboard(), "clipboard:"+d.path, text, a.services.ReadClipboard())
-	}
+	}))
 	if d.untitled {
 		return
 	}
 	menu.Separator()
 	a.openInMenu(menu, d.path, false, func(sub *ui.Menu) {
-		if link := a.webLink(d, st); link != "" && sub.Item(hostName(a.git.web)).Chosen() {
-			a.services.OpenURL(link)
+		if link := a.webLink(d, st); link != "" {
+			sub.Item(hostName(a.git.web)).OnClick(a.do(func() {
+				a.services.OpenURL(link)
+			}))
 		}
 	})
 	if workspace.Within(a.root, d.path) {
@@ -130,27 +132,27 @@ func (a *App) editorMenu(menu *ui.Menu, g *group, d *doc, st *editor.State) {
 	if _, _, ok := a.repoRelativePath(d.path); ok && a.git.root != "" {
 		changes := slices.DeleteFunc(a.changesUnder([]string{d.path}), func(ch git.Change) bool { return changeID(ch) != d.path })
 		menu.Submenu("Git", func(sub *ui.Menu) {
-			if sub.Item(commandLabel("Git: Annotate with Git Blame")).Checked(d.blameOpen).Chosen() {
+			sub.Item(commandLabel("Git: Annotate with Git Blame")).Checked(d.blameOpen).OnClick(a.do(func() {
 				a.focus = g
 				a.activateIn(g, d.path)
 				a.toggleGitBlame()
-			}
-			if sub.Item(locales.GitFileHistory()).Chosen() {
+			}))
+			sub.Item(locales.GitFileHistory()).OnClick(a.do(func() {
 				a.openFileHistoryOf(d.path)
-			}
-			if sub.Item(locales.ProjectShowDiff()).Disabled(len(changes) == 0).Chosen() {
+			}))
+			sub.Item(locales.ProjectShowDiff()).Disabled(len(changes) == 0).OnClick(a.do(func() {
 				a.showGitDiff(changes[0], false)
-			}
-			if sub.Item(commandLabel("Git: Compare with Branch…")).Chosen() {
+			}))
+			sub.Item(commandLabel("Git: Compare with Branch…")).OnClick(a.do(func() {
 				a.promptCompareBranches()
-			}
+			}))
 			sub.Separator()
-			if sub.Item(locales.EditorRollbackLines()).Disabled(len(changes) == 0 || st.ReadOnly).Chosen() {
+			sub.Item(locales.EditorRollbackLines()).Disabled(len(changes) == 0 || st.ReadOnly).OnClick(a.do(func() {
 				st.Run(editor.RevertHunk)
-			}
-			if sub.Item(locales.ProjectRollback()).Disabled(len(changes) == 0).Chosen() {
+			}))
+			sub.Item(locales.ProjectRollback()).Disabled(len(changes) == 0).OnClick(a.do(func() {
 				a.discardGitChanges(changes)
-			}
+			}))
 		})
 	}
 }
@@ -167,13 +169,13 @@ func (a *App) copyReferenceMenuItems(sub *ui.Menu, paths []string) {
 		}
 		return out
 	}
-	if sub.Item(locales.TabAbsolutePath()).Chosen() {
+	a.commandItem(sub, "Copy Path", locales.TabAbsolutePath(), false, func() {
 		a.services.WriteClipboard(join(func(p string) string { return p }))
-	}
-	if sub.Item(locales.TabPathFromRoot()).Chosen() {
-		a.services.WriteClipboard(join(func(p string) string { return filepath.ToSlash(workspace.RelPath(a.root, p)) }))
-	}
-	if sub.Item(locales.TabFileName()).Chosen() {
+	})
+	a.commandItem(sub, "Copy Path From Content Root", locales.TabPathFromRoot(), false, func() {
+		a.services.WriteClipboard(join(a.rootPath))
+	})
+	sub.Item(locales.TabFileName()).OnClick(a.do(func() {
 		a.services.WriteClipboard(join(filepath.Base))
-	}
+	}))
 }

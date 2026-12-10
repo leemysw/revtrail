@@ -5,14 +5,13 @@
 
 package glyph
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
-// Draw draws icon in a square box of size, tinted with color.
-func Draw(c *ui.Context, icon *ui.SVG, size float32, color ui.Color) ui.Element {
-	return ui.Box(c).Size(size, size).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-		if color.A == 0 {
-			return
-		}
-		p.Icon(icon, r, color)
-	})
+// Draw draws icon in a square box of size, tinted with color. Either may
+// be a function of the state, which the icon then follows.
+func Draw[I ui.SVGValue, C s.ColorValue](icon I, size float32, color C) ui.Element {
+	return ui.Icon(icon).Style(s.Width(size), s.Height(size), s.NoShrink(true), s.TextColor(color))
 }

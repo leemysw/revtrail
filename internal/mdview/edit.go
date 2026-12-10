@@ -20,7 +20,7 @@ import (
 // list/quote continuation on Enter, list indent/outdent on Tab/Shift+Tab,
 // wrapping a selection with emphasis/code/link delimiters, and pasting a URL
 // over selected text as [text](url).
-func HandleInput(st *editor.State, ev ui.InputEvent, readClipboard func() string) bool {
+func HandleInput(st *editor.State, ev editor.InputEvent, readClipboard func() string) bool {
 	if st == nil || st.ReadOnly || st.Buffer == nil {
 		return false
 	}
@@ -31,7 +31,7 @@ func HandleInput(st *editor.State, ev ui.InputEvent, readClipboard func() string
 	sel := sels[0]
 
 	switch ev.Kind {
-	case ui.InputKeyDown:
+	case editor.InputKeyDown:
 		switch {
 		case ev.Key == ui.KeyEnter && ev.Mods == 0 && sel.Anchor == sel.Head:
 			return handleEnter(st, sel.Head)
@@ -43,7 +43,7 @@ func HandleInput(st *editor.State, ev ui.InputEvent, readClipboard func() string
 			}
 			return HandleSmartURLPaste(st, sel, readClipboard())
 		}
-	case ui.InputText:
+	case editor.InputText:
 		if sel.Anchor != sel.Head {
 			return handleWrap(st, sel, ev.Text)
 		}

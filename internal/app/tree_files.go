@@ -1,5 +1,5 @@
 // INPUT: 项目树选择、平台剪贴板与 git。
-// OUTPUT: 多选、剪贴、粘贴移动、Copy / Move 对话框、比较文件、Git 子菜单、项目树右键菜单与按键（含 Finder 的 Cmd+C / Alt+Cmd+C）。
+// OUTPUT: 多选、剪贴、粘贴移动、Copy / Move 对话框、比较文件、Git 子菜单、项目树右键菜单与按键（⌫ 删除、Alt+Shift+Cmd+C 复制相对路径，含 Finder 的 Cmd+C / Alt+Cmd+C）。
 // POS: IntelliJ 项目树文件管理。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -24,77 +24,83 @@ import (
 	"revtrail/locales"
 )
 
-// setTreeRow chooses row i of the tree alone, as the app moving the
-// choice: revealing a file, a search match, the row clicked.
-func (a *App) setTreeRow(i int) {
-	a.treeRow = i
-	a.treeSel.Clear()
-	if i >= 0 && i < a.tree.Rows() {
-		a.treeSel.Add(a.tree.Item(i))
+// fileTree is the project view's tree: the folders open, the rows chosen
+// and the row the keys move from, which the ui.Tree and the app change.
+type fileTree struct {
+	Open    *ui.Set[string]
+	Sel     *ui.Set[string]
+	Cur     *ui.Signal[string]
+	list    *ui.TreeElement[string, string]
+	focused bool // the tree has the keyboard
+}
+
+func newFileTree() fileTree {
+	return fileTree{Open: ui.NewSet[string](), Sel: ui.NewSet[string](), Cur: ui.NewSignal("")}
+}
+
+// treeRoots are the tree's top rows: the project's folder, or the
+// folders and files a filter matches at the top.
+func (a *App) treeRoots() []string {
+	switch {
+	case a.root == "":
+		return nil
+	case a.filtering():
+		if a.treeView() != treeRows {
+			return nil
+		}
+		return a.filter.roots
+	}
+	return []string{a.root}
+}
+
+// treeItems returns the rows of the tree, in its order.
+func (a *App) treeItems() []string {
+	var out []string
+	var walk func(items []string)
+	walk = func(items []string) {
+		for _, p := range items {
+			out = append(out, p)
+			if kids := a.children(p); kids != nil && a.tree.Open.Has(p) {
+				walk(kids)
+			}
+		}
+	}
+	walk(a.treeRoots())
+	return out
+}
+
+// chooseInTree chooses the row of p alone, as the app moving the choice:
+// revealing a file, a search match, the row opened.
+func (a *App) chooseInTree(p string) {
+	a.tree.Cur.Set(p)
+	if p == "" {
+		a.tree.Sel.Clear()
+	} else {
+		a.tree.Sel.Replace(p)
 	}
 }
 
-// clickTreeRow chooses the row of p as a click with mods does: alone,
-// Cmd adding it or taking it out, Shift choosing the rows from the one
-// last clicked, as IntelliJ's project view.
-func (a *App) clickTreeRow(p string, mods ui.Modifiers) {
-	at := -1
-	for i := range a.tree.Rows() {
-		if a.tree.Item(i) == p {
-			at = i
-			break
-		}
-	}
-	if at < 0 {
-		return
-	}
-	anchor := -1
-	for i := range a.tree.Rows() {
-		if a.tree.Item(i) == a.treeAnchor {
-			anchor = i
-			break
-		}
-	}
-	switch {
-	case mods&ui.Shift != 0 && anchor >= 0:
-		a.treeSel.Clear()
-		for i := min(anchor, at); i <= max(anchor, at); i++ {
-			if q := a.tree.Item(i); !isPlaceholder(q) {
-				a.treeSel.Add(q)
-			}
-		}
-		a.treeRow = at
-		return
-	case mods&ui.Cmd != 0:
-		if a.treeSel.Len() == 0 && a.treeRow >= 0 && a.treeRow < a.tree.Rows() {
-			a.treeSel.Add(a.tree.Item(a.treeRow))
-		}
-		if a.treeSel.Has(p) {
-			a.treeSel.Remove(p)
-		} else {
-			a.treeSel.Add(p)
-		}
-		a.treeRow = at
-	default:
-		a.setTreeRow(at)
-	}
-	a.treeAnchor = p
+// treeSelected returns the row the keys move from in the tree.
+func (a *App) treeSelected() (string, bool) {
+	p := a.tree.Cur.Peek()
+	return p, p != ""
 }
+
+// treeFocused reports whether the tree has the keyboard.
+func (a *App) treeFocused() bool { return a.tree.focused }
 
 // treeChosen returns the items chosen in the tree, in its order: those
 // of the multiple choice, else the row chosen. The project's own folder
 // is never one: cutting, moving or deleting it is not the tree's to do.
 func (a *App) treeChosen() []string {
 	var out []string
-	for i := range a.tree.Rows() {
-		if p := a.tree.Item(i); a.treeSel.Has(p) && !isPlaceholder(p) && p != a.root {
+	for _, p := range a.treeItems() {
+		if a.tree.Sel.PeekHas(p) && !isPlaceholder(p) && p != a.root {
 			out = append(out, p)
 		}
 	}
-	if len(out) == 0 && a.treeRow >= 0 && a.treeRow < a.tree.Rows() {
-		if p := a.tree.Item(a.treeRow); !isPlaceholder(p) && p != a.root {
-			out = []string{p}
-		}
+	if p := a.tree.Cur.Peek(); len(out) == 0 && p != "" && !isPlaceholder(p) && p != a.root {
+		out = []string{p}
 	}
 	return outermost(out)
 }
@@ -146,7 +152,7 @@ func (a *App) pasteInto(dir string, paths []string) {
 }
 
 // clipboardFiles returns the files the clipboard holds.
-func clipboardFiles(services ui.Services) []string {
+func clipboardFiles(services services) []string {
 	paths, _ := services.ReadClipboardData(transfer.FileList, transfer.URIList).Files()
 	return paths
 }
@@ -548,20 +554,22 @@ func (a *App) openInMenu(m *ui.Menu, p string, dir bool, extra func(*ui.Menu)) {
 		if runtime.GOOS == "darwin" {
 			label = "Finder"
 		}
-		if sub.Item(label).Chosen() {
+		sub.Item(label).OnClick(a.do(func() {
 			mygo.Shell.ShowItemInFolder(p)
-		}
-		if sub.Item(locales.Terminal()).Chosen() {
+		}))
+		sub.Item(locales.Terminal()).OnClick(a.do(func() {
 			d := p
 			if !dir {
 				d = filepath.Dir(p)
 			}
 			a.newTerminalTabIn(d)
-		}
-		if !dir && sub.Item(locales.ProjectDefaultApp()).Chosen() {
-			if err := mygo.Shell.OpenPath(p); err != nil {
-				a.note(locales.MsgCouldNotOpen()+describeErr(err), true)
-			}
+		}))
+		if !dir {
+			sub.Item(locales.ProjectDefaultApp()).OnClick(a.do(func() {
+				if err := mygo.Shell.OpenPath(p); err != nil {
+					a.note(locales.MsgCouldNotOpen()+describeErr(err), true)
+				}
+			}))
 		}
 		if extra != nil {
 			extra(sub)
@@ -570,7 +578,7 @@ func (a *App) openInMenu(m *ui.Menu, p string, dir bool, extra func(*ui.Menu)) {
 }
 
 // treeMenu is the project view's menu of an item, in IntelliJ's order.
-func (a *App) treeMenu(m *ui.Menu, p string, isDir bool, services ui.Services) {
+func (a *App) treeMenu(m *ui.Menu, p string, isDir bool, services services) {
 	targets := a.treeTargets(p)
 	single := len(targets) == 1
 	dir := p
@@ -578,85 +586,97 @@ func (a *App) treeMenu(m *ui.Menu, p string, isDir bool, services ui.Services) {
 		dir = filepath.Dir(p)
 	}
 	m.Submenu(locales.ProjectMenuNew(), func(sub *ui.Menu) {
-		if sub.Item(locales.MsgNewFile()).Chosen() {
+		sub.Item(locales.MsgNewFile()).OnClick(a.do(func() {
 			a.beginEntry(dir, false)
-		}
-		if sub.Item(locales.ProjectNewFolder()).Chosen() {
+		}))
+		sub.Item(locales.ProjectNewFolder()).OnClick(a.do(func() {
 			a.beginEntry(dir, true)
-		}
+		}))
 	})
 	m.Separator()
-	if m.Item(locales.ProjectCut()).Chosen() {
+	m.Item(locales.ProjectCut()).OnClick(a.do(func() {
 		a.cutTreeFiles(targets)
-	}
-	if m.Item(locales.Copy()).Chosen() {
+	}))
+	m.Item(locales.Copy()).OnClick(a.do(func() {
 		a.copyFiles(targets)
-	}
+	}))
 	a.copyReferenceMenu(m, targets)
 	clip := clipboardFiles(services)
-	if m.Item(locales.MsgPaste()).Disabled(len(clip) == 0).Chosen() {
+	m.Item(locales.MsgPaste()).Disabled(len(clip) == 0).OnClick(a.do(func() {
 		a.pasteInto(dir, clip)
-	}
+	}))
 	m.Separator()
-	if isDir && m.Item(locales.ProjectFindInFolder()).Chosen() {
-		a.find.mode, a.find.opts.Directory, a.find.editingScope = findDirectory, p, false
-		a.rememberFindDirectory(p)
-		a.openFindPopup()
+	if isDir {
+		m.Item(locales.ProjectFindInFolder()).OnClick(a.do(func() {
+			a.find.mode, a.find.opts.Directory, a.find.editingScope = findDirectory, p, false
+			a.rememberFindDirectory(p)
+			a.openFindPopup()
+		}))
 	}
 	m.Submenu(locales.ProjectRefactor(), func(sub *ui.Menu) {
-		if sub.Item(locales.ProjectRename()).Disabled(!single).Chosen() {
+		sub.Item(locales.ProjectRename()).Disabled(!single).OnClick(a.do(func() {
 			a.beginRename(p)
-		}
-		if sub.Item(locales.ProjectMoveEllipsis()).Chosen() {
+		}))
+		sub.Item(locales.ProjectMoveEllipsis()).OnClick(a.do(func() {
 			a.promptMoveTo(targets)
-		}
-		if sub.Item(locales.ProjectCopyEllipsis()).Disabled(!single).Chosen() {
+		}))
+		sub.Item(locales.ProjectCopyEllipsis()).Disabled(!single).OnClick(a.do(func() {
 			a.promptCopyTo(p)
-		}
+		}))
 	})
-	if m.Item(locales.ProjectDelete()).Chosen() {
+	m.Item(locales.ProjectDelete()).OnClick(a.do(func() {
 		a.requestTrashAll(targets)
-	}
+	}))
 	m.Separator()
-	if !isDir && single && m.Item(locales.ProjectOpen()).Chosen() {
-		a.openFromTree(p)
+	if !isDir && single {
+		m.Item(locales.ProjectOpen()).OnClick(a.do(func() {
+			a.openFromTree(p)
+		}))
 	}
 	a.openInMenu(m, p, isDir, nil)
 	files := slices.DeleteFunc(slices.Clone(targets), a.isTreeDir)
 	if len(files) == 2 && len(targets) == 2 {
-		if m.Item(locales.ProjectCompareFiles()).Chosen() {
+		m.Item(locales.ProjectCompareFiles()).OnClick(a.do(func() {
 			a.compareFiles(files[0], files[1])
-		}
+		}))
 	} else if !isDir && single {
-		if active := a.tabFile(a.focus, a.focus.active); active != "" && active != p && m.Item(locales.ProjectCompareWithEditor()).Chosen() {
-			a.compareFiles(active, p)
+		if active := a.tabFile(a.focus, a.focus.active); active != "" && active != p {
+			m.Item(locales.ProjectCompareWithEditor()).OnClick(a.do(func() {
+				a.compareFiles(active, p)
+			}))
 		}
 	}
 	if _, _, ok := a.repoRelativePath(p); ok && a.git.root != "" {
 		changes := a.changesUnder(targets)
 		_, status := a.treeGitStatus(p)
 		m.Submenu("Git", func(sub *ui.Menu) {
-			if sub.Item(locales.ProjectCommitFiles()).Disabled(len(changes) == 0).Chosen() {
+			sub.Item(locales.ProjectCommitFiles()).Disabled(len(changes) == 0).OnClick(a.do(func() {
 				a.commitPaths(targets)
-			}
-			if status == 'U' && sub.Item(locales.ProjectAddToGitignore()).Chosen() {
-				a.addToGitignore(targets)
-			}
-			sub.Separator()
-			if !isDir && single && len(changes) == 1 && sub.Item(locales.ProjectShowDiff()).Chosen() {
-				a.showGitDiff(changes[0], false)
-			}
-			if !isDir && single && sub.Item(locales.GitFileHistory()).Chosen() {
-				a.openFileHistoryOf(p)
+			}))
+			if status == 'U' {
+				sub.Item(locales.ProjectAddToGitignore()).OnClick(a.do(func() {
+					a.addToGitignore(targets)
+				}))
 			}
 			sub.Separator()
-			if sub.Item(locales.ProjectRollback()).Disabled(len(changes) == 0).Chosen() {
+			if !isDir && single && len(changes) == 1 {
+				sub.Item(locales.ProjectShowDiff()).OnClick(a.do(func() {
+					a.showGitDiff(changes[0], false)
+				}))
+			}
+			if !isDir && single {
+				sub.Item(locales.GitFileHistory()).OnClick(a.do(func() {
+					a.openFileHistoryOf(p)
+				}))
+			}
+			sub.Separator()
+			sub.Item(locales.ProjectRollback()).Disabled(len(changes) == 0).OnClick(a.do(func() {
 				a.discardGitChanges(changes)
-			}
+			}))
 		})
 	}
 	m.Separator()
-	if m.Item(locales.ProjectReload()).Chosen() {
+	m.Item(locales.ProjectReload()).OnClick(a.do(func() {
 		for _, t := range targets {
 			if a.isTreeDir(t) {
 				a.refreshDir(t)
@@ -664,39 +684,54 @@ func (a *App) treeMenu(m *ui.Menu, p string, isDir bool, services ui.Services) {
 				a.refreshDir(filepath.Dir(t))
 			}
 		}
-	}
+	}))
 }
 
 // treeShortcuts are the project view's keys of IntelliJ's macOS keymap.
-func (a *App) treeShortcuts(c *ui.Context) {
-	h := a.tree.List.Handle
-	services := c.Services()
+func (a *App) treeShortcuts(h ui.Element) {
+	services := services{ui.Current()}
 	with := func(act func([]string)) func() {
-		return func() {
-			if chosen := a.treeChosen(); len(chosen) > 0 {
+		return a.do(func() {
+			if chosen := a.treeChosen(); len(chosen) > 0 && a.renameEntry == nil && a.createEntry == nil {
 				act(chosen)
 			}
-		}
+		})
 	}
-	h.OnShortcut(c, ui.Cmd, ui.KeyC, with(a.copyFiles))
-	h.OnShortcut(c, ui.Cmd, ui.KeyX, with(a.cutTreeFiles))
-	h.OnShortcut(c, ui.Cmd, ui.KeyV, func() {
+	h.OnShortcut(ui.Cmd, ui.KeyC, with(a.copyFiles))
+	h.OnShortcut(ui.Cmd, ui.KeyX, with(a.cutTreeFiles))
+	h.OnShortcut(ui.Cmd, ui.KeyV, a.do(func() {
 		a.pasteInto(a.entryTarget(), clipboardFiles(services))
-	})
+	}))
 	// Copy Path: IntelliJ's Shift+Cmd+C and Finder's Copy as Pathname,
 	// Alt+Cmd+C. Cmd+C above is Finder's Copy too: the files themselves.
 	copyPaths := with(func(paths []string) {
 		services.WriteClipboard(strings.Join(paths, "\n"))
 	})
-	h.OnShortcut(c, ui.Shift|ui.Cmd, ui.KeyC, copyPaths)
-	h.OnShortcut(c, ui.Alt|ui.Cmd, ui.KeyC, copyPaths)
-	h.OnShortcut(c, 0, ui.KeyF5, with(func(paths []string) {
+	h.OnShortcut(ui.Shift|ui.Cmd, ui.KeyC, copyPaths)
+	h.OnShortcut(ui.Alt|ui.Cmd, ui.KeyC, copyPaths)
+	// IntelliJ's Copy Reference: the paths from the project's root.
+	rootPaths := with(func(paths []string) {
+		out := make([]string, len(paths))
+		for i, p := range paths {
+			out[i] = a.rootPath(p)
+		}
+		services.WriteClipboard(strings.Join(out, "\n"))
+	})
+	if isMac {
+		h.OnShortcut(ui.Alt|ui.Shift|ui.Cmd, ui.KeyC, rootPaths)
+	} else {
+		h.OnShortcut(ui.Ctrl|ui.Alt|ui.Shift, ui.KeyC, rootPaths)
+	}
+	h.OnShortcut(0, ui.KeyF5, with(func(paths []string) {
 		if len(paths) == 1 {
 			a.promptCopyTo(paths[0])
 		}
 	}))
-	h.OnShortcut(c, 0, ui.KeyF6, with(a.promptMoveTo))
-	h.OnShortcut(c, 0, ui.KeyDelete, with(a.requestTrashAll))
-	h.OnShortcut(c, ui.Cmd, ui.KeyBackspace, with(a.requestTrashAll))
-	h.OnShortcut(c, ui.Cmd, ui.KeyN, func() { a.beginEntry(a.entryTarget(), false) })
+	h.OnShortcut(0, ui.KeyF6, with(a.promptMoveTo))
+	// Delete: ⌫ and ⌦ as IntelliJ's, Cmd+⌫ as Finder's. While the
+	// speed search types, its field has the keys.
+	h.OnShortcut(0, ui.KeyBackspace, with(a.requestTrashAll))
+	h.OnShortcut(0, ui.KeyDelete, with(a.requestTrashAll))
+	h.OnShortcut(ui.Cmd, ui.KeyBackspace, with(a.requestTrashAll))
+	h.OnShortcut(ui.Cmd, ui.KeyN, a.do(func() { a.beginEntry(a.entryTarget(), false) }))
 }

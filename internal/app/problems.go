@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -22,7 +23,6 @@ import (
 
 type problemsState struct {
 	query string
-	list  ui.ListState
 }
 
 // problemLocation retains the buffer version so a click cannot use an obsolete row.
@@ -81,47 +81,54 @@ func (a *App) openProblem(p problemLocation) {
 	a.openFile(p.path, &pos)
 }
 
-func (a *App) problemsNavigator(c *ui.Context) {
-	ui.Column(c).FillWidth().Padding(8, 10).Gap(6).Children(func() {
-		ui.Text(c, locales.ProblemsList()).Bold()
-		ui.SearchField(c, &a.problems.query).Label(locales.FilterProblems()).Placeholder(locales.FilterProblems()).FillWidth()
-		ui.Text(c, locales.ProblemsOpenFiles()).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted).FillWidth()
+func (a *App) problemsNavigator() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(6)).Children(func() {
+		ui.Text(locales.ProblemsList()).Style(s.FontWeight(s.Bold))
+		ui.SearchField(bind(a, &a.problems.query, nil)).Placeholder(locales.FilterProblems()).Label(locales.FilterProblems()).Style(s.Width(s.Fill))
+		ui.Text(locales.ProblemsOpenFiles()).Style(s.FontSize(widget.FontSize(11)), s.TextColor(theme.Of().Muted), s.Width(s.Fill))
 	})
-	rows := a.problemLocations()
-	if len(rows) == 0 {
-		text := locales.NoProblemsOpenFiles()
-		if strings.TrimSpace(a.problems.query) != "" {
-			text = locales.NoMatchingProblems()
+	rows := ui.NewMemoFunc(func() []problemLocation { a.track(); return a.problemLocations() }, slices.Equal)
+	on(a, func() string {
+		switch {
+		case len(rows.Get()) > 0:
+			return ""
+		case strings.TrimSpace(a.problems.query) != "":
+			return locales.NoMatchingProblems()
 		}
-		ui.Text(c, text).TextColor(theme.Of(c).Muted).Padding(10, 12).FillWidth()
-		return
-	}
-	ui.List(c, &a.problems.list, len(rows)).ItemKey(func(i int) any { return rows[i] }).Grow(1).FillWidth().Label(locales.ProblemsList()).Rows(func(item ui.ListRow) {
-		c := item.Context
-		p := rows[item.Index]
-		d := a.docs[p.path]
-		pos := d.buf.Pos(p.diagnostic.Start)
-		label := locales.ProblemError()
-		color := theme.Of(c).Err
-		switch p.diagnostic.Severity {
-		case editor.SeverityWarning:
-			label, color = locales.ProblemWarning(), theme.Of(c).Muted
-		case editor.SeverityInfo:
-			label, color = locales.ProblemInfo(), theme.Of(c).Muted
-		case editor.SeverityHint:
-			label, color = locales.ProblemHint(), theme.Of(c).Dim
+		return locales.NoProblemsOpenFiles()
+	}, func(empty string) {
+		if empty != "" {
+			ui.Text(empty).Style(s.TextColor(theme.Of().Muted), s.Padding(10, 12), s.Width(s.Fill))
+			return
 		}
-		location := fmt.Sprintf("%s:%d:%d", workspace.RelPath(a.root, p.path), pos.Line+1, pos.Col+1)
-		row := ui.ButtonBase(c).FillWidth().Padding(7, 10).Label(label + ": " + p.diagnostic.Message + " — " + location).Tooltip(p.diagnostic.Message).AlignItems(ui.Start)
-		row.OnClick(func() { a.openProblem(p) })
-		row.Children(func() {
-			ui.Column(c).FillWidth().Gap(2).Children(func() {
-				ui.Text(c, label+": "+p.diagnostic.Message).FontSize(widget.FontSize(c, 12)).TextColor(color).FillWidth()
-				ui.Text(c, location).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Muted).FillWidth()
-				if p.diagnostic.Source != "" {
-					ui.Text(c, p.diagnostic.Source).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Dim).FillWidth()
-				}
+		ui.List(rows.Get, func(p problemLocation) problemLocation { return p }, func(p problemLocation, _ ui.ListRow) {
+			pal := theme.Of()
+			var pos editor.Pos
+			if d := a.docs[p.path]; d != nil && d.buf != nil {
+				pos = d.buf.Pos(p.diagnostic.Start)
+			}
+			label := locales.ProblemError()
+			color := pal.Err
+			switch p.diagnostic.Severity {
+			case editor.SeverityWarning:
+				label, color = locales.ProblemWarning(), pal.Muted
+			case editor.SeverityInfo:
+				label, color = locales.ProblemInfo(), pal.Muted
+			case editor.SeverityHint:
+				label, color = locales.ProblemHint(), pal.Dim
+			}
+			location := fmt.Sprintf("%s:%d:%d", workspace.RelPath(a.root, p.path), pos.Line+1, pos.Col+1)
+			row := ui.ButtonBase().Style(s.Width(s.Fill), s.Padding(7, 10), s.Align(s.Start)).Label(label + ": " + p.diagnostic.Message + " — " + location).Tooltip(p.diagnostic.Message)
+			row.OnClick(a.do(func() { a.openProblem(p) }))
+			row.Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+					ui.Text(label+": "+p.diagnostic.Message).Style(s.FontSize(widget.FontSize(12)), s.TextColor(color), s.Width(s.Fill))
+					ui.Text(location).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Muted), s.Width(s.Fill))
+					if p.diagnostic.Source != "" {
+						ui.Text(p.diagnostic.Source).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Dim), s.Width(s.Fill))
+					}
+				})
 			})
-		})
+		}).Style(s.Grow(1), s.Width(s.Fill)).Label(locales.ProblemsList())
 	})
 }

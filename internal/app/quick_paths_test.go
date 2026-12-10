@@ -19,7 +19,7 @@ func TestQuickOpenMatchesDirectoryAndFilenameTerms(t *testing.T) {
 	h.a.openQuickly()
 	h.settle(func() bool { return h.a.quick.files != nil })
 	h.tt.Type("runtime package")
-	h.tt.Frame()
+	h.frame()
 	paths := make([]string, len(h.a.quick.results))
 	for i, result := range h.a.quick.results {
 		paths[i] = result.Path
@@ -41,7 +41,7 @@ func TestQuickOpenMatchesDirectoryAndFilenameTerms(t *testing.T) {
 		}
 	}
 	h.a.openQuickPanel("packages/runtime:2:2")
-	h.tt.Frame()
+	h.frame()
 	if len(h.a.quick.results) == 0 || h.a.quick.results[0].Path != "packages/runtime/src/index.ts" {
 		t.Fatalf("path query results: %+v", h.a.quick.results)
 	}

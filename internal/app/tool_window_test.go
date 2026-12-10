@@ -21,7 +21,7 @@ func TestMoveTerminalToTheRight(t *testing.T) {
 		if err := h.tt.ChooseMenuItem(locales.ToolMoveTo(), side); err != nil {
 			t.Fatal(err)
 		}
-		h.tt.Frame()
+		h.frame()
 	}
 	if b, ok := h.tt.Find("Show Terminal"); !ok || b.X > harnessWidth/2 {
 		t.Fatalf("the Terminal's button is not on the left stripe: %+v", b)
@@ -41,7 +41,7 @@ func TestMoveTerminalToTheRight(t *testing.T) {
 	if err := h.tt.Click(locales.ToolGitLog()); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	term, termShown := h.tt.Find(locales.TermHide())
 	git, gitShown := h.tt.Find(locales.GitWindowHide())
 	if !termShown || !gitShown {

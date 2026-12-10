@@ -13,20 +13,20 @@ func TestGoToLineThroughQuickOpen(t *testing.T) {
 	st := h.a.activeEditor()
 	d.buf.Set("first\nsecond\nthird\nunsaved")
 	st.Select(2, 2)
-	h.tt.Frame()
+	h.frame()
 	mods, key := ui.Ctrl, ui.KeyG // IntelliJ's Go to Line
 	if isMac {
 		mods, key = ui.Cmd, ui.KeyL
 	}
 	h.tt.Key(mods, key)
-	h.tt.Frame()
+	h.frame()
 	if !h.a.quick.open || h.a.quick.query != ":" {
 		t.Fatal("Go to Line's key did not open line navigation")
 	}
 	h.tt.Type("2:3")
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(0, ui.KeyEnter)
-	h.tt.Frame()
+	h.frame()
 	if h.a.quick.open || st.CursorPos() != (editor.Pos{Line: 1, Col: 2}) {
 		t.Fatalf("jump: open=%v pos=%+v", h.a.quick.open, st.CursorPos())
 	}

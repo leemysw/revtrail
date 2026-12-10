@@ -8,7 +8,6 @@ package app
 import (
 	"path/filepath"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
 	"revtrail/internal/git"
@@ -97,8 +96,8 @@ func (a *App) applyMerge(m *mergeui.Window) {
 	}()
 }
 
-func (a *App) mergePanel(c *ui.Context, m *mergeui.Window) {
-	m.View(c, toolbarHeight+2, a.edTheme, a.actionConfirm != nil, mergeui.Host{
+func (a *App) mergePanel(m *mergeui.Window) {
+	m.View(toolbarHeight+2, a.editorTheme, a.flag(func() bool { return a.actionConfirm != nil }), mergeui.Host{
 		NewEditor: a.mergeEditor,
 		Confirm:   func(message string, run func()) { a.confirmAction("", message, "", locales.MergeContinue(), run) },
 		Leave:     func(done func()) { a.leaveMerge(m, done) },

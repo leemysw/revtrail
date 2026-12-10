@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/theme"
@@ -35,7 +36,7 @@ type htmlView struct {
 	version uint64 // of the buffer the page shows
 }
 
-func (a *App) htmlPreview(c *ui.Context, g *group, d *doc) {
+func (a *App) htmlPreview(g *group, d *doc) {
 	hv := d.html
 	if hv == nil {
 		hv = &htmlView{}
@@ -45,8 +46,8 @@ func (a *App) htmlPreview(c *ui.Context, g *group, d *doc) {
 		}
 	}
 	if hv.web == nil {
-		ui.Column(c).Grow(1).FillWidth().Center().Children(func() {
-			t := ui.Text(c, locales.HtmlPreviewUnavailable()).TextColor(theme.Of(c).Muted)
+		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			t := ui.Text(locales.HtmlPreviewUnavailable()).Style(s.TextColor(theme.Of().Muted))
 			if hv.err != nil {
 				t.Tooltip(hv.err.Error())
 			}
@@ -54,6 +55,13 @@ func (a *App) htmlPreview(c *ui.Context, g *group, d *doc) {
 		return
 	}
 	// Edits show once saved, as the page reads the file.
+	a.sync(func() { a.loadHTMLPreview(d, hv) })
+	view := ui.WebView(hv.web).Style(s.Grow(1), s.Width(s.Fill)).Label(locales.HtmlPreview())
+	a.syncPreviewFocus(g, d.path, view, hv.web.Focus)
+}
+
+// loadHTMLPreview shows the page of d in hv: again once d is saved.
+func (a *App) loadHTMLPreview(d *doc, hv *htmlView) {
 	if v := d.buf.Version(); !hv.loaded || v != hv.version && !d.buf.Modified() {
 		page := hv.web.Page()
 		switch {
@@ -68,8 +76,6 @@ func (a *App) htmlPreview(c *ui.Context, g *group, d *doc) {
 		}
 		hv.loaded, hv.version = true, v
 	}
-	view := ui.WebView(c.Key(d.path), hv.web).Grow(1).FillWidth().Label(locales.HtmlPreview())
-	a.syncPreviewFocus(g, d.path, view, hv.web.Focus)
 }
 
 // closeHTMLPreview lets the web view of a document's preview go.

@@ -43,14 +43,14 @@ func TestGitLogTableColumnsFilterAndNavigation(t *testing.T) {
 	if output := os.Getenv("REVTRAIL_LOG_PREVIEW_DIR"); output != "" {
 		saveLogPreview(t, h, filepath.Join(output, "git-log-light.png"))
 		h.tt.SetDark(true)
-		h.tt.Frame()
+		h.frame()
 		saveLogPreview(t, h, filepath.Join(output, "git-log-dark.png"))
 	}
 	if err := h.tt.Click("Filter Commits"); err != nil {
 		t.Fatal(err)
 	}
 	h.tt.Type("side")
-	h.tt.Frame()
+	h.frame()
 	if v.filter.Text != "" {
 		t.Fatal("the log filtered while typing; IntelliJ filters on Enter")
 	}
@@ -75,8 +75,8 @@ func TestGitLogTableColumnsFilterAndNavigation(t *testing.T) {
 		t.Fatal("clearing filter did not restore graph")
 	}
 	h.tt = ui.NewTester(h.a.view, 600, 700)
-	h.tt.Frame()
-	h.tt.Frame()
+	h.frame()
+	h.frame()
 	if !h.tt.HasText(head.Subject) || !h.tt.HasText(shortDate(head.Date, time.Now())) {
 		t.Fatalf("narrow columns: %v", h.tt.Texts())
 	}
@@ -106,14 +106,14 @@ func TestGitLogDenseGraphScrollsWithoutCollapsingColumns(t *testing.T) {
 	h.settleLog(v)
 	v.lanesW = 50
 	h.tt = ui.NewTester(h.a.view, 600, 700)
-	h.tt.Frame()
-	h.tt.Frame()
+	h.frame()
+	h.frame()
 	table, ok := h.tt.Find("Commit table")
 	if !ok {
 		t.Fatal("missing scrollable commit table")
 	}
-	h.tt.Scroll(table.X+100, table.Y+15, 1200, 0)
-	h.tt.Frame()
+	h.tt.Scroll(ui.Point{X: table.X + 100, Y: table.Y + 15}, 1200, 0)
+	h.frame()
 	head := v.commits[0]
 	date, ok := h.tt.Find(shortDate(head.Date, time.Now()))
 	if !ok || date.W < 80 || date.X < 0 || date.X+date.W > 600 {
@@ -160,7 +160,7 @@ func TestGitLogBranchesFoldToStrip(t *testing.T) {
 	v := h.logTab()
 	h.settleLog(v)
 	v.branchesHidden = true
-	h.tt.Frame()
+	h.frame()
 	strip, ok := h.tt.Find("Branches")
 	if !ok || strip.W > 30 {
 		t.Fatalf("folded branches strip: %v %v", strip, ok)
@@ -168,7 +168,7 @@ func TestGitLogBranchesFoldToStrip(t *testing.T) {
 	if err := h.tt.Click("Branches"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if v.branchesHidden {
 		t.Fatal("strip did not open the branches")
 	}

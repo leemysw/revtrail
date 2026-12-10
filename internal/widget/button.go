@@ -6,45 +6,42 @@
 package widget
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"revtrail/internal/glyph"
 	"revtrail/internal/theme"
 )
 
 // GlyphButton is an icon button of a heading: smaller than the toolbar's,
-// as the actions beside a source list's title.
-func GlyphButton(c *ui.Context, icon *ui.SVG, label, tip string, on, disabled bool) ui.Element {
-	b := ui.ButtonBase(c).Label(label).Tooltip(tip).Padding(3).Radius(4).Shrink(0).KeepFocus().Disabled(disabled)
-	// On is IntelliJ's toggled action: a gray box behind the icon.
-	color := theme.Of(c).Muted
-	switch {
-	case on:
-		color = theme.Of(c).Text
-		b.Background(theme.Of(c).ListSelectionInactive)
-	case !disabled && (b.Hovered() || b.Pressed()):
-		b.Background(theme.Of(c).Pill)
-	}
-	b.Children(func() { glyph.Draw(c, icon, 13, color) })
-	return b
+// as the actions beside a source list's title. on and disabled may be
+// functions of the state, which the button follows.
+func GlyphButton[O, D s.BoolValue](icon *ui.SVG, label, tip string, on O, disabled D) ui.Element {
+	return iconButton(icon, label, tip, on, disabled, 3, 4, 13)
 }
 
 // IconButton is a borderless toolbar button showing an icon, as AppKit's.
-func IconButton(c *ui.Context, icon *ui.SVG, label, tip string, on bool) ui.Element {
-	return IconButtonWithState(c, icon, label, tip, on, false, 6)
+func IconButton[O s.BoolValue](icon *ui.SVG, label, tip string, on O) ui.Element {
+	return iconButton(icon, label, tip, on, false, 6, 6, 16)
 }
 
-func IconButtonWithState(c *ui.Context, icon *ui.SVG, label, tip string, on, disabled bool, radius float32) ui.Element {
-	b := ui.ButtonBase(c).Label(label).Tooltip(tip).Padding(6).Radius(radius).Shrink(0).KeepFocus().Disabled(disabled)
-	// On is IntelliJ's toggled action: a gray box behind the icon.
-	color := theme.Of(c).Muted
-	switch {
-	case on:
-		color = theme.Of(c).Text
-		b.Background(theme.Of(c).ListSelectionInactive)
-	case !disabled && (b.Hovered() || b.Pressed()):
-		b.Background(theme.Of(c).Pill)
-	}
-	b.Children(func() { glyph.Draw(c, icon, 16, color) })
+// IconButtonWithState is IconButton that may be disabled, with corners of
+// radius.
+func IconButtonWithState[O, D s.BoolValue](icon *ui.SVG, label, tip string, on O, disabled D, radius float32) ui.Element {
+	return iconButton(icon, label, tip, on, disabled, 6, radius, 16)
+}
+
+// iconButton is IntelliJ's action button: a gray box behind the icon
+// while hovered, pressed, or on (a toggled action), and none while
+// disabled.
+func iconButton[O, D s.BoolValue](icon *ui.SVG, label, tip string, on O, disabled D, pad, radius, size float32) ui.Element {
+	pal := theme.Of()
+	b := ui.ButtonBase().Label(label).Tooltip(tip).KeepFocus().Disabled(disabled).Style(
+		s.Padding(pad), s.Radius(radius), s.NoShrink(true), s.TextColor(pal.Muted),
+		s.Hover(s.Background(pal.Pill)), s.Pressed(s.Background(pal.Pill)),
+		s.Disabled(s.Background(s.Transparent)),
+		s.When(on, s.Background(pal.ListSelectionInactive), s.TextColor(pal.Text),
+			s.Hover(s.Background(pal.ListSelectionInactive)), s.Pressed(s.Background(pal.ListSelectionInactive))),
+	)
+	b.Children(func() { ui.Icon(icon).Style(s.Width(size), s.Height(size), s.NoShrink(true)) })
 	return b
 }

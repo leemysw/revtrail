@@ -9,234 +9,254 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/glyph"
 	"revtrail/internal/theme"
 	"revtrail/internal/widget"
-	"revtrail/internal/workspace"
 	"revtrail/locales"
 )
 
 // The tool window bar selects the navigator shown here.
-func (a *App) navigatorPane(c *ui.Context) {
-	pane := ui.Column(c).Fill().Background(theme.Of(c).Sidebar)
+func (a *App) navigatorPane() {
+	pane := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.Of().Sidebar))
 	pane.Children(func() {
-		if a.navigator == navGit {
-			a.gitNavigator(c)
-		} else if a.navigator == navStructure {
-			a.structureNavigator(c)
-		} else if a.navigator == navProblems {
-			a.problemsNavigator(c)
-		} else {
-			a.projectNavigator(c)
-		}
+		on(a, func() int { return a.navigator }, func(n int) {
+			switch n {
+			case navGit:
+				a.gitNavigator()
+			case navStructure:
+				a.structureNavigator()
+			case navProblems:
+				a.problemsNavigator()
+			default:
+				a.projectNavigator()
+			}
+		})
 	})
 }
 
-func (a *App) projectNavigator(c *ui.Context) {
+func (a *App) projectNavigator() {
 	// The tree's folder rows take drops before this root target.
-	container := ui.Column(c).Grow(1).FillWidth()
-	if paths := container.DroppedFiles(); paths != nil {
-		a.copyInto(a.root, paths)
-	}
-	if v, ok := ui.Drop[*tabDrag](container); ok && v.from == nil && v.change == nil {
-		a.copyInto(a.root, []string{v.path})
-	}
+	container := ui.Column().Style(s.Grow(1), s.Width(s.Fill))
+	container.OnFileDrop(func(paths []string) { a.do(func() { a.copyInto(a.root, paths) })() })
+	container.OnDrop(func(v *tabDrag, _ ui.Point) {
+		if v.from == nil && v.change == nil {
+			a.do(func() { a.copyInto(a.root, []string{v.path}) })()
+		}
+	})
 	// The header's actions show while the pointer is over the tool window
 	// or it has the keyboard, as IntelliJ's.
-	actions := container.Hovered() || a.tree.List.Handle.FocusWithin(c)
-	container.Children(func() { a.projectNavigatorContent(c, actions) })
+	hovered := ui.NewSignal(false)
+	container.OnHover(hovered.Set)
+	actions := func() bool {
+		a.track()
+		return hovered.Get() || a.tree.focused
+	}
+	container.Children(func() {
+		a.treeHeading(actions)
+		on(a, a.treeView, func(v treeView) {
+			switch v {
+			case treeListFailed:
+				ui.Column().Style(s.Grow(1), s.Padding(8, 12), s.Gap(6)).Children(func() {
+					ui.Text(a.text(func() string { return locales.MsgCouldNotListTheFiles() + describeErr(a.quick.err) })).Style(s.TextColor(theme.Of().Err), s.FontSize(widget.FontSize(12)))
+					ui.Button(locales.Retry()).OnClick(a.do(a.retryFiles))
+				})
+			case treeListing:
+				ui.Row().Style(s.Align(s.Stretch), s.Padding(8, 12), s.Gap(8)).Children(func() {
+					ui.Spinner()
+					ui.Text(locales.MsgListingFiles()).Style(s.TextColor(theme.Of().Muted))
+				})
+			case treeNoMatches:
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text(locales.MsgNoResults()).Style(s.TextColor(theme.Of().Muted))
+				})
+			default:
+				a.fileTree()
+			}
+		})
+	})
 }
 
-func (a *App) projectNavigatorContent(c *ui.Context, actions bool) {
-	a.syncFilter()
-	a.treeHeading(c, actions)
+// treeView is what the project view shows below its header.
+type treeView int
+
+const (
+	treeRows treeView = iota
+	treeListFailed
+	treeListing
+	treeNoMatches
+)
+
+func (a *App) treeView() treeView {
 	switch {
-	case a.filtering():
-		switch {
-		case a.quick.err != nil:
-			ui.Column(c).Grow(1).Padding(8, 12).Gap(6).Children(func() {
-				ui.Text(c, locales.MsgCouldNotListTheFiles()+describeErr(a.quick.err)).TextColor(theme.Of(c).Err).FontSize(widget.FontSize(c, 12))
-				if ui.Button(c, locales.Retry()).Clicked() {
-					a.retryFiles()
-				}
-			})
-		case a.quick.files == nil:
-			ui.Row(c).Padding(8, 12).Gap(8).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.MsgListingFiles()).TextColor(theme.Of(c).Muted)
-			})
-		case a.filter.matches == 0:
-			ui.Column(c).Grow(1).FillWidth().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, locales.MsgNoResults()).TextColor(theme.Of(c).Muted)
-			})
-		default:
-			a.fileTree(c, a.filter.roots)
-		}
-	default:
+	case !a.filtering():
 		// The project's folder is the tree's root node, as IntelliJ's:
 		// its row shows while the entries load, or why they did not.
-		a.fileTree(c, []string{a.root})
+		return treeRows
+	case a.quick.err != nil:
+		return treeListFailed
+	case a.quick.files == nil:
+		return treeListing
+	case a.filter.matches == 0:
+		return treeNoMatches
 	}
-	if a.filter.toList {
-		a.filter.toList = false
-		if a.tree.Rows() > 0 {
-			a.tree.List.Handle.Focus(c)
-		}
-	}
+	return treeRows
 }
 
 // treeHeading is the tool window's header, as IntelliJ's: its name, what
 // the filter matches, and the actions on the tree while they show.
-func (a *App) treeHeading(c *ui.Context, actions bool) {
-	ui.Row(c).FillWidth().Height(editorTabBarHeight).Padding(0, 8, 0, sidebarInset+4).Gap(6).AlignItems(ui.Center).Children(func() {
-		searching := a.filter.focus || a.filter.query != "" || a.filter.field.Focused(c)
-		switch {
-		case searching:
-			a.filterBar(c)
-		case a.filter.speed.active():
-			a.treeSearchField(c)
-		default:
-			ui.Text(c, locales.NavigatorProject()).Bold().FontSize(widget.FontSize(c, 13)).SingleLine().Grow(1).Shrink(1)
-		}
-		if a.filtering() {
-			detail := fmt.Sprintf("%d of %d", a.filter.matches, len(a.quick.files))
-			if a.quick.files == nil {
-				detail = "Filtering…"
+func (a *App) treeHeading(actions func() bool) {
+	ui.Row().Style(s.Width(s.Fill), s.Height(editorTabBarHeight), s.Padding(0, 8, 0, sidebarInset+4), s.Gap(6), s.Align(s.Center)).Children(func() {
+		searching := func() bool { return a.filter.focus || a.filter.query != "" || a.filter.field.Focused() }
+		on(a, func() int {
+			switch {
+			case searching():
+				return 1
+			case a.filter.speed.active():
+				return 2
 			}
-			ui.Text(c, detail).FontSize(widget.FontSize(c, 11)).TextColor(theme.Of(c).Dim).SingleLine().Shrink(1)
-		}
-		if !actions && !searching {
-			return
-		}
-		ui.Row(c).Gap(toolWindowActionGap).Shrink(0).AlignItems(ui.Center).Children(func() {
-			if toolWindowAction(c, glyph.LocateChange, commandLabel("Select in Project View"), commandLabel("Select in Project View"), 0, a.activePath() == "").Clicked() {
-				a.selectActiveInProject()
+			return 0
+		}, func(mode int) {
+			switch mode {
+			case 1:
+				a.filterBar()
+			case 2:
+				a.treeSearchField()
+			default:
+				ui.Text(locales.NavigatorProject()).Style(s.FontWeight(s.Bold), s.FontSize(widget.FontSize(13)), s.SingleLine(true), s.Grow(1), s.Shrink(1))
 			}
-			if toolWindowAction(c, glyph.CollapseChanges, "Collapse All", "Collapse All", 0, a.filtering()).Clicked() {
-				a.tree.Open.Clear()
-				a.tree.Open.Add(a.root)
-				a.reveal = ""
-				a.setTreeRow(0)
-			}
-			toolWindowAction(c, glyph.MoreVertical, locales.ToolOptions(), locales.ToolOptions(), 0, false).Menu(func(m *ui.Menu) {
-				if m.Item(locales.MsgNewFile()).Chosen() {
-					a.beginEntry(a.entryTarget(), false)
+		})
+		a.when(a.filtering, func() {
+			ui.Text(a.text(func() string {
+				if a.quick.files == nil {
+					return "Filtering…"
 				}
-				if m.Item(locales.ProjectNewFolder()).Chosen() {
-					a.beginEntry(a.entryTarget(), true)
-				}
-				m.Separator()
-				if m.Item(locales.ProjectReload()).Chosen() {
-					a.refreshAll()
-				}
+				return fmt.Sprintf("%d of %d", a.filter.matches, len(a.quick.files))
+			})).Style(s.FontSize(widget.FontSize(11)), s.TextColor(theme.Of().Dim), s.SingleLine(true), s.Shrink(1))
+		})
+		ui.Show(func() bool { return actions() || searching() }, func() {
+			ui.Row().Style(s.Gap(toolWindowActionGap), s.NoShrink(true), s.Align(s.Center)).Children(func() {
+				toolWindowAction(glyph.LocateChange, commandLabel("Select in Project View"), commandLabel("Select in Project View"), 0, a.flag(func() bool { return a.activePath() == "" })).OnClick(a.do(a.selectActiveInProject))
+				toolWindowAction(glyph.CollapseChanges, "Collapse All", "Collapse All", 0, a.flag(a.filtering)).OnClick(a.do(func() {
+					a.tree.Open.Replace(a.root)
+					a.reveal = ""
+					a.chooseInTree(a.root)
+				}))
+				toolWindowAction(glyph.MoreVertical, locales.ToolOptions(), locales.ToolOptions(), 0, false).Menu(func(m *ui.Menu) {
+					m.Item(locales.MsgNewFile()).OnClick(a.do(func() {
+						a.beginEntry(a.entryTarget(), false)
+					}))
+					m.Item(locales.ProjectNewFolder()).OnClick(a.do(func() {
+						a.beginEntry(a.entryTarget(), true)
+					}))
+					m.Separator()
+					m.Item(locales.ProjectReload()).OnClick(a.do(a.refreshAll))
+				})
+				a.hideToolWindowAction()
 			})
-			a.hideToolWindowAction(c)
 		})
 	})
 }
 
 // hideToolWindowAction is the — ending a tool window's header.
-func (a *App) hideToolWindowAction(c *ui.Context) {
-	if toolWindowAction(c, glyph.Hide, locales.ToolHide(), locales.ToolHide(), 0, false).Clicked() {
+func (a *App) hideToolWindowAction() {
+	toolWindowAction(glyph.Hide, locales.ToolHide(), locales.ToolHide(), 0, false).OnClick(a.do(func() {
 		a.sidebarOff = true
-	}
+	}))
 }
 
-func (a *App) projectRootMenu(m *ui.Menu, services ui.Services) {
+func (a *App) projectRootMenu(m *ui.Menu, services services) {
 	root := a.root
 	m.Submenu(locales.ProjectMenuNew(), func(sub *ui.Menu) {
-		if sub.Item(locales.MsgNewFile()).Chosen() {
+		sub.Item(locales.MsgNewFile()).OnClick(a.do(func() {
 			a.beginEntry(root, false)
-		}
-		if sub.Item(locales.ProjectNewFolder()).Chosen() {
+		}))
+		sub.Item(locales.ProjectNewFolder()).OnClick(a.do(func() {
 			a.beginEntry(root, true)
-		}
+		}))
 	})
 	m.Separator()
-	if m.Item(locales.Copy()).Chosen() {
+	m.Item(locales.Copy()).OnClick(a.do(func() {
 		a.copyFiles([]string{root})
-	}
+	}))
 	a.copyReferenceMenu(m, []string{root})
 	paths := clipboardFiles(services)
-	if m.Item(locales.MsgPaste()).Disabled(len(paths) == 0).Chosen() {
+	m.Item(locales.MsgPaste()).Disabled(len(paths) == 0).OnClick(a.do(func() {
 		a.pasteInto(root, paths)
-	}
+	}))
 	m.Separator()
-	if m.Item(locales.FindFilesTitle()).Chosen() {
+	m.Item(locales.FindFilesTitle()).OnClick(a.do(func() {
 		a.find.mode, a.find.editingScope = findProject, false
 		a.openFindPopup()
-	}
+	}))
 	m.Submenu(locales.ProjectOpenIn(), func(sub *ui.Menu) {
 		label := locales.ProjectFileManager()
 		if runtime.GOOS == "darwin" {
 			label = "Finder"
 		}
-		if sub.Item(label).Chosen() {
+		sub.Item(label).OnClick(a.do(func() {
 			if err := mygo.Shell.OpenPath(root); err != nil {
 				a.note(locales.MsgCouldNotOpen()+describeErr(err), true)
 			}
-		}
-		if sub.Item(locales.Terminal()).Chosen() {
+		}))
+		sub.Item(locales.Terminal()).OnClick(a.do(func() {
 			a.newTerminalTab()
-		}
+		}))
 	})
 	if a.git.root != "" {
 		m.Submenu("Git", func(sub *ui.Menu) {
-			if sub.Item(locales.MsgCommit()).Chosen() {
+			sub.Item(locales.MsgCommit()).OnClick(a.do(func() {
 				a.showCommitNavigator()
-			}
-			if sub.Item(locales.ToolGitLog()).Chosen() {
+			}))
+			sub.Item(locales.ToolGitLog()).OnClick(a.do(func() {
 				a.showGitLogPanel()
-			}
+			}))
 		})
 	}
 	m.Separator()
-	if m.Item(locales.ProjectReload()).Chosen() {
+	m.Item(locales.ProjectReload()).OnClick(a.do(func() {
 		a.refreshAll()
-	}
+	}))
 }
 
 const toolWindowActionGap = 1
 
-func toolWindowAction(c *ui.Context, icon *ui.SVG, label, tip string, count int, disabled bool) ui.Element {
-	pal := theme.Of(c)
-	b := ui.ButtonBase(c.Key(label)).Label(label).Tooltip(tip).Height(24).MinWidth(24).Padding(0, 4).Gap(1).Radius(4).Center().Shrink(0).KeepFocus().Disabled(disabled)
+// toolWindowAction is an action of a tool window's header: its icon, and
+// a count beside it in the accent when there is one.
+func toolWindowAction[D s.BoolValue](icon *ui.SVG, label, tip string, count int, disabled D) ui.Element {
+	pal := theme.Of()
 	tint := pal.Muted
-	if disabled {
-		tint = pal.Dim
-	} else {
-		if count > 0 {
-			tint = c.Theme().Accent
-		}
-		if b.Hovered() || b.Pressed() {
-			b.Background(pal.Pill)
-		}
+	if count > 0 {
+		tint = s.Palette.Accent
 	}
+	b := ui.ButtonBase().Key(label).Label(label).Tooltip(tip).KeepFocus().Disabled(disabled).Style(s.Height(24), s.MinWidth(24), s.Padding(0, 4), s.Gap(1), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		s.TextColor(tint), s.Hover(s.Background(pal.Pill)), s.Pressed(s.Background(pal.Pill)), s.Disabled(s.Background(s.Transparent), s.TextColor(pal.Dim)))
 	b.Children(func() {
-		ui.Icon(c, icon).Size(16, 16).Shrink(0).TextColor(tint)
+		ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true))
 		if count > 0 {
-			ui.Text(c, fmt.Sprint(count)).SingleLine().FontSize(widget.FontSize(c, 10)).Bold().TextColor(tint)
+			ui.Text(fmt.Sprint(count)).Style(s.SingleLine(true), s.FontSize(widget.FontSize(10)), s.FontWeight(s.Bold))
 		}
 	})
 	return b
 }
 
 // Filter Files also searches descendants of unopened folders.
-func (a *App) filterBar(c *ui.Context) {
-	field := ui.SearchField(c.Key("workspace-filter"), &a.filter.query).Grow(1).Height(24).
-		Label("Filter Files").Bind(&a.filter.field)
-	if a.filter.focus {
-		a.filter.focus = false
-		a.filter.field.Focus(c)
-	}
-	if field.Shortcut(0, ui.KeyDown) {
-		a.filter.toList = true
-	}
+func (a *App) filterBar() {
+	field := ui.SearchField(bind(a, &a.filter.query, nil))
+	field.Key("workspace-filter").Style(s.Grow(1), s.Height(24)).Label("Filter Files").Ref(&a.filter.field)
+	field.OnShortcut(0, ui.KeyDown, a.do(func() { a.filter.toList = true }))
+	ui.Watch(func() bool { a.track(); return a.filter.focus }, func(focus, _ bool) {
+		if focus {
+			a.filter.focus = false
+			field.Focus()
+		}
+	})
 }
 
 // retryFiles lists the workspace's files again after listing failed.
@@ -250,66 +270,103 @@ func (a *App) retryFiles() {
 // stand in from the sidebar's edges, as AppKit's on macOS 26 and later.
 const sidebarInset = 10
 
-func (a *App) fileTree(c *ui.Context, roots []string) {
-	a.tree.Indent = 12
-	// Outline paints the entire selected row, including its disclosure
-	// arrow, with Accent: blue while the tree has the keyboard, gray when
-	// it has not, as IntelliJ's.
-	base := c.Theme()
-	treeTheme := *base
-	treeTheme.Accent, treeTheme.AccentText = theme.Of(c).ListSelectionInactive, theme.Of(c).Text
-	if a.tree.List.Handle.FocusWithin(c) {
-		treeTheme.Accent = theme.Of(c).ListSelection
-	}
-	c.SetTheme(&treeTheme)
-	tree := ui.Outline(c, &a.tree, roots, a.children, func(p string) { a.treeItem(c, p) }).Grow(1).FillWidth().Padding(0, sidebarInset).Label(locales.Files())
-	c.SetTheme(base)
-	if a.renameEntry == nil && a.createEntry == nil && !a.filtering() {
-		tree.TextCaret(ui.Rect{X: sidebarInset + 20, Y: -2, H: 1}).HandleInput(a.filter.speed.input)
-	}
-	// Choose the row of the active document once it shows.
-	if a.reveal != "" {
-		for i := range a.tree.Rows() {
-			if a.tree.Item(i) == a.reveal {
-				a.setTreeRow(i)
-				a.tree.List.ScrollTo(i, ui.Center)
+// listThemed is a box for a list or tree whose chosen rows show in
+// IntelliJ's selection colors: blue while it has the keyboard, gray when
+// it has not.
+func listThemed() ui.Element {
+	c := ui.Current()
+	var base, tinted *ui.Theme
+	return ui.Themed(func() *ui.Theme {
+		if t := c.Theme(); t != base {
+			base = t
+			copied := *t
+			copied.Accent, copied.AccentText = theme.Of().ListSelection, theme.Of().Text
+			copied.SurfacePressed = theme.Of().ListSelectionInactive
+			tinted = &copied
+		}
+		return tinted
+	}).Style(s.Background(s.Transparent))
+}
+
+// fileTree is the project view's tree: the project's folder, or the
+// filter's matches.
+func (a *App) fileTree() {
+	themed := listThemed().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+	themed.Children(func() {
+		roots := func() []string {
+			a.track()
+			return a.treeRoots()
+		}
+		tree := ui.Tree(roots, func(p string) string { return p }, a.children, a.treeItem).
+			Expanded(a.tree.Open).SelectMany(a.tree.Sel).Select(a.tree.Cur).Indent(12).
+			Style(s.Grow(1), s.Width(s.Fill), s.Padding(0, sidebarInset)).Label(locales.Files())
+		a.tree.list = tree
+		ui.Watch(tree.FocusWithin, func(in, was bool) {
+			if in != was {
+				a.tree.focused = in
+				a.touch()
+			}
+		})
+		ui.Watch(a.tree.Cur.Get, func(p, was string) {
+			if p != was {
+				a.touch()
+			}
+		})
+		// Typing in the tree starts its speed search, as IntelliJ's.
+		tree.ObserveInput(func(ev ui.InputEvent) {
+			if a.renameEntry == nil && a.createEntry == nil && !a.filtering() && a.filter.speed.input(ev) {
+				a.do(func() { a.selectTreeMatch(0) })()
+			}
+		})
+		// Choose the row of the active document once it shows.
+		ui.Watch(func() int {
+			a.track()
+			if a.reveal == "" {
+				return -1
+			}
+			return slices.Index(a.treeItems(), a.reveal)
+		}, func(i, _ int) {
+			if i >= 0 {
+				a.chooseInTree(a.reveal)
 				a.reveal = ""
-				break
+				tree.ScrollTo(i, s.Center)
+			}
+		})
+		ui.Watch(func() bool { a.track(); return a.filter.toList }, func(focus, _ bool) {
+			if focus {
+				a.filter.toList = false
+				tree.Focus()
+			}
+		})
+		// As IntelliJ's project view: Enter, F4 and Cmd+Down open the item
+		// chosen, Shift+F6 renames it, Delete moves it to the Trash.
+		open := func(p string) {
+			if isPlaceholder(p) {
+				return
+			}
+			if a.isTreeDir(p) {
+				a.toggleDir(p)
+			} else {
+				a.openFromTree(p)
 			}
 		}
-	}
-	// As IntelliJ's project view: Enter, F4 and Cmd+Down open the item
-	// chosen, Shift+F6 renames it, Delete moves it to the Trash.
-	chosen := func(act func(string)) func() {
-		return func() {
-			if a.treeRow >= 0 && a.treeRow < a.tree.Rows() {
-				if p := a.tree.Item(a.treeRow); !strings.HasSuffix(p, entrySuffix) && !strings.HasSuffix(p, loadingSuffix) && !strings.HasSuffix(p, errorSuffix) {
+		tree.OnActivate(func(p string) { a.do(func() { open(p) })() })
+		chosen := func(act func(string)) func() {
+			return a.do(func() {
+				if p := a.tree.Cur.Peek(); p != "" && !isPlaceholder(p) && a.renameEntry == nil && a.createEntry == nil {
 					act(p)
 				}
-			}
+			})
 		}
-	}
-	open := chosen(func(p string) {
-		if a.isTreeDir(p) {
-			a.toggleDir(p)
-		} else {
-			a.openFromTree(p)
-		}
-	})
-	if tree.Submitted() {
-		open()
-	}
-	if a.renameEntry == nil && a.createEntry == nil {
-		h := a.tree.List.Handle
-		h.OnShortcut(c, 0, ui.KeyF4, open)
-		h.OnShortcut(c, ui.Cmd, ui.KeyDown, open)
-		h.OnShortcut(c, ui.Shift, ui.KeyF6, chosen(func(p string) {
+		tree.OnShortcut(0, ui.KeyF4, chosen(open))
+		tree.OnShortcut(ui.Cmd, ui.KeyDown, chosen(open))
+		tree.OnShortcut(ui.Shift, ui.KeyF6, chosen(func(p string) {
 			if p != a.root {
 				a.beginRename(p)
 			}
 		}))
-		a.treeShortcuts(c)
-	}
+		a.treeShortcuts(tree.Element)
+	})
 }
 
 // clickTreeFile is a single click on a file of the tree: it chooses the
@@ -333,12 +390,7 @@ func (a *App) openFromTree(path string) {
 	if a.focus.preview == a.focus.active {
 		a.focus.preview = ""
 	}
-	for i := range a.tree.Rows() {
-		if a.tree.Item(i) == path {
-			a.setTreeRow(i)
-			break
-		}
-	}
+	a.chooseInTree(path)
 	a.reveal = ""
 }
 
@@ -356,139 +408,112 @@ func (a *App) isTreeDir(p string) bool {
 }
 
 func (a *App) toggleDir(p string) {
-	if a.tree.Open.Has(p) {
-		a.tree.Open.Remove(p)
-	} else {
-		a.tree.Open.Add(p)
-	}
+	a.tree.Open.Toggle(p)
 }
 
-func (a *App) treeItem(c *ui.Context, p string) {
+// treeItem is the row of p in the tree.
+func (a *App) treeItem(p string, r ui.TreeRow) {
 	switch {
 	case strings.HasSuffix(p, entrySuffix):
-		if a.createEntry != nil && p == a.createEntry.dir+entrySuffix {
-			a.entryPanel(c)
-		}
+		a.when(func() bool { return a.createEntry != nil && p == a.createEntry.dir+entrySuffix }, a.entryPanel)
 		return
 	case strings.HasSuffix(p, loadingSuffix):
-		ui.Text(c, locales.MsgLoading()).TextColor(theme.Of(c).Muted).FontSize(widget.FontSize(c, 12))
+		ui.Text(locales.MsgLoading()).Style(s.TextColor(theme.Of().Muted), s.FontSize(widget.FontSize(12)))
 		return
 	case strings.HasSuffix(p, errorSuffix):
 		dir := strings.TrimSuffix(p, errorSuffix)
-		msg := "Could not read this folder"
-		if d := a.dirs[dir]; d != nil && d.err != nil {
-			msg += ": " + describeErr(d.err)
-		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, msg).TextColor(theme.Of(c).Err).FontSize(widget.FontSize(c, 12)).SingleLine().Shrink(1)
-			if ui.Button(c, locales.Retry()).Padding(0, 6).Clicked() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Text(a.text(func() string {
+				msg := "Could not read this folder"
+				if d := a.dirs[dir]; d != nil && d.err != nil {
+					msg += ": " + describeErr(d.err)
+				}
+				return msg
+			})).Style(s.TextColor(theme.Of().Err), s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.Shrink(1))
+			ui.Button(locales.Retry()).Style(s.Padding(0, 6)).OnClick(a.do(func() {
 				a.retryDir(dir)
-			}
+			}))
 		})
 		return
 	}
+	c := ui.Current()
+	services := services{c}
+	// Extend the hit area into the row's padding and the sidebar's inset,
+	// to the sidebar's edge as AppKit's rows, keeping the disclosure arrow
+	// as a separate target.
+	row := ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(6), s.Margin(-4, 0), s.MarginEnd(-(8 + sidebarInset)), s.Padding(4, 0), s.MinWidth(0))
+	over := ui.NewSignal(false)
+	row.Style(s.When(over, s.Background(theme.Of().DropZone)))
+	dir := p == a.root || a.isTreeDir(p)
+	if dir {
+		row.OnFileDrop(func(paths []string) { a.do(func() { a.copyInto(p, paths) })() })
+		row.OnFileDragOver(over.Set)
+		row.OnDrop(func(v *tabDrag, _ ui.Point) {
+			if v.from == nil && v.change == nil {
+				// A drag inside the project view moves, as IntelliJ's.
+				a.do(func() { a.moveInto(p, a.treeTargets(v.path)) })()
+			}
+		})
+		row.OnDragOver(func(v *tabDrag, in bool) { over.Set(in && v.from == nil && v.change == nil) })
+	}
 	if p == a.root {
-		a.treeRootItem(c)
+		// The row of the project's folder: its name, and where it is in a
+		// quieter color, as IntelliJ's root node. Its menu is the
+		// project's, without Rename or Delete.
+		row.Tooltip(p)
+		row.ContextMenu(func(m *ui.Menu) { a.projectRootMenu(m, services) })
+		row.Children(func() {
+			glyph.DrawFolder(16)
+			ui.Text(filepath.Base(p)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
+			ui.Text(tildePath(p)).Style(s.TextColor(theme.Of().Muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+		})
 		return
 	}
+	row.ContextMenu(func(m *ui.Menu) { a.treeMenu(m, p, a.isTreeDir(p), services) })
+	row.Drag(&tabDrag{path: p})
+	// A single click on a file opens it in the preview tab, or for good,
+	// as the settings say, the keyboard staying in the tree.
+	r.Element().OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 1 && ev.Mods&(ui.Cmd|ui.Shift) == 0 && !a.isTreeDir(p) {
+			a.do(func() { a.clickTreeFile(p) })()
+		}
+	})
+	row.Children(func() {
+		if dir {
+			glyph.DrawFolder(16)
+		} else {
+			glyph.File(filepath.Base(p), 16)
+		}
+		on(a, func() bool { return a.renameEntry != nil && a.renameEntry.path == p }, func(renaming bool) {
+			if renaming {
+				a.renameField(a.renameEntry)
+				return
+			}
+			a.live(func() { a.treeItemLabel(p, dir) })
+		})
+	})
+}
+
+// treeItemLabel is the name of the row of p, in the color of its git
+// status.
+func (a *App) treeItemLabel(p string, dir bool) {
 	e, _ := a.entry(p)
-	if a.filtering() {
-		e = workspace.Entry{Name: filepath.Base(p), Path: p, Dir: a.filter.tree[p] != nil}
-	}
 	name := e.Name
-	if name == "" {
+	if a.filtering() || name == "" {
 		name = filepath.Base(p)
 	}
 	_, status := a.treeGitStatus(p)
-	// Extend the hit area into the outline's row padding and the
-	// sidebar's inset, to the sidebar's edge as AppKit's rows, keeping
-	// the disclosure arrow as a separate target.
-	row := ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(6).Margin(-3, 0).MarginEnd(-(6 + sidebarInset)).Padding(3, 0)
-	row.Children(func() {
-		if e.Dir {
-			glyph.DrawFolder(c, 16)
-		} else {
-			glyph.File(c, name, 16)
-		}
-		if a.renameEntry != nil && a.renameEntry.path == p {
-			a.renameField(c, a.renameEntry)
-			return
-		}
-		t := a.filter.speed.filename(c, name).SingleLine().Shrink(1)
-		if status == 'I' {
-			t.TextColor(theme.Of(c).Dim)
-		} else if !e.Dir && a.cfg.GitStatus && status != 0 {
-			t.TextColor(theme.Of(c).GitFileColor(status))
-		}
-		if e.Link {
-			t.Italic()
-			glyph.Draw(c, glyph.Link, 11, theme.Of(c).Dim)
-		}
-		if d := a.docs[p]; d != nil && d.gone {
-			t.Strikethrough()
-		}
-	})
-	services := c.Services()
-	row.ContextMenu(func(m *ui.Menu) { a.treeMenu(m, p, e.Dir, services) })
-	if e.Dir {
-		if paths := row.DroppedFiles(); paths != nil {
-			a.copyInto(p, paths)
-		}
-		if v, ok := ui.Drop[*tabDrag](row); ok && v.from == nil && v.change == nil {
-			// A drag inside the project view moves, as IntelliJ's.
-			a.moveInto(p, a.treeTargets(v.path))
-		}
-		_, treeOver := ui.DragOver[*tabDrag](row)
-		if row.FileDragOver() || treeOver {
-			row.Background(theme.Of(c).DropZone)
-		}
-		// A click chooses a folder and a double click opens it; its arrow
-		// opens it at once.
-		if row.DoubleClicked() {
-			a.toggleDir(p)
-		}
-	} else if row.DoubleClicked() {
-		a.openFromTree(p)
+	t := a.filter.speed.filename(name).Style(s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
+	if status == 'I' {
+		t.Style(s.TextColor(theme.Of().Dim))
+	} else if !dir && a.cfg.GitStatus && status != 0 {
+		t.Style(s.TextColor(theme.Of().GitFileColor(status)))
 	}
-	if row.Clicked() {
-		mods := row.ClickModifiers()
-		a.clickTreeRow(p, mods)
-		if !e.Dir && mods&(ui.Cmd|ui.Shift) == 0 {
-			a.clickTreeFile(p)
-		}
-		a.tree.List.Handle.Focus(c)
+	if d := a.docs[p]; d != nil && d.gone {
+		t.Style(s.Strikethrough(true))
 	}
-	row.Drag(&tabDrag{path: p})
-}
-
-// treeRootItem is the row of the project's folder: its name, and where it
-// is in a quieter color, as IntelliJ's root node. Its menu is the
-// project's, without Rename or Delete.
-func (a *App) treeRootItem(c *ui.Context) {
-	p := a.root
-	row := ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(6).Margin(-3, 0).MarginEnd(-(6 + sidebarInset)).Padding(3, 0)
-	row.Children(func() {
-		glyph.DrawFolder(c, 16)
-		ui.Text(c, filepath.Base(p)).Bold().SingleLine().Shrink(0)
-		ui.Text(c, tildePath(p)).TextColor(theme.Of(c).Muted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-	})
-	row.Tooltip(p)
-	services := c.Services()
-	row.ContextMenu(func(m *ui.Menu) { a.projectRootMenu(m, services) })
-	if paths := row.DroppedFiles(); paths != nil {
-		a.copyInto(p, paths)
-	}
-	if v, ok := ui.Drop[*tabDrag](row); ok && v.from == nil && v.change == nil {
-		a.moveInto(p, a.treeTargets(v.path))
-	}
-	if _, over := ui.DragOver[*tabDrag](row); over || row.FileDragOver() {
-		row.Background(theme.Of(c).DropZone)
-	}
-	if row.DoubleClicked() {
-		a.toggleDir(p)
-	}
-	if row.Clicked() {
-		a.clickTreeRow(p, row.ClickModifiers())
-		a.tree.List.Handle.Focus(c)
+	if e.Link {
+		t.Style(s.Italic(true))
+		glyph.Draw(glyph.Link, 11, theme.Of().Dim)
 	}
 }

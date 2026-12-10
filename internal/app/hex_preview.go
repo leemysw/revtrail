@@ -8,8 +8,6 @@ package app
 import (
 	"context"
 
-	"github.com/egoist/mygo/ui"
-
 	"revtrail/internal/hexui"
 	"revtrail/internal/workspace"
 )
@@ -31,21 +29,26 @@ func (a *App) hexHost(d *doc, h *hexui.State) hexui.Host {
 	}
 }
 
-func (a *App) hexView(c *ui.Context, g *group, d *doc) {
+func (a *App) hexView(g *group, d *doc) {
 	if d.hex == nil {
 		d.hex = hexui.NewState()
-	}
-	if g.hexLists == nil {
-		g.hexLists = map[string]*ui.ListState{}
-	}
-	if g.hexLists[d.path] == nil {
-		g.hexLists[d.path] = &ui.ListState{}
 	}
 	if g.hexControls == nil {
 		g.hexControls = map[string]*hexui.Control{}
 	}
-	if g.hexControls[d.path] == nil {
-		g.hexControls[d.path] = &hexui.Control{}
+	control := g.hexControls[d.path]
+	if control == nil {
+		control = hexui.NewControl()
+		g.hexControls[d.path] = control
 	}
-	hexui.View(c, d.path, d.size, d.seq, d.hex, g.hexLists[d.path], g.hexControls[d.path], a.focusGroupTarget == g, a.hexHost(d, d.hex))
+	// The view is made anew as the file changes.
+	type shown struct {
+		size int64
+		seq  int
+		hex  *hexui.State
+	}
+	on(a, func() shown { return shown{d.size, d.seq, d.hex} }, func(v shown) {
+		hexui.View(d.path, v.size, v.seq, v.hex, control, a.hexHost(d, v.hex))
+	})
+	a.groupFocusTo(g, control.Focus)
 }

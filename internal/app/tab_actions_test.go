@@ -16,16 +16,16 @@ func TestTabContextCloseRightAndSaved(t *testing.T) {
 	h.open("c.txt")
 	g := h.a.focus
 	h.a.sidebarOff = true
-	h.tt.Frame()
+	h.frame()
 	h.tt.Advance(time.Second)
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.RightClick("b.txt"); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.tt.ChooseMenuItem("Close Tabs to the Right"); err != nil {
 		t.Fatalf("%v; menu=%v", err, h.tt.Menu())
 	}
-	h.tt.Frame()
+	h.frame()
 	if !slices.Equal(g.order, []string{a.path, b.path}) {
 		t.Fatalf("tabs: %v", g.order)
 	}
@@ -34,7 +34,7 @@ func TestTabContextCloseRightAndSaved(t *testing.T) {
 	h.a.quick.query = ">Close Unmodified Tabs"
 	h.a.rankQuick()
 	h.a.chooseQuick(0)
-	h.tt.Frame()
+	h.frame()
 	if !slices.Equal(g.order, []string{b.path}) || h.a.confirm != nil {
 		t.Fatalf("saved action: tabs %v confirmation %v", g.order, h.a.confirm)
 	}
@@ -73,13 +73,13 @@ func TestBulkClosePreservesSharedDirtyBuffers(t *testing.T) {
 	b := h.open("b.txt")
 	a.buf.Set("# edited")
 	h.a.closeTabs(g, b.path, closeOtherTabs)
-	h.tt.Frame()
+	h.frame()
 	if h.a.confirm != nil || !other.has(a.path) || h.a.docs[a.path] == nil || a.buf.String() != "# edited" {
 		t.Fatal("shared buffer was discarded")
 	}
 	h.a.focus = other
 	h.a.togglePreview(other)
-	h.tt.Frame()
+	h.frame()
 	if len(other.order) != 1 || other.active != a.path || other.markdownModes[a.path] != markdownRendered {
 		t.Fatalf("preview changed open tabs: %v", other.order)
 	}
@@ -167,39 +167,39 @@ func TestPinnedTabsAndMiddleClick(t *testing.T) {
 	d := h.open("d.txt")
 	g := h.a.focus
 	h.a.sidebarOff = true
-	h.tt.Frame()
+	h.frame()
 	h.tt.Advance(time.Second)
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.RightClick("c.txt"); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.tt.ChooseMenuItem("Pin Tab"); err != nil {
 		t.Fatalf("%v; menu=%v", err, h.tt.Menu())
 	}
-	h.tt.Frame()
+	h.frame()
 	if !slices.Equal(g.order, []string{c.path, a.path, b.path, d.path}) {
 		t.Fatalf("pinning: %v", g.order)
 	}
 	h.a.closeTabs(g, b.path, closeLeftTabs)
 	h.a.closeTabs(g, b.path, closeOtherTabs)
-	h.tt.Frame()
+	h.frame()
 	if !slices.Equal(g.order, []string{c.path, b.path}) {
 		t.Fatalf("bulk closes took the pinned tab: %v", g.order)
 	}
 	h.tt.Advance(time.Second)
-	h.tt.Frame()
+	h.frame()
 	r, ok := h.tt.Find("b.txt")
 	if !ok {
 		t.Fatal("no b.txt tab")
 	}
-	h.tt.PressButton(2, r.X+r.W/2, r.Y+r.H/2)
-	h.tt.ReleaseButton(2, r.X+r.W/2, r.Y+r.H/2)
-	h.tt.Frame()
+	h.tt.PressButton(r.Center(), 2, 1)
+	h.tt.ReleaseButton(r.Center(), 2)
+	h.frame()
 	if !slices.Equal(g.order, []string{c.path}) {
 		t.Fatalf("a middle click: %v", g.order)
 	}
 	h.a.closeTabs(g, c.path, closeAllTabs)
-	h.tt.Frame()
+	h.frame()
 	if len(g.order) != 0 || len(g.pinned) != 0 {
 		t.Fatalf("Close All Tabs: %v pinned %v", g.order, g.pinned)
 	}

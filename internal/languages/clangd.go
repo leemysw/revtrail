@@ -35,7 +35,7 @@ func FindClangd(root string) (string, error) {
 }
 
 func StartClangd(logf func(string, ...any)) langserver.Starter {
-	return starterFor(FindClangd, logf)
+	return starterFor(FindClangd, nil, logf)
 }
 
 func NewClangdServer(root string, onState func(langserver.State, error), onDiagnostics func(*langserver.Server, string, langserver.Snapshot, []lsp.Diagnostic, string), logf func(string, ...any)) *langserver.Server {
@@ -56,5 +56,5 @@ func FindCMakeServer(root string) (string, error) {
 }
 
 func NewCMakeServer(root string, onState func(langserver.State, error), onDiagnostics func(*langserver.Server, string, langserver.Snapshot, []lsp.Diagnostic, string), logf func(string, ...any)) *langserver.Server {
-	return newRecoveringServer("cmake-language-server", root, starterFor(FindCMakeServer, logf), CMakeLanguage, ErrNoCMakeServer, FindCMakeServer, onState, onDiagnostics, logf)
+	return newRecoveringServer("cmake-language-server", root, starterFor(FindCMakeServer, nil, logf), CMakeLanguage, ErrNoCMakeServer, FindCMakeServer, onState, onDiagnostics, logf)
 }

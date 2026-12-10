@@ -16,14 +16,14 @@ import (
 // menu's actions take together, as IntelliJ's project view.
 func TestTreeChoosesSeveralItems(t *testing.T) {
 	h := newHarness(t, writeTree(t, map[string]string{"a.txt": "a", "b.txt": "b", "c.txt": "c", "d.txt": "d"}))
-	h.tt.Frame()
+	h.frame()
 	click := func(mods ui.Modifiers, name string) {
 		t.Helper()
 		h.tt.Advance(time.Second)
-		if err := h.tt.ClickWith(mods, name); err != nil {
+		if err := h.clickWith(mods, name); err != nil {
 			t.Fatal(err)
 		}
-		h.tt.Frame()
+		h.frame()
 	}
 	rel := func(paths []string) (out []string) {
 		for _, p := range paths {
@@ -53,7 +53,7 @@ func TestTreeChoosesSeveralItems(t *testing.T) {
 		return nil
 	}
 	h.tt.Key(0, ui.KeyDelete)
-	h.tt.Frame()
+	h.frame()
 	if h.a.actionConfirm == nil || !strings.Contains(h.a.actionConfirm.message, "3 items") {
 		t.Fatalf("Delete asked %+v", h.a.actionConfirm)
 	}
@@ -114,4 +114,60 @@ func TestTreeCompareAndIgnore(t *testing.T) {
 		b, _ := os.ReadFile(filepath.Join(root, ".gitignore"))
 		return string(b) == "/new.log\n"
 	})
+}
+
+// In the project view ⌫ deletes the chosen files, as IntelliJ's Delete,
+// and Alt+Shift+Cmd+C (Ctrl+Alt+Shift+C) copies their paths from the
+// project's root, as its Copy Reference; in the editor the key copies the
+// open file's.
+func TestTreeBackspaceDeletesAndCopyPathFromContentRoot(t *testing.T) {
+	h := newHarness(t, writeTree(t, map[string]string{"pkg/a.txt": "a", "b.txt": "b"}))
+	h.a.tree.Open.Add(filepath.Join(h.a.root, "pkg"))
+	h.frame()
+	h.settle(func() bool { h.frame(); return h.treeHas(filepath.Join(h.a.root, "pkg", "a.txt")) })
+	if err := h.tt.Click("a.txt"); err != nil {
+		t.Fatal(err)
+	}
+	h.frame()
+	rootPathKey := func() {
+		if isMac {
+			h.tt.Key(ui.Alt|ui.Shift|ui.Cmd, ui.KeyC)
+		} else {
+			h.tt.Key(ui.Ctrl|ui.Alt|ui.Shift, ui.KeyC)
+		}
+		h.frame()
+	}
+	rootPathKey()
+	if got := h.a.services.ReadClipboard(); got != "pkg/a.txt" {
+		t.Fatalf("the tree copied %q, want pkg/a.txt", got)
+	}
+
+	var trashed []string
+	var mu sync.Mutex
+	h.host.trash = func(p string) error {
+		mu.Lock()
+		trashed = append(trashed, filepath.Base(p))
+		mu.Unlock()
+		return nil
+	}
+	h.tt.Key(0, ui.KeyBackspace)
+	h.frame()
+	if h.a.actionConfirm == nil {
+		t.Fatal("⌫ did not ask to delete a.txt")
+	}
+	h.a.actionConfirm.actions[0].fn()
+	h.settle(func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Equal(trashed, []string{"a.txt"})
+	})
+
+	h.open("b.txt")
+	h.a.services.WriteClipboard("")
+	h.a.focusEditor = h.a.activeEditor()
+	h.frame()
+	rootPathKey()
+	if got := h.a.services.ReadClipboard(); got != "b.txt" {
+		t.Fatalf("the editor copied %q, want b.txt", got)
+	}
 }

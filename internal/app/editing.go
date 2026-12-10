@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -205,76 +206,62 @@ type confirmation struct {
 	inWindow bool
 }
 
-// The last action is the safe default for Return and Escape.
-func (q *confirmation) dialog(c *ui.Context) {
-	pal := theme.Of(c)
-	width, _ := c.Size()
-	choice := -1
+// The last action is the safe default for Return and Escape. do wraps
+// what an action does, for the app to follow it.
+func (q *confirmation) dialog(do func(func()) func()) {
+	c := ui.Current()
+	pal := theme.Of()
+	size := c.Size()
+	width := func() float32 { return size.Get().Width }
 	last := len(q.actions) - 1
-	ui.Overlay(c, func() {
-		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().Modal().Background(theme.Shade(.14))
-		if back.OverlayShortcut(0, ui.KeyEscape) {
-			choice = last
-		}
+	ui.Overlay(func() {
+		back := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center), s.Background(theme.Shade(.14))).Modal()
+		back.OverlayShortcut(0, ui.KeyEscape, do(q.actions[last].fn))
 		back.Children(func() {
-			panel := ui.Column(c).Width(min(480, width-24)).Padding(22).Gap(24).
-				Radius(9).Border(1, pal.PopoverEdge).Background(pal.Popover).Shadow(0, 8, 26, 0, theme.Shade(.30)).
+			panel := ui.Column().Style(s.Width(func() float32 { return min(480, width()-24) }), s.Padding(22), s.Gap(24), s.Radius(9), s.BorderWidth(1), s.BorderColor(pal.PopoverEdge), s.Background(pal.Popover), s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 26, Spread: 0, Color: theme.Shade(.30)})).
 				Role(ui.RoleAlertDialog).Label(q.message).Description(q.detail)
 			panel.Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(14).Children(func() {
-					ui.Box(c).Size(26, 26).Radius(13).Background(c.Theme().Accent).Center().Children(func() {
-						ui.Text(c, "?").FontSize(18).Bold().TextColor(theme.OnAccent)
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(14)).Children(func() {
+					ui.Box().Style(s.Width(26), s.Height(26), s.Radius(13), s.Background(s.Palette.Accent), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Text("?").Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(theme.OnAccent))
 					})
-					ui.Column(c).Grow(1).Shrink(1).Gap(8).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Shrink(1), s.Gap(8)).Children(func() {
 						title, body := q.message, q.detail
 						if q.title != "" {
 							title, body = q.title, q.message+"\n"+q.detail
 						}
-						ui.Text(c, title).FillWidth().FontSize(widget.FontSize(c, 15)).Bold()
+						ui.Text(title).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(15)), s.FontWeight(s.Bold))
 						if body != "" {
-							ui.Text(c, body).FillWidth().FontSize(widget.FontSize(c, 13)).TextColor(pal.Text)
+							ui.Text(body).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(13)), s.TextColor(pal.Text))
 						}
 					})
 				})
-				stack := width < 340 || len(q.actions) > 2 && width < 450
-				var buttons ui.Element
-				if stack {
-					buttons = ui.Column(c)
-				} else {
-					buttons = ui.Row(c)
-				}
-				buttons.FillWidth().Justify(ui.End).Gap(12).Children(func() {
+				// The buttons stack where the window is narrow.
+				stack := func() bool { return width() < 340 || len(q.actions) > 2 && width() < 450 }
+				ui.Box().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(12), s.Direction(func() s.Axis {
+					if stack() {
+						return s.Vertical
+					}
+					return s.Horizontal
+				})).Children(func() {
 					for i := last; i >= 0; i-- {
 						act := q.actions[i]
 						var b ui.Element
 						if i == 0 {
-							b = ui.PrimaryButton(c, act.label)
+							b = ui.PrimaryButton(act.label)
 						} else {
-							b = ui.Button(c, act.label)
+							b = ui.Button(act.label)
 						}
 						if i == last {
-							b.AutoFocus()
-							if b.Focused() {
-								b.Border(2, c.Theme().Accent)
-							}
+							b.AutoFocus().Style(s.Focused(s.BorderWidth(2), s.BorderColor(s.Palette.Accent)))
 						}
-						b.Height(31).Radius(5)
-						if stack {
-							b.FillWidth()
-						} else {
-							b.MinWidth(86)
-						}
-						if b.Clicked() {
-							choice = i
-						}
+						b.Style(s.Height(31), s.Radius(5), s.MinWidth(86), s.When(stack, s.Width(s.Fill)))
+						b.OnClick(do(act.fn))
 					}
 				})
 			})
 		})
 	})
-	if choice >= 0 {
-		q.actions[choice].fn()
-	}
 }
 
 func (a *App) dirtyDocs() []*doc {

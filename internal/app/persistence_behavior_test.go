@@ -58,7 +58,7 @@ func TestUntitledSaveKeepsEditsMadeBeforeCompletion(t *testing.T) {
 	destination := filepath.Join(h.a.root, "saved.txt")
 	h.host.newFile = func(string) (string, error) { return destination, nil }
 	edited := false
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(ui.Cmd, ui.KeyS)
 	timeout := time.NewTimer(10 * time.Second)
 	defer timeout.Stop()
@@ -75,7 +75,7 @@ func TestUntitledSaveKeepsEditsMadeBeforeCompletion(t *testing.T) {
 			t.Fatal("untitled save did not complete")
 		}
 	}
-	h.tt.Frame()
+	h.frame()
 
 	disk, err := os.ReadFile(destination)
 	if !edited || err != nil || string(disk) != "first snapshot" || draft.buf.String() != "later unsaved edit" || !draft.buf.Modified() {
@@ -90,7 +90,7 @@ func TestUntitledSaveKeepsEditsMadeBeforeCompletion(t *testing.T) {
 		t.Fatal("save replaced shared document or editor states")
 	}
 	h.tt.Key(ui.Cmd, ui.KeyS)
-	h.tt.Frame()
+	h.frame()
 	disk, err = os.ReadFile(destination)
 	if err != nil || string(disk) != "later unsaved edit" || draft.buf.Modified() {
 		t.Fatalf("second Save did not persist newer edit: %q dirty=%v err=%v", disk, draft.buf.Modified(), err)
@@ -148,7 +148,7 @@ func TestAutosaveClosesCleanlyAndPreservesExternalEdits(t *testing.T) {
 	b := h.open("b.txt")
 	b.buf.Set("edit b")
 	h.tt.Key(ui.Cmd, ui.KeyS)
-	h.tt.Frame()
+	h.frame()
 	for _, d := range []*doc{a, b} {
 		got, err := os.ReadFile(d.path)
 		if err != nil || string(got) != d.buf.String() || d.buf.Modified() {

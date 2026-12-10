@@ -8,14 +8,17 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/langserver"
 	"revtrail/internal/lsp"
+	"revtrail/internal/mdview"
 	"revtrail/internal/search"
 	"revtrail/internal/theme"
 	"revtrail/internal/widget"
@@ -109,99 +112,144 @@ type structureView struct {
 	cancel  context.CancelFunc
 	symbols []quickSymbol
 	err     error
-	list    ui.ListState
 }
 
-func (a *App) structureNavigator(c *ui.Context) {
-	ui.Row(c).Height(editorTabBarHeight).FillWidth().AlignItems(ui.Center).Padding(0, 10).BorderWidth(0, 0, 1, 0).BorderColor(theme.Of(c).Hairline).Children(func() { ui.Text(c, locales.ToolStructure()).Bold().FontSize(widget.FontSize(c, 12)) })
-	d := a.docs[a.activePath()]
-	if d != nil && d.buf != nil && isMarkdown(d.path) {
-		a.markdownStructureNavigator(c, d)
-		return
+// structureNavigator is the Structure tool window: the active file's
+// symbols, or a Markdown file's headings.
+func (a *App) structureNavigator() {
+	ui.Row().Style(style.Height(editorTabBarHeight), style.Width(style.Fill), style.Align(style.Center), style.Padding(0, 10), style.BorderColor(theme.Of().Hairline), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+		ui.Text(locales.ToolStructure()).Style(style.FontWeight(style.Bold), style.FontSize(widget.FontSize(12)))
+	})
+	a.sync(a.syncStructure)
+	hint := func(text string) {
+		ui.Text(text).Style(style.FontSize(widget.FontSize(12)), style.TextColor(theme.Of().Muted), style.Padding(10))
 	}
-	if d == nil || a.activeEditor() == nil {
+	on(a, a.structureState, func(state string) {
+		switch state {
+		case "markdown":
+			a.markdownStructureNavigator()
+		case "none":
+			hint(locales.FileSymbolsOpenText())
+		case "trust":
+			ui.Button(locales.MsgTrustFolderToSearchSymbols()).OnClick(a.do(func() { a.trustAsk = true }))
+		case "server":
+			hint(locales.MsgNoLanguageServerIsConfiguredForThisFile())
+		case "loading":
+			hint(locales.MsgSearchingSymbols())
+		case "error":
+			ui.Text(a.text(func() string {
+				if a.structure != nil && a.structure.err != nil {
+					return a.structure.err.Error()
+				}
+				return ""
+			})).Style(style.FontSize(widget.FontSize(12)), style.TextColor(theme.Of().Muted), style.Padding(10))
+		case "empty":
+			hint(locales.ToolNoStructure())
+		default:
+			symbols := func() []quickSymbol {
+				a.track()
+				if a.structure == nil {
+					return nil
+				}
+				return a.structure.symbols
+			}
+			key := func(s quickSymbol) string {
+				return fmt.Sprintf("%s\x00%d:%d", s.name, s.target.pos.Line, s.target.pos.Character)
+			}
+			ui.List(symbols, key, func(s quickSymbol, _ ui.ListRow) {
+				b := ui.ButtonBase().Style(style.Width(style.Fill), style.Height(24), style.Padding(0, 10), style.Align(style.Center), style.Hover(style.Background(theme.Of().Pill))).Label(s.name)
+				b.Children(func() {
+					ui.Text(s.name).Style(style.FontSize(widget.FontSize(12)), style.SingleLine(true), style.Shrink(1))
+				})
+				b.OnClick(a.do(func() {
+					if from, ok := a.here(); ok {
+						a.cancelNav()
+						a.jump(a.focus, from, s.target, s.enc)
+					}
+				}))
+			}).Style(style.Grow(1), style.Width(style.Fill))
+		}
+	})
+}
+
+// structureState names what the Structure tool window shows.
+func (a *App) structureState() string {
+	d := a.docs[a.activePath()]
+	switch {
+	case d != nil && d.buf != nil && isMarkdown(d.path):
+		if len(markdownHeadings(d)) == 0 {
+			return "empty"
+		}
+		return "markdown"
+	case d == nil || a.activeEditor() == nil:
+		return "none"
+	case !a.cfg.IsTrusted(a.root):
+		return "trust"
+	case a.serverFor(d.path) == nil:
+		return "server"
+	}
+	v := a.structure
+	switch {
+	case v == nil || v.cancel != nil:
+		return "loading"
+	case v.err != nil:
+		return "error"
+	case len(v.symbols) == 0:
+		return "empty"
+	}
+	return "symbols"
+}
+
+// syncStructure asks the language server for the active file's symbols
+// as the file, its text or its server changes.
+func (a *App) syncStructure() {
+	d := a.docs[a.activePath()]
+	stop := func() {
 		if a.structure != nil && a.structure.cancel != nil {
 			a.structure.cancel()
 		}
 		a.structure = nil
-		ui.Text(c, locales.FileSymbolsOpenText()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(10)
-		return
 	}
-	if !a.cfg.IsTrusted(a.root) {
-		if ui.Button(c, locales.MsgTrustFolderToSearchSymbols()).Clicked() {
-			a.trustAsk = true
-		}
+	if d != nil && d.buf != nil && isMarkdown(d.path) || d == nil || a.activeEditor() == nil || !a.cfg.IsTrusted(a.root) {
+		stop()
 		return
 	}
 	m := a.serverFor(d.path)
 	if m == nil {
-		ui.Text(c, locales.MsgNoLanguageServerIsConfiguredForThisFile()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(10)
+		stop()
 		return
 	}
 	v := a.structure
 	if v == nil || v.doc != d || v.version != d.buf.Version() || v.server != m {
-		if v != nil && v.cancel != nil {
-			v.cancel()
-		}
+		stop()
 		v = &structureView{doc: d, version: d.buf.Version(), server: m}
 		a.structure = v
 		v.cancel = a.requestFileSymbols(d, m, func(symbols []quickSymbol, err error) { v.cancel, v.symbols, v.err = nil, symbols, err })
 	}
-	switch {
-	case v.cancel != nil:
-		ui.Text(c, locales.MsgSearchingSymbols()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(10)
-	case v.err != nil:
-		ui.Text(c, v.err.Error()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(10)
-	case len(v.symbols) == 0:
-		ui.Text(c, locales.ToolNoStructure()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(10)
-	default:
-		ui.List(c, &v.list, len(v.symbols), func(i int) {
-			s := v.symbols[i]
-			b := ui.ButtonBase(c).FillWidth().Height(24).Padding(0, 10).AlignItems(ui.Center).Label(s.name)
-			if b.Hovered() {
-				b.Background(theme.Of(c).Pill)
-			}
-			b.Children(func() { ui.Text(c, s.name).FontSize(widget.FontSize(c, 12)).SingleLine().Shrink(1) })
-			b.OnClick(func() {
-				if from, ok := a.here(); ok {
-					a.cancelNav()
-					a.jump(a.focus, from, s.target, s.enc)
-				}
-			})
-		}).Grow(1).FillWidth()
-	}
 }
 
-func (a *App) markdownStructureNavigator(c *ui.Context, d *doc) {
-	headings := markdownHeadings(d)
-	if len(headings) == 0 {
-		ui.Text(c, locales.ToolNoStructure()).FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted).Padding(10)
-		return
+func (a *App) markdownStructureNavigator() {
+	headings := func() []mdview.Heading {
+		a.track()
+		return markdownHeadings(a.docs[a.activePath()])
 	}
-	v := a.structure
-	if v == nil || v.doc != d {
-		if v != nil && v.cancel != nil {
-			v.cancel()
-		}
-		v = &structureView{doc: d}
-		a.structure = v
-	}
-	ui.List(c, &v.list, len(headings), func(i int) {
-		h := headings[i]
+	key := func(h mdview.Heading) string { return fmt.Sprintf("%d\x00%d\x00%s", h.Line, h.Level, h.Title) }
+	ui.List(headings, key, func(h mdview.Heading, _ ui.ListRow) {
 		indent := float32(10 + max(0, h.Level-1)*10)
-		b := ui.ButtonBase(c).FillWidth().Height(24).Padding(0, 10, 0, indent).AlignItems(ui.Center).Label(h.Title)
-		if b.Hovered() {
-			b.Background(theme.Of(c).Pill)
-		}
+		b := ui.ButtonBase().Style(style.Width(style.Fill), style.Height(24), style.Padding(0, 10, 0, indent), style.Align(style.Center), style.Hover(style.Background(theme.Of().Pill))).Label(h.Title)
 		b.Children(func() {
-			ui.Text(c, h.Title).FontSize(widget.FontSize(c, 12)).SingleLine().Ellipsis("…").Shrink(1)
+			ui.Text(h.Title).Style(style.FontSize(widget.FontSize(12)), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1))
 		})
-		b.OnClick(func() {
+		b.OnClick(a.do(func() {
+			d := a.docs[a.activePath()]
+			if d == nil {
+				return
+			}
 			if from, ok := a.here(); ok {
 				a.cancelNav()
 				a.jump(a.focus, from, target{path: d.path, pos: lsp.Position{Line: h.Line}}, "utf-8")
 			}
 			a.jumpMarkdownAnchor(d, h.Slug)
-		})
-	}).Grow(1).FillWidth()
+		}))
+	}).Style(style.Grow(1), style.Width(style.Fill))
 }

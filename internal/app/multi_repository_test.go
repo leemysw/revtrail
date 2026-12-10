@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"path/filepath"
 	"slices"
@@ -145,7 +146,7 @@ func TestWorkspaceFileStatusUsesOwningRepository(t *testing.T) {
 		t.Fatalf("expected one gutter marker, got %v", h.a.focus.changeBars)
 	}
 	bar := h.a.focus.changeBars[0].r
-	h.tt.ClickAt(bar.X+bar.W/2, bar.Y+bar.H/2)
+	h.tt.ClickAt(ui.Point{X: bar.X + bar.W/2, Y: bar.Y + bar.H/2})
 	if h.a.git.peek == nil || h.a.git.peek.diff.Old.String() != "untracked" {
 		t.Fatal("missing nested change preview")
 	}
@@ -177,8 +178,8 @@ func TestWorkingDiffBlockActions(t *testing.T) {
 	h.readGit()
 	h.a.showGitDiff(h.a.git.changes[0], false)
 	h.settle(func() bool { return h.a.focus.diffs[h.a.focus.active] != nil })
-	h.tt.Frame()
-	h.tt.Frame()
+	h.frame()
+	h.frame()
 	click := func(label string) {
 		t.Helper()
 		if err := h.tt.Click(label); err != nil {
@@ -244,7 +245,7 @@ func TestMultiRepositoryFollowsEditorAndListsAllBranches(t *testing.T) {
 		t.Fatalf("current %q", h.a.git.root)
 	}
 	h.open(filepath.Join("bravo", "bravo.txt"))
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("bravo · bravo-only") || h.a.git.root != filepath.Join(parent, "alpha") {
 		t.Fatalf("toolbar did not follow the editor: %q %q", h.a.git.root, h.tt.Texts())
 	}
@@ -252,7 +253,7 @@ func TestMultiRepositoryFollowsEditorAndListsAllBranches(t *testing.T) {
 	lw := h.logTab()
 	h.settleLog(lw)
 	h.settle(func() bool {
-		h.tt.Frame()
+		h.frame()
 		return lw.refTips["refs/heads/main"] != "" && lw.refTips["refs/heads/bravo-only"] != ""
 	})
 }
@@ -288,7 +289,7 @@ func TestMultiRepositoryCommitAndUpdate(t *testing.T) {
 		t.Fatal(h.a.git.roots)
 	}
 	h.a.showCommitNavigator()
-	h.tt.Frame()
+	h.frame()
 	for _, label := range []string{"alpha", "bravo"} {
 		if !h.tt.HasText(label) {
 			t.Fatalf("no %s group: %v", label, h.tt.Texts())
@@ -329,7 +330,7 @@ func TestMultiRepositoryCommitAndUpdate(t *testing.T) {
 	// IntelliJ's notification after the update counts what it brought,
 	// and its View Commits shows those commits, from both repositories, in
 	// the log.
-	h.tt.Frame()
+	h.frame()
 	if want := "Project updated: 2 files updated in 2 commits"; !h.tt.HasText(want) {
 		t.Fatalf("no balloon %q: %v", want, h.tt.Texts())
 	}
@@ -337,7 +338,7 @@ func TestMultiRepositoryCommitAndUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	lw := &h.a.git.logWindow
-	h.settle(func() bool { h.tt.Frame(); return lw.loadedScope.update != nil && !lw.loading })
+	h.settle(func() bool { h.frame(); return lw.loadedScope.update != nil && !lw.loading })
 	if len(lw.commits) != 2 || lw.commits[0].Subject != "later" || lw.commits[0].Root == lw.commits[1].Root {
 		t.Fatalf("update info %+v", lw.commits)
 	}
@@ -347,7 +348,7 @@ func TestMultiRepositoryCommitAndUpdate(t *testing.T) {
 	// Without it, the log covers every repository; the Repositories filter
 	// keeps one.
 	lw.scope.update = nil
-	h.settle(func() bool { h.tt.Frame(); return lw.loadedScope.update == nil && !lw.loading })
+	h.settle(func() bool { h.frame(); return lw.loadedScope.update == nil && !lw.loading })
 	roots := map[string]bool{}
 	for _, cm := range lw.commits {
 		roots[cm.Root] = true
@@ -356,7 +357,7 @@ func TestMultiRepositoryCommitAndUpdate(t *testing.T) {
 		t.Fatalf("log of every root: %d commits from %v", len(lw.commits), roots)
 	}
 	lw.scope.repo = repos[1]
-	h.settle(func() bool { h.tt.Frame(); return lw.loadedScope.repo == repos[1] && !lw.loading })
+	h.settle(func() bool { h.frame(); return lw.loadedScope.repo == repos[1] && !lw.loading })
 	if len(lw.commits) != 3 || lw.commits[0].Root != repos[1] {
 		t.Fatalf("filtered log %+v", lw.commits)
 	}
@@ -364,7 +365,7 @@ func TestMultiRepositoryCommitAndUpdate(t *testing.T) {
 
 	// Under synchronous branch control the toolbar names the branch they
 	// all share; a directory mapping turned off leaves its root out.
-	h.tt.Frame()
+	h.frame()
 	if h.a.commonBranch() != "main" {
 		t.Fatalf("common branch %q", h.a.commonBranch())
 	}

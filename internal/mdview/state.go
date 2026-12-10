@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/caelyreth/untie"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -35,13 +36,15 @@ type Host struct {
 	Root           func() string
 	Context        func() context.Context
 	Post           func(func())
-	ThemeDark      func() bool
 	OpenURL        func(string)
 	WriteClipboard func(string)
 	ShowInFolder   func(string)
 	SelectDir      func(string)
 	OpenFile       func(path string, line, col int, fragment string)
 	JumpAnchor     func(fragment string)
+	// Track reads the app's state, so that a binding calling it runs
+	// again as the state changes: the document's text among it.
+	Track func()
 }
 
 // State holds per-document Markdown caches, preview scroll/disclosure state,
@@ -61,20 +64,26 @@ type State struct {
 	stats      Stats
 
 	inner     *markdown.Options // for Markdown inside HTML, without block marking
+	plain     *markdown.Options // for blocks inside folded <details>, without block hooks
 	html      map[string][]*html.Node
 	images    map[string]*cachedImage
-	details   map[string]bool
+	details   map[string]*ui.Signal[bool]
+	folds     map[int]string // an HTML block's start → the key of the <details> it leaves open
 	codeLinks map[string]codeLinkCache
 	codeVer   uint64
 
-	Scroll        ui.ScrollState
-	page          ui.Rect
-	marks, shown  []previewMark
-	lineOff, line int
-	inDetails     bool
-	folded        bool
-	srcY, viewY   float32
-	synced        bool
+	Scroll *ui.ScrollState
+	page   ui.Element
+	marks  map[*previewMark]struct{}
+	kick   func() // runs the scroll sync on (KickSync)
+	view   *markdown.ViewElement
+	anchor *ui.Signal[string] // the heading the preview shows first
+	srcY   float32            // the editor's scroll as the last sync left it
+	viewY  float32            // the preview's
+	synced bool
+
+	lineStarts []int // offsets after each newline of Text, as of lineVer
+	lineVer    uint64
 }
 
 // NewState constructs a Markdown state for one open document.
@@ -82,7 +91,10 @@ func NewState() *State {
 	return &State{
 		html:    map[string][]*html.Node{},
 		images:  map[string]*cachedImage{},
-		details: map[string]bool{},
+		details: map[string]*ui.Signal[bool]{},
+		marks:   map[*previewMark]struct{}{},
+		Scroll:  ui.NewScrollState(),
+		anchor:  ui.NewSignal(""),
 	}
 }
 
@@ -100,13 +112,16 @@ func (s *State) ImageCount() int {
 	return len(s.images)
 }
 
-// SetAnchor updates the preview's target heading anchor and bumps its version.
+// SetAnchor scrolls the preview to the heading of fragment, now or as it
+// shows.
 func (s *State) SetAnchor(fragment string) {
-	if s == nil || s.Options == nil || fragment == "" {
+	if s == nil || fragment == "" {
 		return
 	}
-	s.Options.Anchor = fragment
-	s.Options.AnchorVersion++
+	s.anchor.Set(fragment)
+	if s.view != nil {
+		s.view.ScrollToAnchor(fragment)
+	}
 }
 
 // LoadImages builds a markdown.Options.LoadImage loader for files relative to dir
@@ -152,14 +167,10 @@ func (s *State) EnsureOptions(docPath string, untitled bool, buf *editor.Buffer,
 	if s.Options != nil {
 		return s.Options
 	}
-	mathColor := func() ui.Color {
-		if host.ThemeDark != nil && host.ThemeDark() {
-			return theme.Dark.Text
-		}
-		return theme.Light.Text
-	}
+	mathColor := func() style.Color { return theme.Of().Text }
 	s.Options = &markdown.Options{
 		Extensions: parser.Default | parser.ExtDollarMath,
+		Anchor:     s.anchor.Get,
 		LoadImage:  LoadImages(filepath.Dir(docPath)),
 		OnLink:     func(dest string) { s.OpenLink(docPath, untitled, dest, host) },
 		LinkMenu:   func(m *ui.Menu, dest string) { s.LinkMenu(m, docPath, untitled, dest, host) },
@@ -175,60 +186,97 @@ func (s *State) EnsureOptions(docPath string, untitled bool, buf *editor.Buffer,
 			}
 			return s.CodeLink(docPath, untitled, buf, root, code)
 		},
-		Math: func(c *ui.Context, tex string) { DisplayMath(c, tex, untie.TeX) },
+		Math: func(tex string) { DisplayMath(tex, untie.TeX) },
 		InlineMath: func(tex string, size float32) (markdown.InlineObject, bool) {
 			return InlineMath(tex, size, mathColor)
 		},
-		Code: map[string]func(c *ui.Context, b *markdown.CodeBlockView){
-			"math": func(c *ui.Context, b *markdown.CodeBlockView) {
+		Code: map[string]func(b *markdown.CodeBlockView){
+			"math": func(b *markdown.CodeBlockView) {
 				if !HasMathRenderer() {
-					markdown.DefaultCodeBlock(c, b)
+					markdown.DefaultCodeBlock(b)
 					return
 				}
-				DisplayMath(c, b.Code(), untie.TeX)
+				DisplayMath(b.Code(), untie.TeX)
 			},
-			"typst": func(c *ui.Context, b *markdown.CodeBlockView) {
+			"typst": func(b *markdown.CodeBlockView) {
 				if !HasMathRenderer() {
-					markdown.DefaultCodeBlock(c, b)
+					markdown.DefaultCodeBlock(b)
 					return
 				}
-				DisplayMath(c, b.Code(), untie.Typst)
+				DisplayMath(b.Code(), untie.Typst)
 			},
+			"mermaid":  DiagramBlock,
+			"dot":      DiagramBlock,
+			"graphviz": DiagramBlock,
 		},
-		Block: func(c *ui.Context, md *parser.Document, i int) bool {
-			return s.renderBlock(c, docPath, untitled, host, md, i)
+		Block: func(md *parser.Document, i int) bool {
+			return s.renderBlock(docPath, untitled, host, md, i)
 		},
 	}
 	return s.Options
 }
 
-// View renders the scrollable Markdown preview for a document.
-func (s *State) View(c *ui.Context, docPath string, untitled bool, buf *editor.Buffer, readOnly bool, edTheme *editor.Theme, host Host, syncFocus func(scroll ui.Element)) {
+// View renders the scrollable Markdown preview for a document. edTheme
+// is the editors' theme, which code blocks take in the dark appearance;
+// the preview follows it, the appearance and the document's text.
+func (s *State) View(docPath string, untitled bool, buf *editor.Buffer, readOnly bool, edTheme func() *editor.Theme, host Host, syncFocus func(scroll ui.Element)) {
+	c := ui.Current()
 	opts := s.EnsureOptions(docPath, untitled, buf, readOnly, host)
-	s.startFrame()
-	if c.Theme().Dark && edTheme != nil {
-		if opts.Theme == nil || opts.Theme.CodeColors != edTheme {
-			opts.Theme = &markdown.Theme{
-				Text: edTheme.Text, Strong: edTheme.Text, Code: edTheme.Text,
-				Link: edTheme.TokenColor(editor.TokenLink), CodeColors: edTheme,
-				CodeBlockBackground: theme.Dark.CodeBlock,
-			}
+	track := func() {
+		if host.Track != nil {
+			host.Track()
 		}
-	} else {
-		opts.Theme = nil
 	}
-	if v := buf.Version(); !s.TextCached || v != s.TextVersion {
-		s.Text, s.TextVersion, s.TextCached = buf.String(), v, true
+	text := func() string {
+		track()
+		if v := buf.Version(); !s.TextCached || v != s.TextVersion {
+			s.Text, s.TextVersion, s.TextCached = buf.String(), v, true
+		}
+		return s.Text
 	}
-	scroll := ui.Scroll(c.Key(docPath)).Grow(1).FillWidth().Focusable().TrackScroll(&s.Scroll)
+	scroll := ui.ScrollView().Key(docPath).Style(style.Grow(1), style.Width(style.Fill)).Focusable().TrackScroll(s.Scroll)
 	if syncFocus != nil {
 		syncFocus(scroll)
 	}
+	type look struct {
+		dark bool
+		ed   *editor.Theme
+	}
 	scroll.Children(func() {
-		page := ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(markdownPadTop, 40, 64, 40)
-		s.page = page.LayoutBounds()
-		page.Children(func() {
-			markdown.View(c, s.Text, opts).FillWidth().MaxWidth(850)
+		s.page = ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Padding(markdownPadTop, 40, 64, 40)).Children(func() {
+			// The options are read as each block shows: the preview is
+			// made anew in another look.
+			ui.DynamicOn(func() look {
+				track()
+				var ed *editor.Theme
+				if edTheme != nil {
+					ed = edTheme()
+				}
+				return look{c.Theme().Dark, ed}
+			}, func(l look) {
+				if l.dark && l.ed != nil {
+					cc := &markdown.CodeColors{Text: l.ed.Text}
+					for k, t := range l.ed.Tokens {
+						cc.Tokens[k] = markdown.TokenStyle{Color: t.Color, Italic: t.Italic, Bold: t.Bold}
+					}
+					opts.Theme = &markdown.Theme{
+						Text: l.ed.Text, Strong: l.ed.Text, Code: l.ed.Text,
+						Link: l.ed.TokenColor(editor.TokenLink), CodeColors: cc,
+						CodeBlockBackground: theme.Dark.CodeBlock,
+					}
+				} else {
+					opts.Theme = nil
+				}
+				s.inner, s.plain = nil, nil
+				v := markdown.View(text, opts)
+				v.Style(style.Width(style.Fill), style.MaxWidth(850))
+				s.view = v
+				ui.OnCleanup(func() {
+					if s.view == v {
+						s.view = nil
+					}
+				})
+			})
 		})
 	})
 }

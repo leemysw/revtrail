@@ -8,6 +8,7 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/git"
@@ -17,17 +18,20 @@ import (
 )
 
 // modal draws a dialog over the dimmed window via widget.Modal.
-func modal(c *ui.Context, label string, width, height float32, dismiss, enter func(), body func()) {
-	widget.Modal(c, label, width, height, dismiss, enter, body)
+func (a *App) modal(label string, width, height float32, dismiss, enter func(), body func()) {
+	if enter != nil {
+		enter = a.do(enter)
+	}
+	widget.Modal(label, width, height, a.do(dismiss), enter, body)
 }
 
 // modalHeader is a dialog's title line, with a Close button.
-func modalHeader(c *ui.Context, title, detail string, dismiss func()) {
-	widget.ModalHeader(c, title, detail, locales.Close(), dismiss)
+func (a *App) modalHeader(title, detail string, dismiss func()) {
+	widget.ModalHeader(title, detail, locales.Close(), a.do(dismiss))
 }
 
 // modalHint fills a dialog's body with one muted line.
-func modalHint(c *ui.Context, msg string) { widget.ModalHint(c, msg) }
+func modalHint(msg string) { widget.ModalHint(msg) }
 
 // confirmAction opens a standard two-button confirmation dialog (okLabel + Cancel).
 func (a *App) confirmAction(title, message, detail, okLabel string, run func()) {
@@ -56,36 +60,37 @@ type gitChoiceDialog struct {
 	submit                      func(string)
 }
 
-func (a *App) gitChoiceModal(c *ui.Context) {
+func (a *App) gitChoiceModal() {
 	d := a.git.choice
 	if d == nil {
 		return
 	}
-	pal := theme.Of(c)
+	pal := theme.Of()
 	dismiss := func() { a.git.choice = nil }
 	submit := func() {
 		a.git.choice = nil
 		d.submit(d.selected)
 	}
-	modal(c, d.title, 480, 0, dismiss, submit, func() {
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			ui.Text(c, d.title).FillWidth().FontSize(widget.FontSize(c, 15)).Bold()
-			ui.Text(c, d.subtitle).FillWidth().FontSize(widget.FontSize(c, 12)).TextColor(pal.Muted)
+	a.modal(d.title, 480, 0, dismiss, submit, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			ui.Text(d.title).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(15)), s.FontWeight(s.Bold))
+			ui.Text(d.subtitle).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(12)), s.TextColor(pal.Muted))
 		})
-		ui.Text(c, d.groupLabel).FillWidth().FontSize(widget.FontSize(c, 12)).Bold().TextColor(pal.Muted)
-		ui.RadioGroup(c, func() {
+		ui.Text(d.groupLabel).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(12)), s.FontWeight(s.Bold), s.TextColor(pal.Muted))
+		selected := bind(a, &d.selected, nil)
+		ui.RadioGroup(func() {
 			for _, opt := range d.options {
-				ui.Column(c).FillWidth().Gap(2).Padding(2, 0).Children(func() {
-					ui.Radio(c, &d.selected, opt.value, opt.label)
+				ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(2, 0)).Children(func() {
+					ui.Radio(selected, opt.value, opt.label)
 					if opt.desc != "" {
-						ui.Text(c, opt.desc).FillWidth().Padding(0, 0, 0, 22).FontSize(widget.FontSize(c, 11)).TextColor(pal.Muted)
+						ui.Text(opt.desc).Style(s.Width(s.Fill), s.Padding(0, 0, 0, 22), s.FontSize(widget.FontSize(11)), s.TextColor(pal.Muted))
 					}
 				})
 			}
-		}).Label(d.groupLabel).FillWidth().Gap(6)
-		ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-			ui.Button(c, locales.Cancel()).MinWidth(80).OnClick(dismiss)
-			ui.PrimaryButton(c, d.submitLabel).MinWidth(80).OnClick(submit)
+		}).Label(d.groupLabel).Style(s.Width(s.Fill), s.Gap(6))
+		ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
+			ui.Button(locales.Cancel()).Style(s.MinWidth(80)).OnClick(a.do(dismiss))
+			ui.PrimaryButton(d.submitLabel).Style(s.MinWidth(80)).OnClick(a.do(submit))
 		})
 	})
 }
@@ -98,7 +103,6 @@ type gitPrompt struct {
 	toggleLabel                             string
 	toggle                                  bool
 	optional, multiline                     bool
-	focused                                 bool
 	submit                                  func(value string, toggle bool)
 }
 
@@ -108,7 +112,7 @@ func (a *App) ask(p *gitPrompt) {
 	}
 }
 
-func (a *App) gitPromptModal(c *ui.Context) {
+func (a *App) gitPromptModal() {
 	p := a.git.prompt
 	if p == nil {
 		return
@@ -123,38 +127,36 @@ func (a *App) gitPromptModal(c *ui.Context) {
 		}
 		return strings.TrimSpace(p.value)
 	}
-	ready := p.optional || strings.TrimSpace(p.value) != ""
+	ready := func() bool { return p.optional || strings.TrimSpace(p.value) != "" }
 	dismiss := func() { a.git.prompt = nil }
 	submit := func() {
-		if ready {
+		if ready() {
 			a.git.prompt = nil
 			p.submit(value(), p.toggle)
 		}
 	}
-	modal(c, p.title, width, 0, dismiss, nil, func() {
-		ui.Text(c, p.title).FillWidth().FontSize(widget.FontSize(c, 15)).Bold()
+	a.modal(p.title, width, 0, dismiss, nil, func() {
+		ui.Text(p.title).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(15)), s.FontWeight(s.Bold))
 		if p.detail != "" {
-			ui.Text(c, p.detail).FillWidth().FontSize(widget.FontSize(c, 12)).TextColor(theme.Of(c).Muted)
+			ui.Text(p.detail).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(12)), s.TextColor(theme.Of().Muted))
 		}
-		var input ui.Element
+		text := bind(a, &p.value, nil)
 		if p.multiline {
-			input = ui.TextArea(c, &p.value).FillWidth().Height(180).Placeholder(p.placeholder).Label(p.title)
+			area := ui.TextArea(text)
+			area.Placeholder(p.placeholder)
+			area.OnShortcut(ui.Cmd, ui.KeyEnter, a.do(submit))
+			area.Style(s.Width(s.Fill), s.Height(180)).Label(p.title).AutoFocus()
 		} else {
-			input = ui.TextInput(c, &p.value).FillWidth().Height(28).Placeholder(p.placeholder).Label(p.title)
-		}
-		if p.multiline && input.Shortcut(ui.Cmd, ui.KeyEnter) || !p.multiline && input.Submitted() {
-			submit()
-		}
-		if !p.focused {
-			input.Focus()
-			p.focused = true
+			input := ui.TextInput(text).Placeholder(p.placeholder)
+			input.OnSubmit(a.do(submit))
+			input.Style(s.Width(s.Fill), s.Height(28)).Label(p.title).AutoFocus()
 		}
 		if p.toggleLabel != "" {
-			ui.Checkbox(c, &p.toggle, p.toggleLabel)
+			ui.Checkbox(bind(a, &p.toggle, nil), p.toggleLabel)
 		}
-		ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-			ui.Button(c, locales.Cancel()).OnClick(dismiss)
-			ui.PrimaryButton(c, p.submitLabel).Disabled(!ready).OnClick(submit)
+		ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
+			ui.Button(locales.Cancel()).OnClick(a.do(dismiss))
+			ui.PrimaryButton(p.submitLabel).Disabled(a.flag(func() bool { return !ready() })).OnClick(a.do(submit))
 		})
 	})
 }

@@ -1,4 +1,4 @@
-// INPUT: search 包、ripgrep、lsp 工作区符号与最近文件。
+// INPUT: search 包、ripgrep、lsp 工作区符号与最近文件（recentPaths，All 标签空查询时列出）。
 // OUTPUT: Find in Files 的运行与 Search Everywhere 的状态、排序（rankQuick）与选择（chooseQuick）。
 // POS: 两类搜索的状态与逻辑；Search Everywhere 的界面在 quickopen.go。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
@@ -10,12 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -25,7 +25,6 @@ import (
 	"revtrail/internal/nav"
 	"revtrail/internal/search"
 	uriutil "revtrail/internal/uri"
-	"revtrail/internal/workspace"
 )
 
 // ----- The find navigator: text in the workspace, with ripgrep -----
@@ -35,7 +34,7 @@ import (
 type findState struct {
 	open                   bool
 	opts                   search.Options
-	field                  ui.Handle
+	field                  ui.Element
 	focus                  bool
 	showFilters            bool
 	mode                   findMode
@@ -61,8 +60,9 @@ type findState struct {
 	err                    error
 	rg                     string // ripgrep's path, found once per workspace
 	rgErr                  error
-	list                   ui.ListState
-	row                    int
+	list                   *ui.ListElement[findLine, string]
+	row                    int // the chosen result, -1 for none
+	preview                findPreview
 }
 
 type findLine struct {
@@ -72,7 +72,6 @@ type findLine struct {
 
 func (f *findState) init() {
 	f.row = -1
-	f.list.Selected = &f.row
 }
 
 func (f *findState) reset() {
@@ -110,7 +109,9 @@ func (a *App) runFind() {
 	}
 	f.seq++
 	f.results, f.stats, f.err = nil, search.Stats{}, nil
-	f.list.ScrollTo(0, ui.Start)
+	if f.list != nil {
+		f.list.ScrollTo(0, style.Start)
+	}
 	f.row = -1
 	f.ran = f.opts
 	if strings.TrimSpace(f.opts.Query) == "" || a.root == "" {
@@ -222,7 +223,6 @@ func (a *App) openFindSelection() {
 
 type quickOpen struct {
 	open          bool
-	recent        bool // Recent Files, not every file
 	all           bool // Search Everywhere's All tab: files, then actions
 	allFiles      int  // in All, the results before the actions
 	query         string
@@ -231,7 +231,7 @@ type quickOpen struct {
 	listing       bool
 	err           error
 	results       []search.Scored
-	list          ui.ListState
+	list          *ui.ListElement[quickItem, string]
 	sel           int
 	line          int // line to open, from a trailing :N in the query
 	col           int // column to open, from a trailing :N:N
@@ -277,25 +277,6 @@ func (q *quickOpen) quickAction(i int) bool {
 // maxAllActions bounds the actions the All tab lists after its files.
 const maxAllActions = 8
 
-// openRecentFiles is IntelliJ's Recent Files (Cmd+E): the workspace's
-// files shown lately, the latest first, the one shown now last, which
-// typing filters.
-func (a *App) openRecentFiles() {
-	a.openQuickPanel("")
-	a.quick.recent = true
-}
-
-// recentPaths lists Recent Files' paths relative to the workspace.
-func (a *App) recentPaths() []string {
-	var out []string
-	for _, p := range slices.Backward(a.recent) {
-		if a.root != "" && workspace.Within(a.root, p) {
-			out = append(out, filepath.ToSlash(workspace.RelPath(a.root, p)))
-		}
-	}
-	return out
-}
-
 func (a *App) openQuickPanel(query string) {
 	a.find.open = false
 	q := &a.quick
@@ -304,11 +285,10 @@ func (a *App) openQuickPanel(query string) {
 		q.symbolCancel()
 		q.symbolCancel = nil
 	}
-	q.open, q.query, q.ranked, q.sel, q.recent, q.all = true, query, "\x00", 0, false, false
+	q.open, q.query, q.ranked, q.sel, q.all = true, query, "\x00", 0, false
 	q.line, q.col = 0, 0
 	q.fileLoaded = false
 	q.fileSymbols = nil
-	q.list.Selected = &q.sel
 	if !strings.HasPrefix(query, ":") && !strings.HasPrefix(query, "@") {
 		a.ensureFiles()
 	}
@@ -401,7 +381,7 @@ func (a *App) rankQuick() {
 			query = path
 		}
 		switch {
-		case q.recent || q.all && strings.TrimSpace(query) == "":
+		case q.all && strings.TrimSpace(query) == "":
 			q.results = search.Files(a.recentPaths(), query, maxRecentFiles)
 		case q.all:
 			q.results = search.Files(q.files, query, 30)
@@ -414,9 +394,6 @@ func (a *App) rankQuick() {
 		}
 	}
 	q.sel = 0
-	if q.recent && strings.TrimSpace(q.query) == "" && len(q.results) > 1 {
-		q.sel = 1 // as IntelliJ's, Enter goes back to the file shown before
-	}
 }
 
 func (a *App) searchSymbols(query string) {
@@ -558,7 +535,7 @@ func (a *App) chooseQuick(i int) {
 			pos.Col = q.col - 1
 		}
 		a.openFile(path, &pos)
-	} else if q.recent || q.all {
+	} else if q.all {
 		a.userOpen(joinRoot(a.root, p))
 	} else {
 		a.previewOpen(joinRoot(a.root, p))
@@ -604,5 +581,6 @@ func splitQuickPosition(q string) (string, int, int, bool) {
 func (a *App) openFindPopup() {
 	a.quick.open = false
 	a.find.open, a.find.focus = true, true
+	a.find.preview = findPreview{} // read the files again: they may have changed
 	a.runFind()
 }

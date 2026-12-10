@@ -1,5 +1,5 @@
 // INPUT: git.MergeFile 的三方内容与宿主回调 Host。
-// OUTPUT: Window 三方合并冲突解决器状态、冲突块追踪、结果序列化与三栏模态面板。
+// OUTPUT: Window 三方合并冲突解决器状态（变化经 Changed 通知界面）、冲突块追踪、结果序列化与三栏模态面板（三栏同步滚动）。
 // POS: Resolve Conflicts 的独立 UI 包。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -49,15 +50,32 @@ type Window struct {
 	lastText                string
 	version                 uint64
 	manual, Busy            bool
+	gen                     int                // counts InitText: the panes are made anew
+	rev                     *ui.Signal[uint64] // changes with the state (Changed)
+	scrolled                *ui.Signal[uint64] // changes as the panes scroll
+	kick                    func()             // runs the scroll sync on
 }
 
 // NewWindow creates a merge window ready to receive git.ReadMerge output.
 func NewWindow(root, path string) *Window {
-	return &Window{Root: root, Path: path, Choice: "result"}
+	return &Window{Root: root, Path: path, Choice: "result", rev: ui.NewSignal(uint64(0)), scrolled: ui.NewSignal(uint64(0))}
 }
+
+// Changed tells the view the window's state changed: call it after
+// setting its fields (Err, Busy, Choice).
+func (w *Window) Changed() {
+	w.rev.Update(func(v uint64) uint64 { return v + 1 })
+	if w.kick != nil {
+		w.kick()
+	}
+}
+
+// track reads the window's state, so that what calls it follows it.
+func (w *Window) track() { w.rev.Get() }
 
 // SetLoaded installs the loaded MergeFile into w and initializes its editors.
 func (w *Window) SetLoaded(file *git.MergeFile, newEditor func(path, text string, readOnly bool) *editor.State) {
+	defer w.Changed()
 	w.File = file
 	if !file.Text {
 		w.Choice = ""
@@ -73,6 +91,8 @@ func (w *Window) SetLoaded(file *git.MergeFile, newEditor func(path, text string
 
 // InitText resets the three panes and conflict blocks from w.File.
 func (w *Window) InitText(newEditor func(path, text string, readOnly bool) *editor.State) {
+	defer w.Changed()
+	w.gen++
 	path, file := w.Path, w.File
 	w.manual, w.active, w.blocks = false, 0, nil
 	w.showBase = false
@@ -195,6 +215,7 @@ func (w *Window) syncEdits() {
 }
 
 func (w *Window) goTo(i int) {
+	defer w.Changed()
 	w.active = i
 	b := w.blocks[i]
 	w.views[0].Select(b.sideStart[0], b.sideStart[0]+len(b.left))
@@ -203,6 +224,7 @@ func (w *Window) goTo(i int) {
 }
 
 func (w *Window) replaceBlock(index int, text string) {
+	defer w.Changed()
 	b := &w.blocks[index]
 	delta := len(text) - (b.end - b.start)
 	w.views[1].Buffer.Edit(editor.Edit{Start: b.start, End: b.end, Text: text})
@@ -215,122 +237,199 @@ func (w *Window) replaceBlock(index int, text string) {
 	w.goTo(index)
 }
 
-// View renders the three-way merge modal overlay.
-func (w *Window) View(c *ui.Context, topOffset float32, edTheme *editor.Theme, hasConfirm bool, host Host) {
-	ui.Overlay(c, func() {
-		frame := ui.Column(c.Key(w)).Absolute().Left(8).Right(8).Top(topOffset).Bottom(8).Modal().Radius(7).Border(1, theme.Of(c).PopoverEdge).Background(theme.Of(c).Editor)
+// View renders the three-way merge modal overlay: make it inside a
+// ui.Show of the window. edTheme is the editors' theme, and hasConfirm
+// whether a confirmation shows over the window.
+func (w *Window) View(topOffset float32, edTheme func() *editor.Theme, hasConfirm func() bool, host Host) {
+	pal := theme.Of()
+	ui.Overlay(func() {
+		frame := ui.Column().Key(w).Style(style.Position(style.Absolute), style.Left(8), style.Right(8), style.Top(topOffset), style.Bottom(8), style.Radius(7), style.BorderWidth(1), style.BorderColor(pal.PopoverEdge), style.Background(pal.Editor)).Modal()
 		frame.Children(func() {
-			ui.Row(c).FillWidth().Height(34).Padding(0, 10).Gap(8).AlignItems(ui.Center).Background(theme.Of(c).Toolbar).Children(func() {
-				ui.Text(c, locales.MergeTitle()).Bold()
-				ui.Text(c, w.Path).SingleLine().Ellipsis("…").Grow(1)
-				if len(w.blocks) > 0 && !w.manual {
-					if widget.GlyphButton(c, glyph.Back, locales.MergePrev(), locales.MergePrev(), false, w.active == 0).Clicked() {
-						w.goTo(w.active - 1)
-					}
-					ui.Text(c, fmt.Sprintf("%d / %d", w.active+1, len(w.blocks)))
-					if widget.GlyphButton(c, glyph.Forward, locales.MergeNext(), locales.MergeNext(), false, w.active+1 >= len(w.blocks)).Clicked() {
-						w.goTo(w.active + 1)
-					}
+			ui.Row().Style(style.Width(style.Fill), style.Height(34), style.Padding(0, 10), style.Gap(8), style.Align(style.Center), style.Background(pal.Toolbar)).Children(func() {
+				ui.Text(locales.MergeTitle()).Style(style.FontWeight(style.Bold))
+				ui.Text(w.Path).Style(style.SingleLine(true), style.Ellipsis("…"), style.Grow(1))
+				ui.Show(func() bool { w.track(); return len(w.blocks) > 0 && !w.manual }, func() {
+					widget.GlyphButton(glyph.Back, locales.MergePrev(), locales.MergePrev(), false, func() bool { w.track(); return w.active == 0 }).
+						OnClick(func() { w.goTo(w.active - 1) })
+					ui.Text(func() string { w.track(); return fmt.Sprintf("%d / %d", w.active+1, len(w.blocks)) })
+					widget.GlyphButton(glyph.Forward, locales.MergeNext(), locales.MergeNext(), false, func() bool { w.track(); return w.active+1 >= len(w.blocks) }).
+						OnClick(func() { w.goTo(w.active + 1) })
+				})
+			})
+			ui.Show(func() bool { w.track(); return w.Err != "" }, func() {
+				ui.Text(func() string { w.track(); return w.Err }).Style(style.Width(style.Fill), style.TextColor(pal.Err), style.Padding(6))
+			})
+			type shape struct {
+				kind             int // 0 loading, 1 binary, 2 text
+				manual, showBase bool
+				gen              int
+			}
+			ui.DynamicOn(func() shape {
+				w.track()
+				switch {
+				case w.File == nil:
+					return shape{}
+				case !w.File.Text:
+					return shape{kind: 1}
+				}
+				return shape{2, w.manual, w.showBase, w.gen}
+			}, func(sh shape) {
+				switch sh.kind {
+				case 0:
+					ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						ui.Show(func() bool { w.track(); return w.Err == "" }, func() { ui.Spinner() })
+					})
+				case 1:
+					ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12)).Children(func() {
+						for i, s := range []git.MergeStage{w.File.Left, w.File.Right} {
+							key, label := "left", locales.MergeYours()
+							if i == 1 {
+								key, label = "right", locales.MergeTheirs()
+							}
+							if s.Blob == "" {
+								label += " · " + locales.MergeDeleted()
+							}
+							ui.Button(func() string {
+								w.track()
+								if w.Choice == key {
+									return "✓ " + label
+								}
+								return label
+							}).Disabled(func() bool { w.track(); return w.Busy }).OnClick(func() { w.Choice = key; w.Changed() })
+						}
+					})
+				default:
+					w.renderPanes(edTheme, host)
 				}
 			})
-			if w.Err != "" {
-				ui.Text(c, w.Err).FillWidth().Wrap().TextColor(theme.Of(c).Err).Padding(6)
-			}
-			switch {
-			case w.File == nil:
-				ui.Column(c).Grow(1).Center().Children(func() {
-					if w.Err == "" {
-						ui.Spinner(c)
-					}
-				})
-			case !w.File.Text:
-				ui.Row(c).Grow(1).FillWidth().Center().Gap(12).Children(func() {
-					for i, s := range []git.MergeStage{w.File.Left, w.File.Right} {
-						key, label := "left", locales.MergeYours()
-						if i == 1 {
-							key, label = "right", locales.MergeTheirs()
-						}
-						if s.Blob == "" {
-							label += " · " + locales.MergeDeleted()
-						}
-						if w.Choice == key {
-							label = "✓ " + label
-						}
-						ui.Button(c, label).Disabled(w.Busy).OnClick(func() { w.Choice = key })
-					}
-				})
-			default:
-				w.renderPanes(c, edTheme, host)
-			}
-			w.renderFooter(c, host)
+			w.renderFooter(host)
 		})
-		if frame.OverlayShortcut(0, ui.KeyEscape) && !w.Busy && !hasConfirm {
-			host.Leave(nil)
-		}
+		frame.OverlayShortcut(0, ui.KeyEscape, func() {
+			if !w.Busy && (hasConfirm == nil || !hasConfirm()) {
+				host.Leave(nil)
+			}
+		})
 	})
 }
 
-func (w *Window) renderPanes(c *ui.Context, edTheme *editor.Theme, host Host) {
+func (w *Window) renderPanes(edTheme func() *editor.Theme, host Host) {
 	w.syncEdits()
 	views := w.views
 	if w.showBase {
 		views[1] = w.ancestor
 	}
-	var before [3]float64
-	for i, st := range views {
-		before[i] = st.ScrollY()
-	}
-	ui.Row(c).Grow(1).FillWidth().Children(func() {
+	var eds [3]ui.Element
+	ui.Row().Style(style.Align(style.Stretch), style.Grow(1), style.Width(style.Fill)).Children(func() {
 		for i, label := range []string{locales.MergeYours(), locales.MergeResult(), locales.MergeTheirs()} {
-			ui.Column(c.Key(i)).Grow(1).MinWidth(0).FillHeight().BorderWidth(0, 1, 0, 0).BorderColor(theme.Of(c).Hairline).Children(func() {
-				ui.Row(c).FillWidth().Height(32).Padding(0, 6).Gap(4).AlignItems(ui.Center).Background(theme.Of(c).TabBar).Children(func() {
+			pal := theme.Of()
+			ui.Column().Key(i).Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.BorderColor(pal.Hairline), style.BorderWidth(0, 1, 0, 0)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Height(32), style.Padding(0, 6), style.Gap(4), style.Align(style.Center), style.Background(pal.TabBar)).Children(func() {
 					if i == 1 && w.showBase {
 						label = locales.MergeBase()
 					}
-					ui.Text(c, label).Bold().Grow(1)
+					ui.Text(label).Style(style.FontWeight(style.Bold), style.Grow(1))
 					if i == 1 && w.File.Base.Blob != "" {
 						toggle := locales.MergeBase()
 						if w.showBase {
 							toggle = locales.MergeResult()
 						}
-						ui.Button(c, toggle).OnClick(func() {
+						ui.Button(toggle).OnClick(func() {
 							if w.ancestor == nil {
 								w.ancestor = host.NewEditor(w.Path, w.File.Base.Text, true)
 							}
 							w.showBase = !w.showBase
+							w.Changed()
 						})
 					}
 				})
-				ui.Row(c).Grow(1).FillWidth().Children(func() {
+				ui.Row().Style(style.Align(style.Stretch), style.Grow(1), style.Width(style.Fill)).Children(func() {
 					if !w.manual && !w.showBase && i != 0 {
-						w.renderGutter(c, views[i], i)
+						w.renderGutter(views[i], i)
 					}
-					views[i].ReadOnly = i != 1 || w.showBase || w.Busy
-					ed := editor.View(c.Key(views[i]), views[i]).Grow(1).MinWidth(0).FillHeight()
+					st := views[i]
+					readOnly := func() bool { w.track(); return i != 1 || w.showBase || w.Busy }
+					st.ReadOnly = ui.Untrack(readOnly)
+					st.Refresh()
+					ui.Watch(readOnly, func(v, _ bool) {
+						st.ReadOnly = v
+						st.Refresh()
+					})
+					eds[i] = editor.View(st).Key(st).Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill))
 					if !w.manual && !(w.showBase && i == 1) {
-						w.drawHighlights(ed, views[i], i, edTheme)
+						w.drawHighlights(eds[i], st, i, edTheme)
 					}
 					if !w.manual && !w.showBase && i == 0 {
-						w.renderGutter(c, views[i], i)
+						w.renderGutter(st, i)
 					}
 				})
 			})
 		}
 	})
+	// The result's edits move the blocks after them.
+	ui.Watch(w.views[1].Version, func(_, _ uint64) {
+		w.syncEdits()
+		w.Changed()
+	})
+	w.followScroll(views, eds)
+}
+
+// followScroll scrolls the panes together, frame by frame while one of
+// them moves, as their input and the window's changes start it.
+func (w *Window) followScroll(views [3]*editor.State, eds [3]ui.Element) {
+	var before [3]float64
 	for i, st := range views {
-		if delta := st.ScrollY() - before[i]; delta != 0 {
-			for j, other := range views {
-				if j != i {
-					other.SetScrollY(before[j] + delta)
+		before[i] = st.ScrollY()
+	}
+	idle, first := 0, true
+	loop := ui.OnFrame(func(ui.Frame) bool {
+		moved := first
+		first = false
+		for i, st := range views {
+			if delta := st.ScrollY() - before[i]; delta != 0 {
+				for j, other := range views {
+					if j != i {
+						other.SetScrollY(before[j] + delta)
+					}
 				}
+				moved = true
+				break
 			}
-			break
 		}
+		for i, st := range views {
+			before[i] = st.ScrollY()
+		}
+		if moved {
+			idle = 0
+			w.scrolled.Update(func(v uint64) uint64 { return v + 1 })
+			for _, ed := range eds {
+				ed.Repaint()
+			}
+		} else {
+			idle++
+		}
+		return idle < 30
+	})
+	w.kick = func() {
+		idle = 0
+		loop.Start()
+	}
+	ui.OnCleanup(func() { w.kick = nil })
+	for _, st := range views {
+		prev := st.OnInput
+		st.OnInput = func(ev editor.InputEvent) bool {
+			if w.kick != nil {
+				w.kick()
+			}
+			return prev != nil && prev(ev)
+		}
+		st.Refresh()
+		ui.OnCleanup(func() { st.OnInput = prev })
 	}
 }
 
-func (w *Window) drawHighlights(ed ui.Element, st *editor.State, col int, edTheme *editor.Theme) {
+func (w *Window) drawHighlights(ed ui.Element, st *editor.State, col int, edTheme func() *editor.Theme) {
 	ed.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		th := edTheme()
 		p.Clip(r, 0, func() {
 			for _, b := range w.blocks {
 				start, end := b.start, b.end
@@ -348,60 +447,77 @@ func (w *Window) drawHighlights(ed ui.Element, st *editor.State, col int, edThem
 				if y+h < r.Y || y > r.Y+r.H {
 					continue
 				}
-				tint := edTheme.Deleted
+				tint := th.Deleted
 				if b.resolved() || col == 0 && b.done[0] || col == 2 && b.done[1] {
-					tint = edTheme.Added
+					tint = th.Added
 				}
 				p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: h}, tint.Alpha(.13), 0)
 				p.Fill(ui.Rect{X: r.X, Y: y, W: 2, H: h}, tint.Alpha(.85), 0)
 			}
 		})
 	})
+	// Paint again as the blocks change.
+	ui.Effect(func() {
+		w.track()
+		ed.Repaint()
+	})
 }
 
-func (w *Window) renderFooter(c *ui.Context, host Host) {
-	ui.Row(c).FillWidth().MinHeight(38).Padding(5, 8).Gap(6).AlignItems(ui.Center).Wrap().Background(theme.Of(c).Toolbar).Children(func() {
-		canApply := w.File != nil && w.Choice != "" && !w.showBase
-		if w.File != nil && w.File.Text {
-			remaining := 0
-			for _, b := range w.blocks {
-				if !b.resolved() {
-					remaining++
-				}
-			}
-			if !w.manual && len(w.blocks) > 0 {
-				ui.Text(c, fmt.Sprintf(locales.MergeRemaining(), remaining)).TextColor(theme.Of(c).Muted)
-			}
-			ui.Button(c, locales.MergeFileActions()).Disabled(w.Busy).Menu(func(menu *ui.Menu) {
-				if menu.Item(locales.MergeRestart()).Chosen() {
+// remaining returns how many blocks are still to resolve.
+func (w *Window) remaining() int {
+	n := 0
+	for _, b := range w.blocks {
+		if !b.resolved() {
+			n++
+		}
+	}
+	return n
+}
+
+func (w *Window) renderFooter(host Host) {
+	pal := theme.Of()
+	busy := func() bool { w.track(); return w.Busy }
+	ui.Row().Style(style.Width(style.Fill), style.MinHeight(38), style.Padding(5, 8), style.Gap(6), style.Align(style.Center), style.Wrap(true), style.Background(pal.Toolbar)).Children(func() {
+		ui.Show(func() bool { w.track(); return w.File != nil && w.File.Text }, func() {
+			ui.Show(func() bool { w.track(); return !w.manual && len(w.blocks) > 0 }, func() {
+				ui.Text(func() string { w.track(); return fmt.Sprintf(locales.MergeRemaining(), w.remaining()) }).Style(style.TextColor(pal.Muted))
+			})
+			ui.Button(locales.MergeFileActions()).Disabled(busy).Menu(func(menu *ui.Menu) {
+				menu.Item(locales.MergeRestart()).OnClick(func() {
 					host.Confirm(locales.MergeRestart(), func() { w.InitText(host.NewEditor) })
-				}
-				if menu.Item(locales.MergeWorking()).Chosen() {
+				})
+				menu.Item(locales.MergeWorking()).OnClick(func() {
 					host.Confirm(locales.MergeWorking(), func() {
 						w.manual = true
 						w.views[1].Buffer.Set(strings.ReplaceAll(w.File.Working, "\r\n", "\n"))
+						w.Changed()
 					})
-				}
+				})
 				for i, label := range []string{locales.MergeWholeLeft(), locales.MergeWholeRight()} {
-					if menu.Item(label).Chosen() {
+					menu.Item(label).OnClick(func() {
 						host.Confirm(label, func() {
 							if i == 0 {
 								w.Choice = "left"
 							} else {
 								w.Choice = "right"
 							}
+							w.Changed()
 							host.Apply()
 						})
-					}
+					})
 				}
 			})
-			if remaining > 0 && !w.manual {
+		})
+		ui.Box().Style(style.Grow(1))
+		ui.Button(locales.Cancel()).Disabled(busy).OnClick(func() { host.Leave(nil) })
+		ui.PrimaryButton(locales.MergeApply()).Disabled(func() bool {
+			w.track()
+			canApply := w.File != nil && w.Choice != "" && !w.showBase
+			if w.File != nil && w.File.Text && w.remaining() > 0 && !w.manual {
 				canApply = false
 			}
-		}
-		ui.Box(c).Grow(1)
-		ui.Button(c, locales.Cancel()).Disabled(w.Busy).OnClick(func() { host.Leave(nil) })
-		ui.PrimaryButton(c, locales.MergeApply()).Disabled(!canApply || w.Busy).OnClick(func() {
+			return !canApply || w.Busy
+		}).OnClick(func() {
 			if w.manual || w.Choice == "result" && strings.Contains(w.views[1].Buffer.String(), "<<<<<<<") {
 				host.Confirm(locales.MergeManualConfirm(), host.Apply)
 			} else {

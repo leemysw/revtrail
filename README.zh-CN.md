@@ -34,7 +34,7 @@
 
 - **原生速度，极低内存** — 纯 Go 原生渲染，不依赖 Electron 或 Chromium；在 macOS 上切到后台、最小化或被遮挡的窗口会自动释放大部分绘制内存。
 - **保留 IntelliJ IDEA 肌肉记忆** — 界面交互、命令命名、GoLand 新界面视觉与 macOS 快捷键全面对齐 IntelliJ IDEA，无需漫长全量索引即可秒开阅读。
-- **单窗口覆盖源码阅读与评审全流程** — 项目树、多标签分屏、`ripgrep` 全局检索、LSP 跳转与重构、多仓库 Git 日志与三方合并、GitHub 风格 Markdown 数学公式预览、十六进制查看器，以及原生集成 AI 编码代理的终端。
+- **单窗口覆盖源码阅读与评审全流程** — 项目树、多标签分屏、`ripgrep` 全局检索、LSP 跳转与重构、多仓库 Git 日志与三方合并、GitHub 风格 Markdown 数学公式与图形预览、十六进制查看器，以及原生集成 AI 编码代理的终端。
 
 ## 下载安装
 
@@ -55,7 +55,7 @@
 ### 工作区与代码导航
 - **一目录一窗口** — 自动恢复上次关闭时的标签页、分屏布局与工作区状态。
 - **项目树** — IntelliJ 风格文件操作、彩色文件类型图标，以及贴合 Finder 习惯的复制快捷键。
-- **快速跳转** — Search Everywhere（`双击 Shift`）、Go to File、Go to Symbol、File Structure（`Cmd+F12`）、最近文件、最近位置、上次编辑位置、书签、前进/后退历史与 Find Action（`Cmd+Shift+A`）。
+- **快速跳转** — Search Everywhere（`双击 Shift`）、Go to File、Go to Symbol、File Structure（`Cmd+F12`）、最近文件（含工具窗口，再按 `Cmd+E` 只看编辑过的文件）、最近位置、上次编辑位置、书签、前进/后退历史与 Find Action（`Cmd+Shift+A`）。
 - **极速检索** — 文件内查找与基于 `ripgrep` 的跨工作区全文搜索。
 
 ### 代码智能与重构（LSP）
@@ -69,6 +69,8 @@
 | **C / C++ / Objective-C** | `clangd` |
 | **CMake** | `cmake-language-server` |
 
+- **Go 环境** — 同 GoLand 的 Go 设置：从本机找到的 Go SDK（`~/sdk` 下载的、go 命令拉取的工具链、Homebrew、goenv、gvm 等）中选择 GOROOT，或按文件夹添加，并设置 GOPATH 与 `GOPROXY` 等模块变量。gopls、Go 构建 / 测试、托管安装 gopls 以及新开的终端都使用这套环境。
+- **Python 解释器** — 同 PyCharm 的 Python Interpreter 设置，按项目选择：“自动”使用项目的 `.venv`，也可以从本机找到的解释器（virtualenv、conda、pyenv、uv、Poetry、Homebrew、python.org 等）中选，或按文件夹添加。ty 在它的环境里解析导入，新开的终端自动激活它（在 shell 启动文件之后，提示符也会显示），面板列出已装的包；项目没有环境时可一键新建 `.venv`。在终端里装包或新建 `.venv` 后会自动刷新。
 - **导航与检查** — 跳转到定义（`Cmd+B` / `Cmd`+点击；在声明处改为显示用法，同 IntelliJ 的 Go to Declaration or Usages）、跳转到实现、跳转到类型声明、查找用法、调用层级/调用者、快速定义（`Cmd+Y`）、参数信息（`Cmd+P`）、悬浮文档与实时诊断。
 - **代码重构** — 重命名、Refactor This、提取变量/方法、内联、上下文操作、优化导入与格式化代码（随语言服务器能力提供）。
 
@@ -79,12 +81,12 @@
 - **AI 生成提交信息** — 可在设置中接入任意 OpenAI 兼容接口自动生成 Commit Message。
 
 ### 多格式预览与 Markdown 写作
-- **GitHub 风格 Markdown** — 并排同步滚动、预览内直接勾选任务清单、行内代码路径点击直达源码（`file:line`、`file#Lline`、`file.md#heading`）、链接右键菜单、纯 Go **TeX / Typst 数学公式**渲染、File Structure 标题大纲、状态栏词数与中文字数统计，以及源码写作辅助（列表与引用续行、`Tab` 缩进、选区符号包裹、粘贴 URL 自动成链）。
+- **GitHub 风格 Markdown** — 并排同步滚动、预览内直接勾选任务清单、行内代码路径点击直达源码（`file:line`、`file#Lline`、`file.md#heading`）、链接右键菜单、纯 Go **TeX / Typst 数学公式**渲染、**Mermaid**（流程图、时序图、状态图、类图）与 **Graphviz DOT** 图在预览中原生绘制、File Structure 标题大纲、状态栏词数与中文字数统计，以及源码写作辅助（列表与引用续行、`Tab` 缩进、选区符号包裹、粘贴 URL 自动成链）。
 - **丰富预览能力** — SVG 预览、HTML 网页视图预览、图片查看，以及任意二进制文件的**十六进制查看器（Hex Viewer）**。
 - **一键切换** — 按下 **`Cmd+I`** 即可像 Typora 一样在 Markdown、SVG、HTML 的源码与预览间瞬时切换。
 
 ### 终端、任务与 AI 编码代理
-- **内置终端** — 支持多标签与分屏、滚轮/触控板滚动速度调节、失焦面板淡化，以及终端响铃/等待通知；可通过工具窗口选项或工具条按钮右键菜单的「移动到」，或把工具条按钮拖到右侧工具条，放到编辑区右侧，同时在下方打开 Git 工具窗口。`Cmd`+点击文件链接（打印出的路径、`file://` 超链接，或 Codex 输出的 `vscode://file/…` 等编辑器链接）会在 Revtrail 中打开并定位到对应行；项目内的目录会在项目视图中选中。
+- **内置终端** — 多标签，并可像 IntelliJ 一样分成左右或上下排列的标签组：`Cmd+D` / `Cmd+Shift+D` 或标签右键菜单的「Split Right」/「Split Down」在旁边新开终端，把标签拖到某组的边缘即在那一侧分出新组，拖到组中间或标签条上则并入该组；在输出与回滚记录中查找（`Cmd+F`）、滚轮/触控板滚动速度调节、失焦面板淡化，以及终端响铃/等待通知；可通过工具窗口选项或工具条按钮右键菜单的「移动到」，或把工具条按钮拖到右侧工具条，放到编辑区右侧，同时在下方打开 Git 工具窗口。`Cmd`+点击文件链接（打印出的路径、`file://` 超链接，或 Codex 输出的 `vscode://file/…` 等编辑器链接）会在 Revtrail 中打开并定位到对应行；项目内的目录会在项目视图中选中。
 - **AI 编码代理集成** — 一键启动 **Claude Code**、**Codex CLI** 与 **GitHub Copilot CLI**，并支持将编辑器当前选区实时共享给 Claude Code 与 Codex。
 - **Go 构建与测试任务** — 内置 `go build` / `go test` 任务运行与完成/失败系统通知。
 
@@ -109,6 +111,8 @@
 | `Alt+Cmd+B` / `Ctrl+Shift+B` | 跳转到实现 / 跳转到类型声明 |
 | `Cmd+I` | 切换源码与预览（Markdown、SVG、HTML） |
 | `Alt+Cmd+C` / `Cmd+C` | 项目树中复制路径 / 复制文件本身 |
+| `Alt+Shift+Cmd+C` | 复制相对路径（相对项目根） |
+| `Backspace` / `Delete` | 项目树中删除选中的文件（确认后移到废纸篓） |
 
 <details>
 <summary><strong>与 IntelliJ IDEA 的主动差异说明</strong></summary>
@@ -128,7 +132,7 @@
 
 ## 本地开发
 
-需要 **Go 1.27.3** 及以上版本（运行完整校验需本机安装 `git`、`ripgrep` 与 `gopls`）。
+需要 **Go 1.27.5** 及以上版本（运行完整校验需本机安装 `git`、`ripgrep` 与 `gopls`）。
 
 ```sh
 go tool mygo dev        # 启动开发模式（支持热重载）

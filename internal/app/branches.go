@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/git"
@@ -28,13 +29,25 @@ type branchPicker struct {
 	rootQuery           string
 	rootSel             int
 	sel                 int
-	list                ui.ListState
+	list                *ui.ListElement[branchRow, string]
 	branches            []git.Branch
 	recent, tags        []string
 	target              *git.Branch
 	folded              map[string]bool
 	seq                 uint64
-	at, anchor          ui.Rect
+}
+
+// branchRow is a row of the branch picker, keyed by what it shows.
+type branchRow struct {
+	branchItem
+	key string
+}
+
+// scrollTo scrolls the picker's list to row i, once it shows.
+func (p *branchPicker) scrollTo(i int, align style.Alignment) {
+	if p.list != nil {
+		p.list.ScrollTo(i, align)
+	}
 }
 
 type branchItem struct {
@@ -50,14 +63,14 @@ type branchItem struct {
 	disabled, divider bool
 }
 
-func (a *App) openBranchPicker(at ui.Rect) {
+func (a *App) openBranchPicker() {
 	if a.git.root == "" {
 		a.note(locales.MsgThisFolderIsNotInAGitRepository(), true)
 		return
 	}
 	a.projectPicker.open = false
 	p := &a.git.picker
-	*p = branchPicker{open: true, loading: true, at: at, anchor: p.anchor, seq: p.seq + 1, flat: p.flat, folded: make(map[string]bool)}
+	*p = branchPicker{open: true, loading: true, seq: p.seq + 1, flat: p.flat, folded: make(map[string]bool)}
 	roots := slices.Clone(a.git.roots)
 	seq, gen, ctx, root := p.seq, a.gen, a.wsCtx, a.git.root
 	go func() {
@@ -287,7 +300,7 @@ func (a *App) backBranchPage() {
 	}
 	p.target = nil
 	p.page, p.query, p.sel = "", p.rootQuery, p.rootSel
-	p.list.ScrollTo(p.sel, ui.Center)
+	p.scrollTo(p.sel, style.Center)
 }
 
 // blocked: while a git job or fetch runs, the items that act stay greyed,
@@ -317,7 +330,7 @@ func (a *App) branchPage(page string) {
 	}
 	p.page, p.query = page, ""
 	p.sel = firstChoosable(a.branchItems())
-	p.list.ScrollTo(p.sel, ui.Start)
+	p.scrollTo(p.sel, style.Start)
 }
 func (a *App) chooseBranch(it branchItem) {
 	p := &a.git.picker
@@ -335,7 +348,7 @@ func (a *App) chooseBranch(it branchItem) {
 		p.repoPage, p.page, p.query, p.sel = true, "", "", 0
 		p.recent, p.tags = nil, nil
 		p.branches = p.repoBranches[it.repo]
-		p.list.ScrollTo(0, ui.Start)
+		p.scrollTo(0, style.Start)
 		a.loadRepoBranchExtras(it.repo)
 		if it.branch != nil {
 			p.target = it.branch
@@ -408,172 +421,135 @@ func eachRoot(roots []string, labels map[string]string, op func(string) error) e
 }
 
 // branchButton opens the branch picker beside the project name.
-func (a *App) branchButton(c *ui.Context) {
-	root, branch := a.git.root, a.git.branch
-	if r := a.editorRepository(); r != root {
-		if b := a.git.repositories[r].branch; b != "" {
-			root, branch = r, b
+func (a *App) branchButton() {
+	shown := func() (branch, label string) {
+		root := a.git.root
+		branch = a.git.branch
+		if r := a.editorRepository(); r != root {
+			if b := a.git.repositories[r].branch; b != "" {
+				root, branch = r, b
+			}
+		} else if branch == "" && a.git.requestedRoot != "" {
+			// While another repository becomes current, its branch shows at once.
+			root, branch = a.git.requestedRoot, a.git.repositories[a.git.requestedRoot].branch
 		}
-	} else if branch == "" && a.git.requestedRoot != "" {
-		// While another repository becomes current, its branch shows at once.
-		root, branch = a.git.requestedRoot, a.git.repositories[a.git.requestedRoot].branch
+		if branch != "" && len(a.git.roots) > 1 && a.commonBranch() == "" {
+			return branch, a.repoLabel(root) + " · " + branch
+		}
+		return branch, branch
 	}
-	if branch == "" {
-		return
-	}
-	a.git.picker.anchor = a.branchHandle.Bounds(c)
-	b := titleMenuButton(c, locales.MsgSwitchBranch(), locales.MsgSwitchBranch2()+branch, a.git.picker.open).Bind(&a.branchHandle)
-	b.OnClick(func() {
-		if a.git.picker.open {
-			a.git.picker.open = false
+	on(a, func() string {
+		if _, label := shown(); label != "" {
+			return fmt.Sprint(label, "\x00", a.git.behind, a.git.unfetchedIncoming, a.git.ahead)
+		}
+		return ""
+	}, func(key string) {
+		if key == "" {
 			return
 		}
-		a.openBranchPicker(a.git.picker.anchor)
-	})
-	b.Children(func() {
-		glyph.Draw(c, glyph.Git, 16, theme.Of(c).Muted)
-		label := branch
-		if len(a.git.roots) > 1 && a.commonBranch() == "" {
-			label = a.repoLabel(root) + " · " + label
-		}
-		ui.Text(c, label).FontSize(toolbarFontSize).TextColor(theme.Of(c).Muted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-		// IntelliJ's incoming and outgoing marks, without counts.
-		if a.git.behind > 0 {
-			s := fmt.Sprintf(locales.BranchIncoming(), a.git.behind)
-			glyph.Draw(c, glyph.Pull, 14, c.Theme().Accent).Label(s).Tooltip(s)
-		} else if a.git.unfetchedIncoming {
-			s := locales.GitUnfetchedIncoming()
-			glyph.Draw(c, glyph.Pull, 14, c.Theme().Accent).Label(s).Tooltip(s)
-		}
-		if a.git.ahead > 0 {
-			s := fmt.Sprintf(locales.BranchOutgoing(), a.git.ahead)
-			glyph.Draw(c, glyph.Push, 14, theme.Of(c).GitFileColor('A')).Label(s).Tooltip(s)
-		}
-		glyph.Draw(c, glyph.Restore, 16, theme.Of(c).Muted)
+		branch, label := shown()
+		b := titleMenuButton(locales.MsgSwitchBranch(), locales.MsgSwitchBranch2()+branch, a.flag(func() bool { return a.git.picker.open })).Ref(&a.branchAnchor)
+		b.OnClick(a.do(func() {
+			if a.git.picker.open {
+				a.git.picker.open = false
+				return
+			}
+			a.openBranchPicker()
+		}))
+		b.Children(func() {
+			pal := theme.Of()
+			glyph.Draw(glyph.Git, 16, pal.Muted)
+			ui.Text(label).Style(style.FontSize(toolbarFontSize), style.TextColor(pal.Muted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+			// IntelliJ's incoming and outgoing marks, without counts.
+			if a.git.behind > 0 {
+				s := fmt.Sprintf(locales.BranchIncoming(), a.git.behind)
+				glyph.Draw(glyph.Pull, 14, style.Palette.Accent).Label(s).Tooltip(s)
+			} else if a.git.unfetchedIncoming {
+				s := locales.GitUnfetchedIncoming()
+				glyph.Draw(glyph.Pull, 14, style.Palette.Accent).Label(s).Tooltip(s)
+			}
+			if a.git.ahead > 0 {
+				s := fmt.Sprintf(locales.BranchOutgoing(), a.git.ahead)
+				glyph.Draw(glyph.Push, 14, pal.GitFileColor('A')).Label(s).Tooltip(s)
+			}
+			glyph.Draw(glyph.Restore, 16, pal.Muted)
+		})
 	})
 }
 
-func (a *App) branchPickerPanel(c *ui.Context) {
+// branchRows are the picker's rows, each keyed by what it shows.
+func (a *App) branchRows() []branchRow {
 	p := &a.git.picker
 	items := a.branchItems()
-	p.sel = min(max(p.sel, 0), max(0, len(items)-1))
-	titlePickerPanel(c, p.at, 390, &p.open, func(available float32) {
-		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-			placeholder := locales.BranchSearch()
-			if len(a.git.roots) > 1 {
-				placeholder = locales.BranchRepoSearch()
-				if p.repoPage {
-					placeholder = a.repoLabel(a.git.requestedRoot) + " · " + locales.BranchSearch()
-				}
-			}
-			if p.page != "" || p.repoPage {
-				if widget.IconButton(c, glyph.Back, commandLabel("Go Back"), commandLabel("Go Back"), false).Clicked() {
-					a.backBranchPage()
-				}
-			}
-			switch p.page {
-			case "revision":
-				placeholder = locales.BranchRef()
-			case "branch":
-				placeholder = p.target.Name
-			}
-			var in ui.Element
-			ui.Row(c).Height(29).Grow(1).Padding(0, 6).Gap(5).AlignItems(ui.Center).Radius(4).Border(1, theme.Of(c).PopoverEdge).Children(func() {
-				glyph.Draw(c, glyph.Search, 14, theme.Of(c).Muted)
-				in = ui.TextInput(c.Key(p.page), &p.query).Placeholder(placeholder).Label(locales.MsgFilterBranches()).Grow(1).MinWidth(0).AutoFocus().BorderWidth(0).Background(ui.Transparent)
-			})
-			switch {
-			case in.Shortcut(ui.Cmd, ui.KeyK):
-				p.open = false
-				a.showCommitNavigator()
-			case in.Shortcut(ui.Shift|ui.Cmd, ui.KeyK):
-				p.open = false
-				a.reviewBranchPush()
-			case in.Shortcut(ui.Cmd, ui.KeyT) && a.git.upstream != "":
-				p.open = false
-				a.reviewUpdate()
-			case in.Shortcut(ui.Alt|ui.Cmd, ui.KeyN):
-				p.open = false
-				a.promptNewBranchHere()
-			case in.Changed():
-				p.sel = firstChoosable(a.branchItems())
-				p.list.ScrollTo(p.sel, ui.Start)
-			case in.Submitted():
-				if p.sel < len(items) {
-					a.chooseBranch(items[p.sel])
-				}
-			case in.Shortcut(0, ui.KeyEscape):
-				if p.page != "" || p.repoPage {
-					a.backBranchPage()
-				} else {
-					p.open = false
-				}
-			case p.query == "" && in.Shortcut(0, ui.KeyRight) && p.sel < len(items):
-				it := items[p.sel]
-				if it.repo != "" || it.branch != nil || it.group != "" && p.folded[it.group] {
-					a.chooseBranch(it)
-				}
-			case p.query == "" && in.Shortcut(0, ui.KeyLeft):
-				if p.page != "" || p.repoPage {
-					a.backBranchPage()
-				} else if p.sel < len(items) && items[p.sel].group != "" {
-					p.folded[items[p.sel].group] = true
-				}
-			case in.Shortcut(0, ui.KeyDown):
-				p.sel = min(p.sel+1, len(items)-1)
-				p.list.ScrollTo(max(0, p.sel), ui.Center)
-			case in.Shortcut(0, ui.KeyUp):
-				p.sel = max(0, p.sel-1)
-				p.list.ScrollTo(p.sel, ui.Center)
-			}
-			if p.page == "" {
-				if widget.IconButton(c, glyph.CollapseChanges, locales.CommitCollapseAll(), locales.CommitCollapseAll(), false).Clicked() {
-					for _, it := range items {
-						if it.group != "" {
-							p.folded[it.group] = true
-						}
-					}
-					p.sel = firstChoosable(a.branchItems())
-				}
-				widget.IconButton(c, glyph.Gear, locales.BranchGroup(), locales.CommitViewOptions(), false).Menu(func(m *ui.Menu) {
-					if m.Item(locales.BranchGroup()).Checked(!p.flat).Chosen() {
-						p.flat = !p.flat
-						p.sel = firstChoosable(a.branchItems())
-					}
-				})
-			}
+	rows := make([]branchRow, len(items))
+	seen := map[string]int{}
+	for i, it := range items {
+		k := fmt.Sprint(it.name, "\x00", it.group, "\x00", it.repo, "\x00", it.hint, it.depth, it.divider, it.page, a.blocked(it), p.folded[it.group] && p.query == "", it.branch != nil && it.branch.Current, it.icon != nil)
+		if it.branch != nil && it.branch.Current {
+			k += branchTracking(a.git.ahead, a.git.behind, a.git.unfetchedIncoming)
+		}
+		seen[k]++
+		rows[i] = branchRow{it, fmt.Sprint(k, "#", seen[k])}
+	}
+	return rows
+}
+
+func (a *App) branchPickerPanel() {
+	p := &a.git.picker
+	titlePickerPanel(a, a.branchAnchor, 390, &p.open, func(available func() float32) {
+		pal := theme.Of()
+		ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center)).Children(func() {
+			on(a, func() string { return fmt.Sprint(p.page, p.repoPage) }, func(string) { a.branchPickerHeader() })
 		})
-		switch {
-		case p.loading:
-			ui.Text(c, locales.MsgReadingBranches()).Padding(6)
-		case p.err != "":
-			ui.Text(c, p.err).TextColor(theme.Of(c).Err).Padding(6)
-		case len(items) == 0:
-			ui.Text(c, locales.BranchNoResults()).TextColor(theme.Of(c).Muted).Padding(6)
-		default:
-			ui.List(c, &p.list, len(items), func(i int) {
-				it := items[i]
-				pal := theme.Of(c)
-				b := ui.ButtonBase(c.Key(i)).KeepFocus().FillWidth().Height(24).Padding(1, 8, 1, float32(7+it.depth*14)).Gap(6).Radius(4).AlignItems(ui.Center).Label(it.name).Disabled(a.blocked(it))
+		on(a, func() string {
+			switch {
+			case p.loading:
+				return "loading"
+			case p.err != "":
+				return "error"
+			case len(a.branchItems()) == 0:
+				return "empty"
+			}
+			return "list"
+		}, func(state string) {
+			switch state {
+			case "loading":
+				ui.Text(locales.MsgReadingBranches()).Style(style.Padding(6))
+				return
+			case "error":
+				ui.Text(a.text(func() string { return p.err })).Style(style.TextColor(pal.Err), style.Padding(6))
+				return
+			case "empty":
+				ui.Text(locales.BranchNoResults()).Style(style.TextColor(pal.Muted), style.Padding(6))
+				return
+			}
+			rows := ui.NewMemoFunc(func() []branchRow { a.track(); return a.branchRows() }, func(x, y []branchRow) bool {
+				return slices.EqualFunc(x, y, func(a, b branchRow) bool { return a.key == b.key })
+			})
+			p.list = ui.List(rows.Get, func(r branchRow) string { return r.key }, func(r branchRow, lr ui.ListRow) {
+				it := r.branchItem
+				b := ui.ButtonBase().KeepFocus().Style(style.Width(style.Fill), style.Height(24), style.Padding(1, 8, 1, float32(7+it.depth*14)), style.Gap(6), style.Radius(4), style.Align(style.Center),
+					style.Dynamic(func() style.Attr {
+						a.track()
+						if p.sel == lr.Index() {
+							return style.Background(pal.ListSelection)
+						}
+						return style.Hover(style.Background(pal.Pill))
+					})).Label(it.name).Disabled(a.blocked(it))
 				if it.divider {
-					b.BorderWidth(1, 0, 0, 0).BorderColor(pal.Separator)
+					b.Style(style.BorderWidth(1, 0, 0, 0), style.BorderColor(pal.Separator))
 				}
-				if i == p.sel {
-					b.Background(pal.ListSelection)
-				} else if b.Hovered() {
-					b.Background(pal.Pill)
-				}
-				b.OnClick(func() { p.sel = i; a.chooseBranch(it) })
+				b.OnClick(a.do(func() { p.sel = lr.Index(); a.chooseBranch(it) }))
 				b.Children(func() {
 					if it.group != "" {
-						ic := glyph.Draw(c, glyph.Chevron, 10, pal.Muted)
+						ic := glyph.Draw(glyph.Chevron, 10, pal.Muted)
 						if !p.folded[it.group] || p.query != "" {
-							ic.Rotate(90)
+							ic.Style(style.Rotate(90))
 						}
 					}
 					if it.repo != "" {
 						i := slices.Index(a.git.roots, it.repo)
-						ui.Box(c).Size(12, 12).Radius(3).Background(repoColor(i))
+						ui.Box().Style(style.Width(12), style.Height(12), style.Radius(3), style.Background(repoColor(i)))
 					} else if it.icon != nil {
 						icon := it.icon
 						tint := pal.Muted
@@ -581,27 +557,131 @@ func (a *App) branchPickerPanel(c *ui.Context) {
 							icon = glyph.CurrentBranch
 							tint = theme.CurrentBranch
 						}
-						glyph.Draw(c, icon, 14, tint)
+						glyph.Draw(icon, 14, tint)
 					} else if it.group == "" {
-						ui.Box(c).Width(14)
+						ui.Box().Style(style.Width(14))
 					}
-					ui.Text(c, it.name).SingleLine().Ellipsis("…").Shrink(1)
+					ui.Text(it.name).Style(style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1))
 					if it.branch != nil && it.branch.Current {
 						if s := branchTracking(a.git.ahead, a.git.behind, a.git.unfetchedIncoming); s != "" {
-							ui.Text(c, s).TextColor(c.Theme().Accent)
+							ui.Text(s).Style(style.TextColor(style.Palette.Accent))
 						}
 					}
-					ui.Box(c).Grow(1)
+					ui.Box().Style(style.Grow(1))
 					if it.hint != "" {
-						ui.Text(c, it.hint).TextColor(pal.Muted).SingleLine().Ellipsis("…").Shrink(1)
+						ui.Text(it.hint).Style(style.TextColor(pal.Muted), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1))
 					}
 					if it.branch != nil || it.repo != "" {
-						glyph.Draw(c, glyph.Chevron, 10, pal.Muted)
+						glyph.Draw(glyph.Chevron, 10, pal.Muted)
 					}
 				})
-			}).FillWidth().Height(min(float32(len(items)*24), 360, max(24, available-50))).Label(locales.MsgBranches())
-		}
+			})
+			p.list.Style(style.Width(style.Fill), style.Height(func() float32 { return min(float32(len(rows.Get())*24), 360, max(24, available()-50)) })).Label(locales.MsgBranches())
+			p.list.ScrollTo(p.sel, style.Center)
+			ui.OnCleanup(func() { p.list = nil })
+		})
 	})
+}
+
+// branchPickerHeader is the branch picker's search field with its
+// buttons, made again for each page.
+func (a *App) branchPickerHeader() {
+	p := &a.git.picker
+	pal := theme.Of()
+	placeholder := locales.BranchSearch()
+	if len(a.git.roots) > 1 {
+		placeholder = locales.BranchRepoSearch()
+		if p.repoPage {
+			placeholder = a.repoLabel(a.git.requestedRoot) + " · " + locales.BranchSearch()
+		}
+	}
+	if p.page != "" || p.repoPage {
+		widget.IconButton(glyph.Back, commandLabel("Go Back"), commandLabel("Go Back"), false).OnClick(a.do(a.backBranchPage))
+	}
+	switch p.page {
+	case "revision":
+		placeholder = locales.BranchRef()
+	case "branch":
+		placeholder = p.target.Name
+	}
+	query := bind(a, &p.query, func() {
+		p.sel = firstChoosable(a.branchItems())
+		p.scrollTo(p.sel, style.Start)
+	})
+	ui.Row().Style(style.Height(29), style.Grow(1), style.Padding(0, 6), style.Gap(5), style.Align(style.Center), style.Radius(4), style.BorderWidth(1), style.BorderColor(pal.PopoverEdge)).Children(func() {
+		glyph.Draw(glyph.Search, 14, pal.Muted)
+		in := ui.TextInput(query).Placeholder(placeholder).OnSubmit(a.do(func() {
+			if items := a.branchItems(); p.sel < len(items) {
+				a.chooseBranch(items[p.sel])
+			}
+		}))
+		in.Label(locales.MsgFilterBranches()).Style(style.Grow(1), style.MinWidth(0), style.BorderWidth(0), style.Background(style.Transparent)).AutoFocus()
+		in.OnKey(func(ev ui.KeyEvent) bool {
+			items := a.branchItems()
+			done := true
+			defer func() {
+				if done {
+					a.touch()
+				}
+			}()
+			switch {
+			case ev.Mods == ui.Cmd && ev.Key == ui.KeyK:
+				p.open = false
+				a.showCommitNavigator()
+			case ev.Mods == ui.Shift|ui.Cmd && ev.Key == ui.KeyK:
+				p.open = false
+				a.reviewBranchPush()
+			case ev.Mods == ui.Cmd && ev.Key == ui.KeyT && a.git.upstream != "":
+				p.open = false
+				a.reviewUpdate()
+			case ev.Mods == ui.Alt|ui.Cmd && ev.Key == ui.KeyN:
+				p.open = false
+				a.promptNewBranchHere()
+			case ev.Mods == 0 && ev.Key == ui.KeyEscape:
+				if p.page != "" || p.repoPage {
+					a.backBranchPage()
+				} else {
+					p.open = false
+				}
+			case ev.Mods == 0 && ev.Key == ui.KeyRight && p.query == "" && p.sel < len(items):
+				it := items[p.sel]
+				if it.repo != "" || it.branch != nil || it.group != "" && p.folded[it.group] {
+					a.chooseBranch(it)
+				}
+			case ev.Mods == 0 && ev.Key == ui.KeyLeft && p.query == "":
+				if p.page != "" || p.repoPage {
+					a.backBranchPage()
+				} else if p.sel < len(items) && items[p.sel].group != "" {
+					p.folded[items[p.sel].group] = true
+				}
+			case ev.Mods == 0 && ev.Key == ui.KeyDown:
+				p.sel = max(0, min(p.sel+1, len(items)-1))
+				p.scrollTo(p.sel, style.Center)
+			case ev.Mods == 0 && ev.Key == ui.KeyUp:
+				p.sel = max(0, p.sel-1)
+				p.scrollTo(p.sel, style.Center)
+			default:
+				done = false
+			}
+			return done
+		})
+	})
+	if p.page == "" {
+		widget.IconButton(glyph.CollapseChanges, locales.CommitCollapseAll(), locales.CommitCollapseAll(), false).OnClick(a.do(func() {
+			for _, it := range a.branchItems() {
+				if it.group != "" {
+					p.folded[it.group] = true
+				}
+			}
+			p.sel = firstChoosable(a.branchItems())
+		}))
+		widget.IconButton(glyph.Gear, locales.BranchGroup(), locales.CommitViewOptions(), false).Menu(func(m *ui.Menu) {
+			m.Item(locales.BranchGroup()).Checked(!p.flat).OnClick(a.do(func() {
+				p.flat = !p.flat
+				p.sel = firstChoosable(a.branchItems())
+			}))
+		})
+	}
 }
 
 func branchTracking(ahead, behind int, unfetched bool) string {
@@ -629,7 +709,7 @@ func (a *App) loadRepoBranchExtras(root string) {
 		})
 	}()
 }
-func repoColor(i int) ui.Color {
+func repoColor(i int) style.Color {
 	return theme.RepoColors[max(0, i)%len(theme.RepoColors)]
 }
 

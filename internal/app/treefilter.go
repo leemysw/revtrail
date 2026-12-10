@@ -6,6 +6,7 @@
 package app
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -25,7 +26,7 @@ type treeFilter struct {
 	roots     []string            // the root's entries
 	forQuery  string              // the query tree is built for
 	matches   int                 // the files that match, not counting their folders
-	field     ui.Handle           // the field, which Filter Files focuses
+	field     ui.Element          // the field, which Filter Files focuses
 	focus     bool                // the field is to take the keys
 	toList    bool                // the tree is to take the keys, as Down in the field asks
 	savedOpen []string            // the folders open before filtering began
@@ -43,10 +44,7 @@ func (a *App) syncFilter() {
 	q := strings.TrimSpace(f.query)
 	if q == "" {
 		if f.saved {
-			a.tree.Open.Clear()
-			for _, dir := range f.savedOpen {
-				a.tree.Open.Add(dir)
-			}
+			a.tree.Open.Replace(f.savedOpen...)
 			f.saved = false
 		}
 		f.forQuery, f.tree, f.roots, f.matches = "", nil, nil, 0
@@ -65,16 +63,13 @@ func (a *App) syncFilter() {
 	f.tree, f.roots, f.matches = workspace.BuildFilterTree(a.root, files, q)
 	if !f.saved {
 		f.saved = true
-		f.savedOpen = slices.Collect(a.tree.Open.All())
+		f.savedOpen = a.tree.Open.PeekKeys()
 	}
 	// Every folder a match is in opens, as a filter's outline shows its
 	// matches at once; clearing the filter puts back the folders that
 	// were open before.
-	a.tree.Open.Clear()
-	for dir := range f.tree {
-		a.tree.Open.Add(dir)
-	}
-	if a.treeRow >= a.tree.Rows() {
-		a.setTreeRow(-1)
+	a.tree.Open.Replace(slices.Collect(maps.Keys(f.tree))...)
+	if p := a.tree.Cur.Peek(); p != "" && !slices.Contains(a.treeItems(), p) {
+		a.chooseInTree("")
 	}
 }

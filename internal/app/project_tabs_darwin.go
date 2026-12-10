@@ -6,9 +6,12 @@
 package app
 
 import (
+	"fmt"
 	"path/filepath"
+	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/glyph"
@@ -30,64 +33,110 @@ func projectTabMembers(w *mygo.Window) (members []uintptr, selected uintptr) {
 
 func joinProjectTab(parent, child *mygo.Window) { platform.JoinProjectTab(parent, child) }
 
-func (a *App) projectTabBar(c *ui.Context) {
+// projectTabDrag is a project tab being dragged.
+type projectTabDrag struct {
+	id uintptr
+	i  int
+}
+
+// projectTabBar is the window's project tabs, IntelliJ's in place of the
+// system's: the system changes the tab group, so the bar reads it as the
+// app's state changes and every so often.
+func (a *App) projectTabBar() {
 	h, ok := a.host.(*windowHost)
-	if !ok || a.root == "" {
+	if !ok {
 		return
 	}
-	title := filepath.Base(a.root) // the project alone: the tab strip below names the file
-	if title != h.tabs.title {
-		platform.SetProjectTabTitle(h.win, title)
-		h.tabs.title = title
+	c := ui.Current()
+	var tabs []platform.ProjectTabInfo
+	var active int
+	key := ui.NewSignal("")
+	read := func() {
+		next, sel := []platform.ProjectTabInfo(nil), 0
+		if a.root != "" {
+			title := filepath.Base(a.root) // the project alone: the tab strip below names the file
+			if title != h.tabs.title {
+				platform.SetProjectTabTitle(h.win, title)
+				h.tabs.title = title
+			}
+			next, sel = platform.ProjectTabGroupInfo(h.win)
+			if len(next) != h.tabs.count {
+				h.tabs.count = len(next)
+				h.RefreshMenu()
+			}
+			platform.HideSystemProjectTabs(h.win)
+		}
+		if len(next) < 2 {
+			next, sel = nil, 0
+		}
+		tabs, active = next, sel
+		k := fmt.Sprint(sel)
+		for _, t := range next {
+			k += fmt.Sprintf("\x00%d\x00%s", t.Handle, t.Title)
+		}
+		key.Set(k)
 	}
-	tabs, active := platform.ProjectTabGroupInfo(h.win)
+	a.sync(read)
+	var cancel func()
+	var poll func()
+	poll = func() {
+		read()
+		cancel = c.After(500*time.Millisecond, poll)
+	}
+	cancel = c.After(500*time.Millisecond, poll)
+	ui.OnCleanup(func() { cancel() })
+	ui.DynamicOn(key.Get, func(string) {
+		if len(tabs) > 0 {
+			a.projectTabs(h, tabs, active)
+		}
+	})
+}
+
+func (a *App) projectTabs(h *windowHost, tabs []platform.ProjectTabInfo, active int) {
+	pal := theme.Of()
 	count := len(tabs)
-	if count != h.tabs.count {
-		h.tabs.count = count
-		h.RefreshMenu()
-	}
-	platform.HideSystemProjectTabs(h.win)
-	if count < 2 {
-		return
-	}
-	pal := theme.Of(c)
-	bar := ui.Row(c.Key("project-tabs")).FillWidth().Height(editorTabBarHeight).Shrink(0).AlignItems(ui.Stretch).
-		Background(pal.ProjectTabBar).BorderWidth(0, 0, 1, 0).BorderColor(pal.Hairline)
+	bar := ui.Row().Style(s.Width(s.Fill), s.Height(editorTabBarHeight), s.NoShrink(true), s.Align(s.Stretch), s.Background(pal.ProjectTabBar), s.BorderColor(pal.Hairline), s.BorderWidth(0, 0, 1, 0))
+	bar.OnDrop(func(d projectTabDrag, at ui.Point) {
+		x, _, _ := bar.WindowToLocal(at.X, at.Y)
+		width := bar.LayoutBounds().W
+		if width <= 0 {
+			return
+		}
+		target := min(max(int(x/width*float32(count)), 0), count-1)
+		if target != d.i {
+			targetID := tabs[target].Handle
+			before := target < d.i
+			h.win.Update(func() { platform.ReorderProjectTab(h.win, d.id, targetID, before) })
+		}
+	})
 	bar.Children(func() {
 		for i, info := range tabs {
 			id := info.Handle
 			label := info.Title
-			tab := ui.ButtonBase(c.Key(id)).Grow(1).Basis(0).MinWidth(0).Clip().Padding(0, 22).Center().KeepFocus().Label(label).Tooltip(label)
+			hovered := ui.NewSignal(false)
+			tab := ui.ButtonBase().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Overflow(s.Clip), s.Padding(0, 22), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(pal.TabHover))).KeepFocus().Label(label).Tooltip(label)
 			tint := pal.Muted
 			if i == active {
-				tab.Background(pal.Toolbar)
+				tab.Style(s.Background(pal.Toolbar))
 				tint = pal.Text
-			} else if tab.Hovered() {
-				tab.Background(pal.TabHover)
 			}
+			tab.OnHover(hovered.Set)
 			tab.Children(func() {
-				ui.Text(c, label).TextColor(tint).FontSize(widget.FontSize(c, 12)).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-				if tab.Hovered() {
-					close := ui.ButtonBase(c).Absolute().Right(4).Top((editorTabBarHeight-16)/2).Size(16, 16).Center().KeepFocus().Label(locales.MsgClose() + label)
-					close.Children(func() { glyph.Draw(c, glyph.CloseSmall, 16, pal.Muted) })
+				ui.Text(label).Style(s.TextColor(tint), s.FontSize(widget.FontSize(12)), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+				ui.Show(hovered.Get, func() {
+					close := ui.ButtonBase().Style(s.Position(s.Absolute), s.Right(4), s.Top((editorTabBarHeight-16)/2), s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Label(locales.MsgClose() + label)
+					close.Children(func() { glyph.Draw(glyph.CloseSmall, 16, pal.Muted) })
 					close.OnClick(func() { h.win.Update(func() { platform.CloseProjectTab(id) }) })
-				}
+				})
 			})
 			tab.OnClick(func() { h.win.Update(func() { platform.SelectProjectTab(h.win, id) }) })
-			if _, _, ended := tab.DragEnded(); ended {
-				x, y, over := bar.PointerPosition()
-				width := bar.LayoutBounds().W
-				if !over && (y < -4 || y > editorTabBarHeight+4 || x < 0 || x > width) {
+			// Dragged out of the bar, a tab becomes a window of its own.
+			tab.Drag(projectTabDrag{id, i}).OnDragMissed(func(at ui.Point) {
+				x, y, _ := bar.WindowToLocal(at.X, at.Y)
+				if y < -4 || y > editorTabBarHeight+4 || x < 0 || x > bar.LayoutBounds().W {
 					h.win.Update(func() { platform.DetachProjectTab(h.win, id) })
-				} else if over && width > 0 {
-					target := min(int(x/width*float32(count)), count-1)
-					if target != i {
-						targetID := tabs[target].Handle
-						before := target < i
-						h.win.Update(func() { platform.ReorderProjectTab(h.win, id, targetID, before) })
-					}
 				}
-			}
+			})
 		}
 	})
 }

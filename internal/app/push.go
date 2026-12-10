@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -200,13 +201,14 @@ func (a *App) submitPush(w *pushWindow, force bool) {
 	}()
 }
 
-func (a *App) pushPanel(c *ui.Context, w *pushWindow) {
-	width, height := c.Size()
-	pal := theme.Of(c)
-	ui.Overlay(c, func() {
-		back := ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).Center().Modal().Background(theme.Shade(.16))
+func (a *App) pushPanel(w *pushWindow) {
+	size := ui.Current().Size()
+	pal := theme.Of()
+	busy := a.flag(func() bool { return w.busy })
+	ui.Overlay(func() {
+		back := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center), s.Background(theme.Shade(.16))).Modal()
 		close := func() {
-			if w.busy {
+			if w.busy || a.actionConfirm != nil {
 				return
 			}
 			if w.edit != nil || w.editAll {
@@ -220,63 +222,75 @@ func (a *App) pushPanel(c *ui.Context, w *pushWindow) {
 				a.git.push = nil
 			}
 		}
-		if back.OverlayShortcut(0, ui.KeyEscape) && a.actionConfirm == nil {
-			close()
-		}
+		back.OverlayShortcut(0, ui.KeyEscape, a.do(close))
 		back.Children(func() {
-			ui.Column(c).Width(min(880, width-24)).Height(min(560, height-32)).Radius(9).Clip().Border(1, pal.PopoverEdge).Background(pal.Toolbar).Shadow(0, 8, 26, 0, theme.Shade(.30)).Label(locales.PushReview()).Children(func() {
-				ui.Text(c, locales.PushReview()).Bold().Padding(9, 14)
-				widget.SplitPanes(c.Key("push-panes"), ui.SplitPercent, &w.split, func() {
-					ui.Column(c).Fill().Children(func() {
-						ui.Scroll(c.Key("repositories")).FillWidth().Grow(1).Children(func() {
-							ui.Column(c).FillWidth().Padding(4).Children(func() {
-								if w.loading {
-									ui.Text(c, locales.MsgLoading())
-								} else if len(w.repos) == 0 {
-									ui.Text(c, locales.MsgThisFolderIsNotInAGitRepository())
-								}
-								for _, r := range w.repos {
-									a.pushRepoRow(c, w, r)
-								}
+			ui.Column().Style(s.Width(func() float32 { return min(880, size.Get().Width-24) }), s.Height(func() float32 { return min(560, size.Get().Height-32) }), s.Radius(9), s.Overflow(s.Clip), s.BorderWidth(1), s.BorderColor(pal.PopoverEdge), s.Background(pal.Toolbar), s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 26, Spread: 0, Color: theme.Shade(.30)})).Label(locales.PushReview()).Children(func() {
+				ui.Text(locales.PushReview()).Style(s.FontWeight(s.Bold), s.Padding(9, 14))
+				widget.SplitPanes(ui.SplitPercent, bind(a, &w.split, nil), func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+							ui.Column().Style(s.Width(s.Fill), s.Padding(4)).Children(func() {
+								a.live(func() {
+									if w.loading {
+										ui.Text(locales.MsgLoading())
+									} else if len(w.repos) == 0 {
+										ui.Text(locales.MsgThisFolderIsNotInAGitRepository())
+									}
+									for _, r := range w.repos {
+										a.pushRepoRow(w, r)
+									}
+								})
 							})
 						})
-						if len(w.repos) > 1 {
-							ui.Row(c).FillWidth().Padding(2, 6).Justify(ui.End).Children(func() {
-								ui.ButtonBase(c).Label(locales.PushEditAll()).Disabled(w.busy).OnClick(func() { w.edit = nil; w.editAll = true; w.target = ""; w.err = "" }).Children(func() { ui.Text(c, locales.PushEditAll()).TextColor(c.Theme().Accent) })
+						a.when(func() bool { return len(w.repos) > 1 }, func() {
+							ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Padding(2, 6), s.Justify(s.End)).Children(func() {
+								ui.ButtonBase().Label(locales.PushEditAll()).Disabled(busy).OnClick(a.do(func() { w.edit = nil; w.editAll = true; w.target = ""; w.err = "" })).Children(func() { ui.Text(locales.PushEditAll()).Style(s.TextColor(s.Palette.Accent)) })
 							})
-						}
+						})
 					})
-				}, func() { a.pushDetails(c, w) }).Grow(1).FillWidth()
-				if w.editAll {
-					a.pushAllTargetsEditor(c, w)
-				} else if w.edit != nil {
-					a.pushTargetEditor(c, w)
-				}
-				if w.err != "" {
-					ui.Text(c, w.err).FillWidth().MaxLines(3).Tooltip(w.err).TextColor(pal.Err).Padding(4, 10)
-				}
-				ui.Row(c).FillWidth().Padding(8, 10).Gap(6).AlignItems(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(pal.Separator).Children(func() {
-					ui.Checkbox(c, &w.tags, locales.PushTags()).Disabled(w.busy)
-					mode := locales.PushTagsAll()
-					if w.tagMode == "follow" {
-						mode = locales.PushTagsReachable()
+				}, func() { a.pushDetails(w) }).Style(s.Grow(1), s.Width(s.Fill))
+				on(a, func() any {
+					if w.editAll {
+						return true
 					}
-					ui.Button(c, mode+" ▾").Disabled(!w.tags || w.busy).Menu(func(m *ui.Menu) {
-						if m.Item(locales.PushTagsAll()).Chosen() {
-							w.tagMode = "all"
+					return w.edit
+				}, func(editing any) {
+					switch {
+					case editing == true:
+						a.pushAllTargetsEditor(w)
+					case w.edit != nil:
+						a.pushTargetEditor(w)
+					}
+				})
+				a.when(func() bool { return w.err != "" }, func() {
+					errText := a.text(func() string { return w.err })
+					ui.Text(errText).Style(s.Width(s.Fill), s.MaxLines(3), s.TextColor(pal.Err), s.Padding(4, 10)).Tooltip(errText)
+				})
+				ui.Row().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(6), s.Align(s.Center), s.BorderColor(pal.Separator), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+					ui.Checkbox(bind(a, &w.tags, nil), locales.PushTags()).Disabled(busy)
+					mode := a.text(func() string {
+						if w.tagMode == "follow" {
+							return locales.PushTagsReachable() + " ▾"
 						}
-						if m.Item(locales.PushTagsReachable()).Chosen() {
-							w.tagMode = "follow"
-						}
+						return locales.PushTagsAll() + " ▾"
 					})
-					ui.Checkbox(c, &w.hooks, locales.PushHooks()).Disabled(w.busy)
-					ui.Box(c).Grow(1)
-					ui.Button(c, locales.Cancel()).Disabled(w.busy).OnClick(func() { a.git.push = nil })
-					ui.PrimaryButton(c, locales.CommitPushButton()).Disabled(!w.ready() || a.git.busy).OnClick(func() { a.submitPush(w, false) })
-					ui.Button(c, "▾").Label(locales.ForcePush()).Disabled(!w.ready() || a.git.busy).Menu(func(m *ui.Menu) {
-						if m.Item(locales.ForcePush()).Chosen() {
+					ui.Button(mode).Disabled(a.flag(func() bool { return !w.tags || w.busy })).Menu(func(m *ui.Menu) {
+						m.Item(locales.PushTagsAll()).OnClick(a.do(func() {
+							w.tagMode = "all"
+						}))
+						m.Item(locales.PushTagsReachable()).OnClick(a.do(func() {
+							w.tagMode = "follow"
+						}))
+					})
+					ui.Checkbox(bind(a, &w.hooks, nil), locales.PushHooks()).Disabled(busy)
+					ui.Box().Style(s.Grow(1))
+					ui.Button(locales.Cancel()).Disabled(busy).OnClick(a.do(func() { a.git.push = nil }))
+					blocked := a.flag(func() bool { return !w.ready() || a.git.busy })
+					ui.PrimaryButton(locales.CommitPushButton()).Disabled(blocked).OnClick(a.do(func() { a.submitPush(w, false) }))
+					ui.Button("▾").Label(locales.ForcePush()).Disabled(blocked).Menu(func(m *ui.Menu) {
+						m.Item(locales.ForcePush()).OnClick(a.do(func() {
 							a.actionConfirm = &confirmation{message: locales.ForcePushQuestion(), actions: []action{{locales.ForcePush(), func() { a.actionConfirm = nil; a.submitPush(w, true) }}, {locales.Cancel(), func() { a.actionConfirm = nil }}}}
-						}
+						}))
 					})
 				})
 			})
@@ -284,50 +298,52 @@ func (a *App) pushPanel(c *ui.Context, w *pushWindow) {
 	})
 }
 
-func (a *App) pushRepoRow(c *ui.Context, w *pushWindow, r *pushRepository) {
-	pal := theme.Of(c)
+func (a *App) pushRepoRow(w *pushWindow, r *pushRepository) {
+	pal := theme.Of()
 	name := a.repoLabel(r.Root)
 	eligible := r.err == "" && r.Head != "" && !r.pushed
-	ui.Row(c.Key(r)).FillWidth().Height(26).Gap(5).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(26), s.Gap(5), s.Align(s.Center)).Children(func() {
 		if len(r.Commits) > 0 {
-			b := ui.ButtonBase(c).Size(13, 22).Center().Label(name + " ▸")
+			b := ui.ButtonBase().Style(s.Width(13), s.Height(22), s.Align(s.Center), s.Justify(s.Center)).Label(name + " ▸")
 			b.Children(func() {
-				i := glyph.Draw(c, glyph.Chevron, 9, pal.Muted)
+				i := glyph.Draw(glyph.Chevron, 9, pal.Muted)
 				if !r.folded {
-					i.Rotate(90)
+					i.Style(s.Rotate(90))
 				}
 			})
-			b.OnClick(func() { r.folded = !r.folded })
+			b.OnClick(a.do(func() { r.folded = !r.folded }))
 		} else {
-			ui.Box(c).Width(13)
+			ui.Box().Style(s.Width(13))
 		}
-		ui.Checkbox(c, &r.checked, "").Label(locales.PushInclude() + " " + name).Disabled(!eligible || w.busy)
+		ui.Checkbox(bind(a, &r.checked, nil), "").Label(locales.PushInclude() + " " + name).Disabled(!eligible || w.busy)
 		tint := pal.Text
 		if !eligible || len(r.Commits) == 0 && !r.checked {
 			tint = pal.Muted
 		}
-		b := ui.ButtonBase(c).Width(112).MinWidth(24).Shrink(1).Justify(ui.Start).Label(name).Tooltip(r.Root)
-		b.Children(func() { ui.Text(c, name).TextColor(tint).SingleLine().Ellipsis("…") })
-		b.OnClick(func() {
+		b := ui.ButtonBase().Style(s.Width(112), s.MinWidth(24), s.Shrink(1), s.Justify(s.Start)).Label(name).Tooltip(r.Root)
+		b.Children(func() {
+			ui.Text(name).Style(s.TextColor(tint), s.SingleLine(true), s.Ellipsis("…"))
+		})
+		b.OnClick(a.do(func() {
 			w.repo = r
 			w.detail = nil
 			w.diff = nil
 			if len(r.Commits) > 0 {
 				a.selectPushCommit(w, r, r.Commits[0])
 			}
-		})
+		}))
 		if r.err != "" {
-			ui.Text(c, r.err).SingleLine().Ellipsis("…").Tooltip(r.err).TextColor(pal.Muted)
+			ui.Text(r.err).Style(s.SingleLine(true), s.Ellipsis("…"), s.TextColor(pal.Muted)).Tooltip(r.err)
 			return
 		}
-		ui.Text(c, r.Branch+" →").TextColor(tint).SingleLine()
+		ui.Text(r.Branch+" →").Style(s.TextColor(tint), s.SingleLine(true))
 		label := r.Remote + " : " + r.Target
 		if r.Remote == "" {
 			label = locales.DefineRemote()
 		}
-		t := ui.ButtonBase(c).Shrink(1).Label(name + " → " + label).Disabled(!eligible || w.busy)
-		t.Children(func() { ui.Text(c, label).SingleLine().Ellipsis("…").TextColor(c.Theme().Accent) })
-		t.OnClick(func() { a.editPushTarget(w, r) })
+		t := ui.ButtonBase().Style(s.Shrink(1)).Label(name + " → " + label).Disabled(!eligible || w.busy)
+		t.Children(func() { ui.Text(label).Style(s.SingleLine(true), s.Ellipsis("…"), s.TextColor(s.Palette.Accent)) })
+		t.OnClick(a.do(func() { a.editPushTarget(w, r) }))
 		status := ""
 		switch {
 		case r.pushed:
@@ -342,138 +358,158 @@ func (a *App) pushRepoRow(c *ui.Context, w *pushWindow, r *pushRepository) {
 			status = locales.PushUpToDate()
 		}
 		if status != "" {
-			ui.Text(c, status).SingleLine().Ellipsis("…").Shrink(1).TextColor(pal.Muted).Tooltip(status)
+			ui.Text(status).Style(s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.TextColor(pal.Muted)).Tooltip(status)
 		}
 	})
 	if r.folded {
 		return
 	}
 	for _, cm := range r.Commits {
-		b := ui.ButtonBase(c.Key(r.Root+cm.Hash)).FillWidth().Height(21).Padding(0, 5, 0, 38).Justify(ui.Start).Radius(3).Label(cm.Subject).Tooltip(cm.Subject)
+		b := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(21), s.Padding(0, 5, 0, 38), s.Justify(s.Start), s.Radius(3), s.Hover(s.Background(pal.Pill))).Label(cm.Subject).Tooltip(cm.Subject)
 		if w.repo == r && w.commit.Hash == cm.Hash && w.detail != nil {
-			b.Background(pal.ListSelection)
-		} else if b.Hovered() {
-			b.Background(pal.Pill)
+			b.Style(s.Background(pal.ListSelection))
 		}
-		b.Children(func() { ui.Text(c, cm.Subject).SingleLine().Ellipsis("…") })
-		b.OnClick(func() { a.selectPushCommit(w, r, cm) })
+		b.Children(func() { ui.Text(cm.Subject).Style(s.SingleLine(true), s.Ellipsis("…")) })
+		b.OnClick(a.do(func() { a.selectPushCommit(w, r, cm) }))
 	}
 	if r.More && !r.pushed {
-		ui.Button(c, locales.PushShowMore()).Disabled(w.busy).OnClick(func() { r.limit += pushPage; a.reloadPushRow(w, r, r.Remote, r.Target, "") })
+		ui.Button(locales.PushShowMore()).Disabled(w.busy).OnClick(a.do(func() { r.limit += pushPage; a.reloadPushRow(w, r, r.Remote, r.Target, "") }))
 	}
 }
 
-func (a *App) pushTargetEditor(c *ui.Context, w *pushWindow) {
+func (a *App) pushTargetEditor(w *pushWindow) {
 	r := w.edit
-	ui.Row(c.Key(r.Root)).FillWidth().Padding(6, 10).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, a.repoLabel(r.Root)).Bold()
+	ui.Row().Style(s.Width(s.Fill), s.Padding(6, 10), s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Text(a.repoLabel(r.Root)).Style(s.FontWeight(s.Bold))
 		if len(r.Remotes) == 0 {
-			ui.TextInput(c, &w.remote).Width(75).Label(locales.PushRemote())
-			ui.TextInput(c, &w.url).Placeholder(locales.PushRemoteURL()).Label(locales.PushRemoteURL()).Grow(1)
+			ui.TextInput(bind(a, &w.remote, nil)).Style(s.Width(75)).Label(locales.PushRemote())
+			ui.TextInput(bind(a, &w.url, nil)).Placeholder(locales.PushRemoteURL()).Label(locales.PushRemoteURL()).Style(s.Grow(1))
 		} else {
-			ui.Button(c, w.remote+" ▾").Menu(func(m *ui.Menu) {
+			ui.Button(a.text(func() string { return w.remote + " ▾" })).Menu(func(m *ui.Menu) {
 				for _, n := range r.Remotes {
-					if m.Item(n).Checked(n == w.remote).Chosen() {
+					m.Item(n).Checked(n == w.remote).OnClick(a.do(func() {
 						w.remote = n
-					}
+					}))
 				}
 			})
 		}
-		ui.TextInput(c, &w.target).Grow(1).Placeholder(locales.PushTarget()).Label(locales.PushTarget())
-		ui.Button(c, locales.Cancel()).Disabled(w.busy).OnClick(func() { w.edit = nil; w.err = "" })
-		ui.Button(c, locales.PushApply()).Disabled(w.busy || strings.TrimSpace(w.target) == "" || w.remote == "" || len(r.Remotes) == 0 && strings.TrimSpace(w.url) == "").OnClick(func() { a.reloadPushRow(w, r, w.remote, strings.TrimSpace(w.target), strings.TrimSpace(w.url)) })
+		ui.TextInput(bind(a, &w.target, nil)).Placeholder(locales.PushTarget()).Style(s.Grow(1)).Label(locales.PushTarget()).AutoFocus()
+		ui.Button(locales.Cancel()).Disabled(a.flag(func() bool { return w.busy })).OnClick(a.do(func() { w.edit = nil; w.err = "" }))
+		ui.Button(locales.PushApply()).Disabled(a.flag(func() bool {
+			return w.busy || strings.TrimSpace(w.target) == "" || w.remote == "" || len(r.Remotes) == 0 && strings.TrimSpace(w.url) == ""
+		})).OnClick(a.do(func() { a.reloadPushRow(w, r, w.remote, strings.TrimSpace(w.target), strings.TrimSpace(w.url)) }))
 	})
 }
 
-func (a *App) pushDetails(c *ui.Context, w *pushWindow) {
-	pal := theme.Of(c)
-	ui.Column(c).Fill().Clip().Children(func() {
-		v := w.detail
-		if v == nil {
-			logWindowHint(c, locales.GitWindowSelect())
-			return
-		}
-		if v.loading {
-			logWindowHint(c, locales.MsgLoading())
-			return
-		}
-		if v.err != "" {
-			logWindowHint(c, v.err)
-			return
-		}
-		if w.diff != nil {
-			ui.Button(c, "‹ "+w.file).Label(locales.GitWindowDetails()).OnClick(func() { w.diff = nil; w.file = "" })
-			editor.DiffView(c, w.diff).Grow(1).FillWidth()
-			return
-		}
-		ui.Row(c).FillWidth().Height(28).Padding(0, 5).AlignItems(ui.Center).Children(func() {
-			toolWindowAction(c, glyph.CommitView, locales.GitWindowDetails(), locales.GitWindowDetails(), 0, false).OnClick(func() { w.hideDetails = !w.hideDetails })
-			ui.Box(c).Grow(1)
-			toolWindowAction(c, glyph.ExpandChanges, locales.CommitExpandAll(), locales.CommitExpandAll(), 0, false).OnClick(func() { clear(w.folders) })
-			toolWindowAction(c, glyph.CollapseChanges, locales.CommitCollapseAll(), locales.CommitCollapseAll(), 0, false).OnClick(func() {
-				for _, f := range v.details.Files {
-					if name, _, has := strings.Cut(f.Path, "/"); has {
-						w.folders[name] = true
-					}
-				}
-			})
-		})
-		files := func() {
-			ui.Scroll(c.Key("push-files:" + v.commit.Hash)).Fill().Children(func() {
-				ui.Column(c).FillWidth().Padding(6).Children(func() {
-					ui.Text(c, a.repoLabel(w.repo.Root)+"   "+locales.MsgDFileS(len(v.details.Files))).Bold().Padding(3)
-					seen := map[string]bool{}
-					for _, f := range v.details.Files {
-						parts := strings.Split(f.Path, "/")
-						hidden := false
-						for i, n := range parts[:len(parts)-1] {
-							dir := strings.Join(parts[:i+1], "/")
-							if !seen[dir] {
-								seen[dir] = true
-								b := ui.ButtonBase(c.Key(dir)).FillWidth().Height(22).Padding(0, 4, 0, float32(10+i*13)).Gap(5).AlignItems(ui.Center).Justify(ui.Start).Label(dir)
-								b.Children(func() {
-									ic := glyph.Draw(c, glyph.Chevron, 9, pal.Muted)
-									if !w.folders[dir] {
-										ic.Rotate(90)
-									}
-									glyph.Draw(c, glyph.WelcomeFolder, 13, pal.Muted)
-									ui.Text(c, n)
-								})
-								b.OnClick(func() { w.folders[dir] = !w.folders[dir] })
-							}
-							if w.folders[dir] {
-								hidden = true
-								break
-							}
-						}
-						if hidden {
-							continue
-						}
-						b := ui.ButtonBase(c.Key(f.Path)).FillWidth().Height(22).Padding(0, 4, 0, float32(18+(len(parts)-1)*13)).Gap(5).AlignItems(ui.Center).Justify(ui.Start).Label(f.Path)
-						b.Children(func() {
-							glyph.File(c, filepath.Base(f.Path), 14)
-							ui.Text(c, filepath.Base(f.Path)).SingleLine().Ellipsis("…")
-						})
-						b.OnClick(func() { a.pushFileDiff(w, f) })
-					}
-				})
-			})
-		}
-		details := func() {
-			ui.Scroll(c.Key("push-message")).Fill().Children(func() {
-				ui.Column(c).FillWidth().Padding(10).Gap(6).BorderWidth(1, 0, 0, 0).BorderColor(pal.Separator).Children(func() {
-					ui.Text(c, v.details.Body).Selectable()
-					ui.Text(c, fmt.Sprintf("%s · %s <%s> · %s", v.commit.Short, v.commit.Author, v.commit.Email, v.commit.Date.Format("2006-01-02 15:04"))).TextColor(pal.Muted).Selectable()
-				})
-			})
-		}
-		if w.hideDetails {
-			files()
-		} else {
-			widget.SplitPanes(c.Key("push-details"), ui.SplitVerticalPercent, &w.detailSplit, files, details).FillWidth().Grow(1)
-		}
+// pushDetailsState is what the Push dialog's right side shows.
+type pushDetailsState struct {
+	detail *commitView
+	diff   *editor.DiffState
+	hint   string
+	hide   bool
+}
 
+func (a *App) pushDetails(w *pushWindow) {
+	pal := theme.Of()
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
+		on(a, func() pushDetailsState {
+			v := w.detail
+			st := pushDetailsState{detail: v, diff: w.diff, hide: w.hideDetails}
+			switch {
+			case v == nil:
+				st.hint = locales.GitWindowSelect()
+			case v.loading:
+				st.hint = locales.MsgLoading()
+			case v.err != "":
+				st.hint = v.err
+			}
+			return st
+		}, func(st pushDetailsState) {
+			v := st.detail
+			if st.hint != "" {
+				logWindowHint(st.hint)
+				return
+			}
+			if st.diff != nil {
+				ui.Button("‹ " + w.file).Label(locales.GitWindowDetails()).OnClick(a.do(func() { w.diff = nil; w.file = "" }))
+				editor.DiffView(st.diff).Style(s.Grow(1), s.Width(s.Fill))
+				return
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 5), s.Align(s.Center)).Children(func() {
+				toolWindowAction(glyph.CommitView, locales.GitWindowDetails(), locales.GitWindowDetails(), 0, false).OnClick(a.do(func() { w.hideDetails = !w.hideDetails }))
+				ui.Box().Style(s.Grow(1))
+				toolWindowAction(glyph.ExpandChanges, locales.CommitExpandAll(), locales.CommitExpandAll(), 0, false).OnClick(a.do(func() { clear(w.folders) }))
+				toolWindowAction(glyph.CollapseChanges, locales.CommitCollapseAll(), locales.CommitCollapseAll(), 0, false).OnClick(a.do(func() {
+					for _, f := range v.details.Files {
+						if name, _, has := strings.Cut(f.Path, "/"); has {
+							w.folders[name] = true
+						}
+					}
+				}))
+			})
+			files := func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(6)).Children(func() {
+						ui.Text(a.repoLabel(w.repo.Root)+"   "+locales.MsgDFileS(len(v.details.Files))).Style(s.FontWeight(s.Bold), s.Padding(3))
+						a.live(func() { a.pushFiles(w, v) })
+					})
+				})
+			}
+			details := func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(6), s.BorderColor(pal.Separator), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+						ui.Text(v.details.Body).Selectable()
+						ui.Textf("%s · %s <%s> · %s", v.commit.Short, v.commit.Author, v.commit.Email, v.commit.Date.Format("2006-01-02 15:04")).Style(s.TextColor(pal.Muted)).Selectable()
+					})
+				})
+			}
+			if st.hide {
+				files()
+			} else {
+				widget.SplitPanes(ui.SplitVerticalPercent, bind(a, &w.detailSplit, nil), files, details).Style(s.Width(s.Fill), s.Grow(1))
+			}
+		})
 	})
+}
+
+// pushFiles are the files of the commit the Push dialog shows, in
+// their folders.
+func (a *App) pushFiles(w *pushWindow, v *commitView) {
+	pal := theme.Of()
+	seen := map[string]bool{}
+	for _, f := range v.details.Files {
+		parts := strings.Split(f.Path, "/")
+		hidden := false
+		for i, n := range parts[:len(parts)-1] {
+			dir := strings.Join(parts[:i+1], "/")
+			if !seen[dir] {
+				seen[dir] = true
+				b := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(22), s.Padding(0, 4, 0, float32(10+i*13)), s.Gap(5), s.Align(s.Center), s.Justify(s.Start)).Label(dir)
+				b.Children(func() {
+					ic := glyph.Draw(glyph.Chevron, 9, pal.Muted)
+					if !w.folders[dir] {
+						ic.Style(s.Rotate(90))
+					}
+					glyph.Draw(glyph.WelcomeFolder, 13, pal.Muted)
+					ui.Text(n)
+				})
+				b.OnClick(a.do(func() { w.folders[dir] = !w.folders[dir] }))
+			}
+			if w.folders[dir] {
+				hidden = true
+				break
+			}
+		}
+		if hidden {
+			continue
+		}
+		b := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(22), s.Padding(0, 4, 0, float32(18+(len(parts)-1)*13)), s.Gap(5), s.Align(s.Center), s.Justify(s.Start)).Label(f.Path)
+		b.Children(func() {
+			glyph.File(filepath.Base(f.Path), 14)
+			ui.Text(filepath.Base(f.Path)).Style(s.SingleLine(true), s.Ellipsis("…"))
+		})
+		b.OnClick(a.do(func() { a.pushFileDiff(w, f) }))
+	}
 }
 func (a *App) pushFileDiff(w *pushWindow, f git.FileStat) {
 	ctx, r, cm := a.wsCtx, w.repo, w.commit
@@ -498,12 +534,12 @@ func (a *App) pushFileDiff(w *pushWindow, f git.FileStat) {
 	}()
 }
 
-func (a *App) pushAllTargetsEditor(c *ui.Context, w *pushWindow) {
-	ui.Row(c).FillWidth().Padding(6, 10).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.PushAllTargets())
-		ui.TextInput(c, &w.target).Grow(1).Label(locales.PushTarget())
-		ui.Button(c, locales.Cancel()).Disabled(w.busy).OnClick(func() { w.editAll = false; w.err = "" })
-		ui.Button(c, locales.PushApply()).Disabled(w.busy || strings.TrimSpace(w.target) == "").OnClick(func() {
+func (a *App) pushAllTargetsEditor(w *pushWindow) {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(6, 10), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.PushAllTargets())
+		ui.TextInput(bind(a, &w.target, nil)).Style(s.Grow(1)).Label(locales.PushTarget()).AutoFocus()
+		ui.Button(locales.Cancel()).Disabled(a.flag(func() bool { return w.busy })).OnClick(a.do(func() { w.editAll = false; w.err = "" }))
+		ui.Button(locales.PushApply()).Disabled(a.flag(func() bool { return w.busy || strings.TrimSpace(w.target) == "" })).OnClick(a.do(func() {
 			ctx, target := a.wsCtx, strings.TrimSpace(w.target)
 			w.busy = true
 			go func() {
@@ -540,6 +576,6 @@ func (a *App) pushAllTargetsEditor(c *ui.Context, w *pushWindow) {
 					}
 				})
 			}()
-		})
+		}))
 	})
 }

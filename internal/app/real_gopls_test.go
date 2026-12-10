@@ -29,7 +29,7 @@ func TestRealGopls(t *testing.T) {
 	h := newHarness(t, root)
 	h.a.startLSP = languages.StartGopls // the real one, found through REVTRAIL_GOPLS
 	h.a.langs[langGo].server = langserver.New(langserver.Options{
-		Name: "gopls", Root: h.a.root, Start: h.a.startLSP(testLogf(t)),
+		Name: "gopls", Root: h.a.root, Start: h.a.startLSP(testLogf(t), h.a.goEnv()),
 		OnState: func(s langserver.State, err error) {
 			h.a.post.Post(func() { h.a.langs[langGo].state, h.a.langs[langGo].err = s, err })
 		},
@@ -78,7 +78,7 @@ func TestRealGoplsRefactoring(t *testing.T) {
 	h := newHarness(t, root)
 	h.a.startLSP = languages.StartGopls
 	h.a.langs[langGo].server = langserver.New(langserver.Options{
-		Name: "gopls", Root: h.a.root, Start: h.a.startLSP(testLogf(t)),
+		Name: "gopls", Root: h.a.root, Start: h.a.startLSP(testLogf(t), h.a.goEnv()),
 		OnState: func(s langserver.State, err error) {
 			h.a.post.Post(func() { h.a.langs[langGo].state, h.a.langs[langGo].err = s, err })
 		},
@@ -114,9 +114,9 @@ func TestRealGoplsRefactoring(t *testing.T) {
 	off := strings.Index(d.buf.String(), "greet()")
 	st.Select(off, off)
 	h.a.runCommand("Rename…")
-	idle(func() bool { h.tt.Frame(); return h.a.git.prompt != nil })
+	idle(func() bool { h.frame(); return h.a.git.prompt != nil })
 	h.a.git.prompt.value = "welcome"
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Refactor"); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestRealGoplsRefactoring(t *testing.T) {
 	off = strings.Index(d.buf.String(), "\"hi\" + \"!\"")
 	st.Select(off, off+len("\"hi\" + \"!\""))
 	h.a.runCommand("Extract Variable…")
-	idle(func() bool { h.tt.Frame(); return h.a.refactorPopup != nil || has("= \"hi\" + \"!\"\n") })
+	idle(func() bool { h.frame(); return h.a.refactorPopup != nil || has("= \"hi\" + \"!\"\n") })
 	if p := h.a.refactorPopup; p != nil {
 		p.items[p.sel].run()
 		h.a.refactorPopup = nil
@@ -153,7 +153,7 @@ func TestRealGoplsReading(t *testing.T) {
 	h := newHarness(t, root)
 	h.a.startLSP = languages.StartGopls
 	h.a.langs[langGo].server = langserver.New(langserver.Options{
-		Name: "gopls", Root: h.a.root, Start: h.a.startLSP(testLogf(t)),
+		Name: "gopls", Root: h.a.root, Start: h.a.startLSP(testLogf(t), h.a.goEnv()),
 		OnState: func(s langserver.State, err error) {
 			h.a.post.Post(func() { h.a.langs[langGo].state, h.a.langs[langGo].err = s, err })
 		},
@@ -181,14 +181,14 @@ func TestRealGoplsReading(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("%s: gave up, notice %q", what, h.a.notice)
 			}
-			h.tt.Frame()
+			h.frame()
 			return cond()
 		})
 	}
 	at := func(s string, plus int) {
 		off := strings.Index(src, s) + plus
 		st.Select(off, off)
-		h.tt.Frame()
+		h.frame()
 	}
 
 	at("Shape interface", 1)

@@ -1,4 +1,4 @@
-// Package app 是 Revtrail 的应用层：持有全部界面状态（*App），用 MyGo 即时模式 UI 每帧绘制，并把下层各包装配成一个 IntelliJ 风格的阅读器 / 编辑器。
+// Package app 是 Revtrail 的应用层：持有全部界面状态（*App），用 MyGo 1.0 保留式 UI 构建一次界面、经状态版本信号按需重建区域，并把下层各包装配成一个 IntelliJ 风格的阅读器 / 编辑器。
 //
 // L2 | 父级: internal（L1 见 AGENTS.md）
 //
@@ -7,7 +7,8 @@
 // 装配与窗口：
 //   - main.go：Main：建窗口、多项目窗口管理、菜单栏、Dock 与系统事件接入。
 //   - app.go：App 状态本体（文档、编辑器组、树、语言服务器槽位）及打开 / 关闭工作区、建编辑器等核心操作。
-//   - view.go：view：每帧的总绘制、全局快捷键分派与编辑器按键绑定。
+//   - view.go：view：窗口界面的总构建、全局快捷键分派与编辑器按键绑定。
+//   - bridge.go：App 普通字段与 1.0 信号之间的桥：touch / do / sync / track，按状态重建的区域 live / on / when，绑定 text / flag / bind / bindFunc，窗口服务 services。
 //   - window_host.go：windowHost：实现 platform.Desktop（标题、对话框、废纸篓、剪贴板、窗口）。
 //   - windows.go：两个窗口的显示同步与重新打开。
 //   - project_manager.go：projectWindow 与退出前逐窗口确认未保存文件。
@@ -21,13 +22,13 @@
 // 命令、按键与菜单：
 //   - commands.go：commands() 命令表、commandNames、命令面板入口与 shell 命令安装。
 //   - command_locale.go：commandLabel：命令的本地化标签。
-//   - keymap.go：IntelliJ 按键表（mac / pc）、命令别名、编辑器绑定与 Copy Path 等小操作。
+//   - keymap.go：IntelliJ 按键表（mac / pc）、命令别名、编辑器绑定与 Copy Path / Copy Path From Content Root 等小操作。
 //   - menubar.go：菜单栏的 View / Navigate / Code / Refactor / Git 菜单；Git 菜单按 IntelliJ 的顺序与子菜单（Patch、Uncommitted Changes、Current File），进行中的操作项只在有操作时出现。
 //   - projects.go：File 菜单与 Dock 最近项目菜单。
 //   - editor_menu.go：编辑器右键菜单中 App 追加的部分（Show Context Actions、Find Usages、Refactor、Go To、Copy Path/Reference、Compare with Clipboard、Open In、Git）。
 //
 // 编辑器与标签：
-//   - editor_area.go：编辑区布局、分屏放置区、源码视图、行号栏分隔线、改动条、相关项弹窗与检查小部件。
+//   - editor_area.go：编辑区布局、分屏放置区、源码视图、行号栏分隔线、改动条与其弹窗、相关项弹窗与检查小部件。
 //   - groups.go：编辑器组、标签增删、激活、固定、预览标签与最近文件记录。
 //   - group_actions.go：在编辑器组间循环焦点、把标签移到下一组。
 //   - tabbar.go：标签栏：标签样式、中键关闭、固定图标与右侧操作（Markdown 三种布局与 ⋮ 菜单）。
@@ -36,18 +37,18 @@
 //   - autosave.go：失焦保存、空闲定时保存、关闭前先保存再放行（guardClose）。
 //   - recovery.go：崩溃恢复记录的读写。
 //   - session.go：保存 / 恢复标签、分屏、diff 标签、固定状态与书签。
-//   - hover.go：悬浮文档、定义预览、Cmd 悬停链接，以及光标处的 Quick Definition 与 Parameter Info。
+//   - hover.go：IntelliJ Quick Documentation 式的悬浮文档、定义预览、Cmd 悬停链接，以及光标处的 Quick Definition 与 Parameter Info。
 //   - places.go：书签（F3 / Cmd+F3）、Recent Locations、Last Edit Location 与编辑位置的记录。
 //   - refactor.go：语言服务器完成的重构与代码操作（Rename、Refactor This、Extract Variable / Method、Inline、Show Context Actions、Optimize Imports、Reformat Code），WorkspaceEdit 落到缓冲与磁盘，代码操作弹窗。
 //   - markdown.go：Markdown / SVG / HTML 预览模式切换（Cmd+I）及 internal/mdview 与 *App 的桥接。
 //   - html_preview.go：HTML 文件在网页视图里的预览，保存后重新载入。
 //   - image_preview.go：图片预览、复制图片与 SVG 预览。
 //   - hex_preview.go：十六进制视图（internal/hexui）与 *App 的桥接。
-//   - links.go：代码引用、托管平台的文件 / 提交链接。
+//   - links.go：相对项目根的路径、代码引用、托管平台的文件 / 提交链接。
 //
 // 项目树与文件管理：
 //   - navigator.go：左侧导航栏、Project 标题与悬停操作、以项目文件夹为根节点的项目树、单击 / 双击 / 键盘打开、根节点菜单。
-//   - tree_files.go：多选、剪贴、粘贴移动、Copy / Move 对话框、比较文件、Git 子菜单、项目树右键菜单与按键（含 Finder 的 Cmd+C / Alt+Cmd+C）。
+//   - tree_files.go：多选、剪贴、粘贴移动、Copy / Move 对话框、比较文件、Git 子菜单、项目树右键菜单与按键（⌫ 删除、Alt+Shift+Cmd+C 复制相对路径，含 Finder 的 Cmd+C / Alt+Cmd+C）。
 //   - file_actions.go：新建文件 / 文件夹输入框、移到废纸篓、拖入文件的复制。
 //   - rename.go：重命名输入框、提交重命名并迁移标签、历史与固定状态。
 //   - tree_search.go：项目树中直接键入的快速定位。
@@ -58,7 +59,8 @@
 // 搜索与导航：
 //   - find.go：Find in Files 的运行与 Search Everywhere 的状态、排序（rankQuick）与选择（chooseQuick）。
 //   - quickopen.go：Search Everywhere 弹窗：标签（All / Files / Symbols / Actions / Text）、输入框与结果行。
-//   - find_popup.go：Find in Files 弹窗的结果列表与摘要。
+//   - recent_files.go：Recent Files 弹窗（Cmd+E）：左列工具窗口、右列最近文件，Show edited only，输入即筛选，底部路径，Backspace 移除。
+//   - find_popup.go：Find in Files 弹窗的结果列表、摘要与所选结果所在文件的只读预览。
 //   - find_scope.go：查找范围栏（项目 / 模块 / 目录 / 自定义范围）与目录选择。
 //   - file_symbols.go：File Structure（@ 查询）的符号拉取、过滤与结构导航栏。
 //   - lsp_nav.go：语言服务器路由 / 重启、Go to Definition（在声明处改为查找用法）/ Implementation / Type Declaration、Find Usages / Callers 与相关项预览加载。
@@ -91,9 +93,12 @@
 //   - avatars.go：作者头像的异步加载、缓存与绘制。
 //
 // 终端、任务与工具：
-//   - terminal.go：终端面板（编辑器底色）、标签、分屏与启动；终端链接（路径、file:// 超链接、vscode://file 等编辑器 URL）在 Revtrail 中打开；Terminal 工具窗口 Move To 底部 / 右侧，编辑区与右侧（Notifications 在上、Terminal 在下）、底部工具窗口的分栏。
-//   - terminal_header.go：终端标签头：配置切换、SSH 连接对话框。
-//   - terminal_selection.go：把当前选区同步给终端里的 AI 代理。
+//   - terminal.go：终端面板（编辑器底色）、标签与启动；终端链接（路径、file:// 超链接、vscode://file 等编辑器 URL）在 Revtrail 中打开；Terminal 工具窗口 Move To 底部 / 右侧，编辑区与右侧（Notifications 在上、Terminal 在下）、底部工具窗口的分栏。
+//   - terminal_header.go：终端各标签组的标签条（左上那组带标题、右上那组带工具窗口操作）：配置切换、SSH 连接对话框。
+//   - terminal_groups.go：终端的标签组，对齐 IntelliJ 的终端分屏：Split Right / Split Down 新开一组，标签拖到组边分出新组、拖到中间并入，拖动时标出落点。
+//   - terminal_find.go：终端查找条（Cmd+F）：高亮匹配、计数、上下切换、Esc 关闭。
+//   - terminal_selection.go：终端的启动环境，把当前选区同步给终端里的 AI 代理。
+//   - terminal_env.go：终端在项目的 Go / Python 环境里启动（GOROOT、GOPATH、模块变量，激活 virtualenv / conda）。
 //   - external_terminal.go：在系统终端（Terminal / iTerm 等）中打开目录。
 //   - tasks.go：Go 构建 / 测试任务的运行、停止与输出视图。
 //   - notifications.go：桌面通知、提示音、Dock 徽章与弹跳。
@@ -106,11 +111,13 @@
 //   - settings.go：设置窗口框架、侧栏导航、通用设置卡片与偏好同步。
 //   - settings_general.go：设置窗口的外观、通用、编辑器、通知与终端面板。
 //   - settings_tools.go：设置窗口的代码智能、搜索、版本控制、快捷键、高级与关于面板。
+//   - settings_python.go：设置窗口的 Python 解释器面板（按项目选择、添加、新建 .venv、已装的包），给 ty 的解释器与给终端的激活变量。
+//   - settings_go.go：设置窗口的 Go 面板（GOROOT、GOPATH、Go Modules 环境变量）与 goEnv：gopls 与 Go 任务的 Go 环境。
 //   - ai_settings.go：设置 › AI 面板与模型列表拉取。
 //   - font_settings.go：字体选择弹窗与预览。
 //   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
 //   - toolbar.go：顶部工具栏（项目徽标、设置）、状态栏（路径、光标、行分隔符、编码、缩进）、项目选择器与活动指示。
-//   - *_test.go：行为测试（44 个文件）；harness_test.go 是界面测试夹具。
+//   - *_test.go：行为测试（52 个文件）；harness_test.go 是界面测试夹具。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package app

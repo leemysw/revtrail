@@ -18,17 +18,17 @@ func TestManageRemotesDialog(t *testing.T) {
 	h := newHarness(t, root)
 	h.readGit()
 	h.a.runCommand("Git: Manage Remotes…")
-	h.settle(func() bool { h.tt.Frame(); return h.tt.HasText("git@example.com:me/a.git") })
+	h.settle(func() bool { h.frame(); return h.tt.HasText("git@example.com:me/a.git") })
 	d := h.a.git.remoteDialog
-	idle := func() bool { h.tt.Frame(); return !d.busy && d.form == nil }
+	idle := func() bool { h.frame(); return !d.busy && d.form == nil }
 
 	if err := h.tt.Click("Define Remote"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	h.tt.Type("upstream") // the name, focused since origin is taken
 	d.form.url = "https://example.com/up.git"
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("OK"); err != nil {
 		t.Fatal(err)
 	}
@@ -40,12 +40,12 @@ func TestManageRemotesDialog(t *testing.T) {
 	if err := h.tt.Click("Edit Remote"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if d.form == nil || d.form.name != "upstream" || d.form.url != "https://example.com/up.git" {
 		t.Fatalf("Edit Remote opened %+v", d.form)
 	}
 	d.form.name, d.form.url = "fork", "https://example.com/fork.git"
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("OK"); err != nil {
 		t.Fatal(err)
 	}
@@ -64,21 +64,21 @@ func TestManageRemotesDialog(t *testing.T) {
 	if err := h.tt.Click("Define Remote"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	d.form.name, d.form.url = "origin", "https://example.com/other.git"
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("OK"); err != nil {
 		t.Fatal(err)
 	}
-	h.settle(func() bool { h.tt.Frame(); return !d.busy && d.form != nil && d.form.err != "" })
+	h.settle(func() bool { h.frame(); return !d.busy && d.form != nil && d.form.err != "" })
 	if err := h.tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("OK"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if h.a.git.remoteDialog != nil {
 		t.Fatal("OK left the dialog open")
 	}
@@ -91,11 +91,11 @@ func TestCloneOpensTheClone(t *testing.T) {
 	var opened string
 	h.host.openProject = func(p string) bool { opened = p; return true }
 	h.a.runCommand("Git: Clone…")
-	h.tt.Frame()
+	h.frame()
 	parent := t.TempDir()
 	h.a.git.clone.parent = parent
 	h.tt.Type(src) // the URL is focused
-	h.tt.Frame()
+	h.frame()
 	want := filepath.Join(parent, filepath.Base(src))
 	if h.a.git.clone.dir != want {
 		t.Fatalf("directory %q, want %q", h.a.git.clone.dir, want)
@@ -119,7 +119,7 @@ func TestAddCurrentFile(t *testing.T) {
 	h := newHarness(t, root)
 	h.readGit()
 	h.open("b.txt")
-	h.tt.Frame()
+	h.frame()
 	h.a.runCommand("Git: Add File")
 	h.settle(func() bool {
 		return !h.a.git.busy && !h.a.git.loading && len(h.a.git.changes) == 1 && h.a.git.changes[0].Status() == 'A'

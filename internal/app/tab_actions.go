@@ -179,52 +179,58 @@ func (a *App) closeTabTargets(g *group, targets []tabCloseTarget, generation int
 // tabContextMenu is a tab's menu, in the order of IntelliJ's.
 func (a *App) tabContextMenu(m *ui.Menu, g *group, i int, tab string) {
 	anyPinned := len(g.pinned) > 0
-	if m.Item(commandLabel("Close Tab")).Chosen() {
+	m.Item(commandLabel("Close Tab")).OnClick(a.do(func() {
 		a.closeTab(g, tab)
-	}
-	if m.Item(commandLabel("Close Other Tabs")).Disabled(len(g.order) < 2).Chosen() {
+	}))
+	m.Item(commandLabel("Close Other Tabs")).Disabled(len(g.order) < 2).OnClick(a.do(func() {
 		a.closeTabs(g, tab, closeOtherTabs)
-	}
-	if m.Item(commandLabel("Close All Tabs")).Chosen() {
+	}))
+	m.Item(commandLabel("Close All Tabs")).OnClick(a.do(func() {
 		a.closeTabs(g, tab, closeAllTabs)
-	}
-	if m.Item(commandLabel("Close Unmodified Tabs")).Chosen() {
+	}))
+	m.Item(commandLabel("Close Unmodified Tabs")).OnClick(a.do(func() {
 		a.closeTabs(g, tab, closeSavedTabs)
+	}))
+	if anyPinned {
+		m.Item(commandLabel("Close All but Pinned")).OnClick(a.do(func() {
+			a.closeTabs(g, tab, closeUnpinnedTabs)
+		}))
 	}
-	if anyPinned && m.Item(commandLabel("Close All but Pinned")).Chosen() {
-		a.closeTabs(g, tab, closeUnpinnedTabs)
-	}
-	if m.Item(commandLabel("Close Tabs to the Left")).Disabled(i == 0).Chosen() {
+	m.Item(commandLabel("Close Tabs to the Left")).Disabled(i == 0).OnClick(a.do(func() {
 		a.closeTabs(g, tab, closeLeftTabs)
-	}
-	if m.Item(commandLabel("Close Tabs to the Right")).Disabled(i == len(g.order)-1).Chosen() {
+	}))
+	m.Item(commandLabel("Close Tabs to the Right")).Disabled(i == len(g.order)-1).OnClick(a.do(func() {
 		a.closeTabs(g, tab, closeRightTabs)
-	}
+	}))
 	m.Separator()
 	pin := locales.TabPin()
 	if g.pinned[tab] {
 		pin = locales.TabUnpin()
 	}
-	if m.Item(pin).Chosen() {
+	m.Item(pin).OnClick(a.do(func() {
 		a.togglePin(g, tab)
-	}
-	if g.preview == tab && m.Item(commandLabel("Keep Preview Tab")).Chosen() {
-		g.preview = ""
+	}))
+	if g.preview == tab {
+		m.Item(commandLabel("Keep Preview Tab")).OnClick(a.do(func() {
+			g.preview = ""
+		}))
 	}
 	m.Separator()
 	split := func(s side) {
 		a.activateIn(g, tab)
 		a.splitActive(s)
 	}
-	if m.Item(locales.TabSplitRight()).Chosen() {
+	m.Item(locales.TabSplitRight()).OnClick(a.do(func() {
 		split(sideRight)
-	}
-	if m.Item(locales.TabSplitDown()).Chosen() {
+	}))
+	m.Item(locales.TabSplitDown()).OnClick(a.do(func() {
 		split(sideBottom)
-	}
-	if len(a.groups()) > 1 && m.Item(commandLabel("Move Tab to Next Editor")).Chosen() {
-		a.activateIn(g, tab)
-		a.moveTabToNextEditor()
+	}))
+	if len(a.groups()) > 1 {
+		m.Item(commandLabel("Move Tab to Next Editor")).OnClick(a.do(func() {
+			a.activateIn(g, tab)
+			a.moveTabToNextEditor()
+		}))
 	}
 	f := a.tabFile(g, tab)
 	if f == "" {
@@ -232,11 +238,13 @@ func (a *App) tabContextMenu(m *ui.Menu, g *group, i int, tab string) {
 	}
 	m.Separator()
 	a.copyReferenceMenu(m, []string{f})
-	if workspace.Within(a.root, f) && m.Item(locales.TabSelectInProject()).Chosen() {
-		a.sidebarOff, a.navigator = false, navFiles
-		a.revealInTree(f)
+	if workspace.Within(a.root, f) {
+		m.Item(locales.TabSelectInProject()).OnClick(a.do(func() {
+			a.sidebarOff, a.navigator = false, navFiles
+			a.revealInTree(f)
+		}))
 	}
-	if m.Item(locales.TabRevealInFinder()).Chosen() {
+	m.Item(locales.TabRevealInFinder()).OnClick(a.do(func() {
 		mygo.Shell.ShowItemInFolder(f)
-	}
+	}))
 }

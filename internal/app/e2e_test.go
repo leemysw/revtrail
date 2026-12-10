@@ -121,16 +121,16 @@ func TestCloseTabThenWindow(t *testing.T) {
 	root := writeTree(t, map[string]string{"a.go": "package a\n"})
 	h := newHarness(t, root)
 	h.open("a.go")
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(0, ui.KeyEscape) // Defer the workspace trust question.
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(ui.Cmd, ui.KeyW)
-	h.tt.Frame()
+	h.frame()
 	if h.a.focus.active != "" || h.host.closed != 0 {
 		t.Fatalf("after one ⌘W: active %q, window closed %d times", h.a.focus.active, h.host.closed)
 	}
 	h.tt.Key(ui.Cmd, ui.KeyW)
-	h.tt.Frame()
+	h.frame()
 	if h.host.closed != 1 {
 		t.Fatalf("⌘W with no tab closed the window %d times, want 1", h.host.closed)
 	}

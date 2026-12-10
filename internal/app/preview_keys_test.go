@@ -12,24 +12,24 @@ import (
 func TestTogglePreviewKey(t *testing.T) {
 	h := newHarness(t, writeTree(t, map[string]string{"a.md": "# Title\n", "b.txt": "b"}))
 	h.open("a.md")
-	h.tt.Frame()
+	h.frame()
 	g := h.a.focus
 	for i, want := range []markdownMode{markdownRendered, markdownSource} {
 		h.tt.Key(ui.Cmd, ui.KeyI)
-		h.tt.Frame()
+		h.frame()
 		if got := g.markdownModes[g.active]; got != want {
 			t.Fatalf("press %d: mode %d, want %d", i+1, got, want)
 		}
 	}
 	h.a.setMarkdownMode(g, markdownSideBySide)
 	h.tt.Key(ui.Cmd, ui.KeyI)
-	h.tt.Frame()
+	h.frame()
 	if g.markdownModes[g.active] != markdownRendered {
 		t.Fatal("Editor and Preview did not switch to the preview")
 	}
 	h.open("b.txt")
 	h.tt.Key(ui.Cmd, ui.KeyI)
-	h.tt.Frame()
+	h.frame()
 	if _, ok := g.markdownModes[g.active]; ok {
 		t.Fatal("a text file took a preview mode")
 	}
@@ -39,15 +39,15 @@ func TestTogglePreviewKey(t *testing.T) {
 // and Alt+Cmd+C their paths, as Finder's Copy as Pathname.
 func TestTreeCopyKeys(t *testing.T) {
 	h := newHarness(t, writeTree(t, map[string]string{"a.txt": "a", "b.txt": "b"}))
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("a.txt"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	var copied []string
 	h.host.copy = func(paths ...string) error { copied = paths; return nil }
 	h.tt.Key(ui.Cmd, ui.KeyC)
-	h.tt.Frame()
+	h.frame()
 	a := h.a.treeChosen()
 	if len(a) != 1 || !slices.Equal(copied, a) {
 		t.Fatalf("Cmd+C copied %v, chosen %v", copied, a)
@@ -56,13 +56,13 @@ func TestTreeCopyKeys(t *testing.T) {
 		// On macOS the Edit menu takes Cmd+C before the window does.
 		copied = nil
 		h.tt.Command("copy")
-		h.tt.Frame()
+		h.frame()
 		if !slices.Equal(copied, a) {
 			t.Fatalf("the Edit menu's Copy copied %v", copied)
 		}
 	}
 	h.tt.Key(ui.Alt|ui.Cmd, ui.KeyC)
-	h.tt.Frame()
+	h.frame()
 	if got := h.a.services.ReadClipboard(); got != a[0] {
 		t.Fatalf("Alt+Cmd+C copied %q, want %q", got, a[0])
 	}

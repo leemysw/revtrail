@@ -31,7 +31,7 @@ func newTestWindows(t *testing.T) (*App, *windows, *testWindow, *testWindow) {
 func TestClosingWelcomeWithoutFolderShowsNoWindow(t *testing.T) {
 	a, w, mainWin, welcomeWin := newTestWindows(t)
 	a.showWelcome = true
-	w.sync(nil)
+	w.sync()
 	if !welcomeWin.shown || mainWin.shown {
 		t.Fatalf("at launch: welcome shown %v, main shown %v", welcomeWin.shown, mainWin.shown)
 	}
@@ -48,7 +48,7 @@ func TestClosingWelcomeWithoutFolderShowsNoWindow(t *testing.T) {
 func TestEmptyFolderlessWindowDrawsWelcome(t *testing.T) {
 	h := newHarness(t, "")
 	h.a.showWelcome = true
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("Show this window when Revtrail launches") {
 		t.Error("a folderless window did not draw the welcome screen")
 	}
@@ -62,9 +62,9 @@ func TestNewWindowShortcutFromWelcome(t *testing.T) {
 		called = path == ""
 		return true
 	}
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(ui.Cmd|ui.Shift, ui.KeyN)
-	h.tt.Frame()
+	h.frame()
 	if !called {
 		t.Error("new window shortcut did not request a folderless window")
 	}
@@ -76,7 +76,7 @@ func TestFolderlessDocumentShowsMainWindow(t *testing.T) {
 	a.showWelcome = false
 	a.docs["/tmp/note.txt"] = &doc{path: "/tmp/note.txt"}
 
-	w.sync(nil)
+	w.sync()
 	if !mainWin.shown {
 		t.Error("a folderless window with a file open stayed hidden")
 	}

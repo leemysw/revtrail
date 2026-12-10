@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/git"
@@ -116,11 +117,11 @@ func (a *App) selectedLogBranch(v *gitLogWindow) (git.Branch, bool) {
 
 // logBranchesStrip is IntelliJ's folded Branches pane: a narrow strip
 // with the arrow that opens it.
-func logBranchesStrip(c *ui.Context, v *gitLogWindow) {
+func (a *App) logBranchesStrip(v *gitLogWindow) {
 	title := locales.GitWindowShowBranches()
-	ui.Column(c).Width(logStripWidth).FillHeight().Shrink(0).AlignItems(ui.Center).BorderWidth(0, 1, 0, 0).BorderColor(theme.Of(c).Hairline).Children(func() {
-		ui.Row(c).Height(editorTabBarHeight).AlignItems(ui.Center).Children(func() {
-			toolWindowAction(c, glyph.Forward, title, title, 0, false).OnClick(func() { v.branchesHidden = false })
+	ui.Column().Style(style.Width(logStripWidth), style.Height(style.Fill), style.NoShrink(true), style.Align(style.Center), style.BorderColor(theme.Of().Hairline), style.BorderWidth(0, 1, 0, 0)).Children(func() {
+		ui.Row().Style(style.Height(editorTabBarHeight), style.Align(style.Center)).Children(func() {
+			toolWindowAction(glyph.Forward, title, title, 0, false).OnClick(a.do(func() { v.branchesHidden = false }))
 		})
 	})
 }
@@ -131,90 +132,94 @@ const logStripWidth = 32
 // logBranchActions is the branches pane's vertical toolbar, as
 // IntelliJ's: hide, then what acts on the selected branch, then the
 // tree's options.
-func (a *App) logBranchActions(c *ui.Context, v *gitLogWindow) {
-	pal := theme.Of(c)
-	busy := a.git.busy
-	b, isBranch := a.selectedLogBranch(v)
-	tag, isTag := strings.CutPrefix(v.refSel, "refs/tags/")
-	ui.Column(c).Width(logStripWidth).FillHeight().Shrink(0).AlignItems(ui.Center).Gap(2).Children(func() {
-		ui.Row(c).Height(editorTabBarHeight).AlignItems(ui.Center).Children(func() {
-			hide := locales.GitWindowHideBranches()
-			toolWindowAction(c, glyph.Back, hide, hide, 0, false).OnClick(func() { v.branchesHidden = true })
-		})
-		ui.Box(c).Size(16, 1).Background(pal.Separator).Margin(0, 0, 2, 0)
-		from, start := a.git.branch, "HEAD"
-		if isBranch || isTag {
-			from, start = strings.TrimPrefix(strings.TrimPrefix(v.refSel, "refs/heads/"), "refs/"), v.refSel
-			if isTag {
-				from = tag
-			}
-		}
-		if toolWindowAction(c, glyph.Plus, locales.GitLogNewBranch(), locales.GitLogNewBranch(), 0, busy).Clicked() {
-			a.promptNewBranch(from, start)
-		}
-		update := isBranch && !b.Remote && b.Upstream != ""
-		if toolWindowAction(c, glyph.Pull, locales.GitLogUpdateSelected(), locales.GitLogUpdateSelected(), 0, busy || !update).Clicked() {
-			a.updateBranch(b)
-		}
-		deletable := isBranch && !b.Current || isTag
-		if toolWindowAction(c, glyph.Delete, locales.GitDeleteAction(), locales.GitDeleteAction(), 0, busy || !deletable).Clicked() {
-			if isTag {
-				a.promptDeleteTag(tag)
-			} else {
-				a.deleteBranch(b)
-			}
-		}
-		compare := isBranch && !b.Current && a.git.onBranch()
-		if toolWindowAction(c, glyph.ShowDiff, locales.GitLogCompareCurrent(), locales.GitLogCompareCurrent(), 0, !compare).Clicked() {
-			a.openCompareWith(b.Name)
-		}
-		mine := logToggle(c, glyph.Search, locales.GitLogMyBranches(), v.showMine, false)
-		if mine.Clicked() {
-			v.showMine = !v.showMine
-			if v.showMine {
-				a.loadMyBranches(v)
-			}
-		}
-		if toolWindowAction(c, glyph.Fetch, locales.GitLogFetch(), locales.GitLogFetch(), 0, busy || len(a.git.remotes) == 0).Clicked() {
-			a.gitFetch()
-		}
-		fav := isBranch && a.isFavorite(v.refSel)
-		label := locales.GitLogMarkFavorite()
-		if fav {
-			label = locales.GitLogUnmarkFavorite()
-		}
-		if logToggle(c, glyph.Favorite, label, fav, !isBranch).Clicked() {
-			if a.git.favorites == nil {
-				a.git.favorites = map[string]bool{}
-			}
-			a.git.favorites[v.refSel] = !fav
-			a.saveConfigSoon()
-		}
-		if toolWindowAction(c, glyph.LocateChange, locales.GitLogNavigate(), locales.GitLogNavigate(), 0, v.refTips[v.refSel] == "").Clicked() {
-			hash := v.refTips[v.refSel]
-			v.filter.Ref = ""
-			a.seekCommit(v, hash)
-		}
-		ui.Box(c).Size(16, 1).Background(pal.Separator).Margin(2, 0)
-		toolWindowAction(c, glyph.Gear, locales.GitLogBranchOptions(), locales.GitLogBranchOptions(), 0, false).Menu(func(m *ui.Menu) {
-			if m.Item(locales.CommitGroupDirectory()).Checked(!v.flatRefs).Chosen() {
-				v.flatRefs = !v.flatRefs
-			}
-		})
-		if toolWindowAction(c, glyph.ExpandChanges, locales.CommitExpandAll(), locales.CommitExpandAll(), 0, false).Clicked() {
-			v.refFolded, v.refsCollapsed = nil, false
-		}
-		if toolWindowAction(c, glyph.CollapseChanges, locales.CommitCollapseAll(), locales.CommitCollapseAll(), 0, false).Clicked() {
-			v.refFolded, v.refsCollapsed = nil, true
-		}
+func (a *App) logBranchActions(v *gitLogWindow) {
+	ui.Column().Style(style.Width(logStripWidth), style.Height(style.Fill), style.NoShrink(true), style.Align(style.Center), style.Gap(2)).Children(func() {
+		a.live(func() { a.logBranchButtons(v) })
 	})
 }
 
+func (a *App) logBranchButtons(v *gitLogWindow) {
+	pal := theme.Of()
+	busy := a.git.busy
+	b, isBranch := a.selectedLogBranch(v)
+	tag, isTag := strings.CutPrefix(v.refSel, "refs/tags/")
+	ui.Row().Style(style.Height(editorTabBarHeight), style.Align(style.Center)).Children(func() {
+		hide := locales.GitWindowHideBranches()
+		toolWindowAction(glyph.Back, hide, hide, 0, false).OnClick(a.do(func() { v.branchesHidden = true }))
+	})
+	ui.Box().Style(style.Width(16), style.Height(1), style.Background(pal.Separator), style.Margin(0, 0, 2, 0))
+	from, start := a.git.branch, "HEAD"
+	if isBranch || isTag {
+		from, start = strings.TrimPrefix(strings.TrimPrefix(v.refSel, "refs/heads/"), "refs/"), v.refSel
+		if isTag {
+			from = tag
+		}
+	}
+	toolWindowAction(glyph.Plus, locales.GitLogNewBranch(), locales.GitLogNewBranch(), 0, busy).OnClick(a.do(func() {
+		a.promptNewBranch(from, start)
+	}))
+	update := isBranch && !b.Remote && b.Upstream != ""
+	toolWindowAction(glyph.Pull, locales.GitLogUpdateSelected(), locales.GitLogUpdateSelected(), 0, busy || !update).OnClick(a.do(func() {
+		a.updateBranch(b)
+	}))
+	deletable := isBranch && !b.Current || isTag
+	toolWindowAction(glyph.Delete, locales.GitDeleteAction(), locales.GitDeleteAction(), 0, busy || !deletable).OnClick(a.do(func() {
+		if isTag {
+			a.promptDeleteTag(tag)
+		} else {
+			a.deleteBranch(b)
+		}
+	}))
+	compare := isBranch && !b.Current && a.git.onBranch()
+	toolWindowAction(glyph.ShowDiff, locales.GitLogCompareCurrent(), locales.GitLogCompareCurrent(), 0, !compare).OnClick(a.do(func() {
+		a.openCompareWith(b.Name)
+	}))
+	mine := logToggle(glyph.Search, locales.GitLogMyBranches(), v.showMine, false)
+	mine.OnClick(a.do(func() {
+		v.showMine = !v.showMine
+		if v.showMine {
+			a.loadMyBranches(v)
+		}
+	}))
+	toolWindowAction(glyph.Fetch, locales.GitLogFetch(), locales.GitLogFetch(), 0, busy || len(a.git.remotes) == 0).OnClick(a.do(func() {
+		a.gitFetch()
+	}))
+	fav := isBranch && a.isFavorite(v.refSel)
+	label := locales.GitLogMarkFavorite()
+	if fav {
+		label = locales.GitLogUnmarkFavorite()
+	}
+	logToggle(glyph.Favorite, label, fav, !isBranch).OnClick(a.do(func() {
+		if a.git.favorites == nil {
+			a.git.favorites = map[string]bool{}
+		}
+		a.git.favorites[v.refSel] = !fav
+		a.saveConfigSoon()
+	}))
+	toolWindowAction(glyph.LocateChange, locales.GitLogNavigate(), locales.GitLogNavigate(), 0, v.refTips[v.refSel] == "").OnClick(a.do(func() {
+		hash := v.refTips[v.refSel]
+		v.filter.Ref = ""
+		a.seekCommit(v, hash)
+	}))
+	ui.Box().Style(style.Width(16), style.Height(1), style.Background(pal.Separator), style.Margin(2, 0))
+	toolWindowAction(glyph.Gear, locales.GitLogBranchOptions(), locales.GitLogBranchOptions(), 0, false).Menu(func(m *ui.Menu) {
+		m.Item(locales.CommitGroupDirectory()).Checked(!v.flatRefs).OnClick(a.do(func() {
+			v.flatRefs = !v.flatRefs
+		}))
+	})
+	toolWindowAction(glyph.ExpandChanges, locales.CommitExpandAll(), locales.CommitExpandAll(), 0, false).OnClick(a.do(func() {
+		v.refFolded, v.refsCollapsed = nil, false
+	}))
+	toolWindowAction(glyph.CollapseChanges, locales.CommitCollapseAll(), locales.CommitCollapseAll(), 0, false).OnClick(a.do(func() {
+		v.refFolded, v.refsCollapsed = nil, true
+	}))
+}
+
 // logToggle is a tool window action that stays pressed while on.
-func logToggle(c *ui.Context, icon *ui.SVG, label string, on, disabled bool) ui.Element {
-	b := toolWindowAction(c, icon, label, label, 0, disabled)
+func logToggle(icon *ui.SVG, label string, on, disabled bool) ui.Element {
+	b := toolWindowAction(icon, label, label, 0, disabled)
 	if on && !disabled {
-		b.Background(theme.Of(c).SelectedRow)
+		b.Style(style.Background(theme.Of().SelectedRow))
 	}
 	return b
 }
@@ -241,119 +246,126 @@ func (a *App) loadMyBranches(v *gitLogWindow) {
 	}()
 }
 
-func (a *App) logWindowBranches(c *ui.Context, v *gitLogWindow) {
-	pal := theme.Of(c)
-	ui.Row(c).Fill().Clip().Children(func() {
-		a.logBranchActions(c, v)
-		ui.Column(c).Grow(1).Basis(0).FillHeight().Clip().Children(func() {
-			ui.Row(c).FillWidth().Height(editorTabBarHeight).Padding(0, 6, 0, 0).AlignItems(ui.Center).Children(func() {
-				logSearchField(c, &v.refQuery, locales.GitWindowRefs(), locales.GitWindowRefs(), nil, nil).Grow(1)
+func (a *App) logWindowBranches(v *gitLogWindow) {
+	ui.Row().Style(style.Align(style.Stretch), style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
+		a.logBranchActions(v)
+		ui.Column().Style(style.Grow(1), style.Basis(0), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Height(editorTabBarHeight), style.Padding(0, 6, 0, 0), style.Align(style.Center)).Children(func() {
+				a.logSearchField(bind(a, &v.refQuery, nil), locales.GitWindowRefs(), locales.GitWindowRefs(), nil, nil).Style(style.Grow(1))
 			})
-			query := strings.ToLower(strings.TrimSpace(v.refQuery))
-			folded := func(key string) bool {
-				if query != "" {
-					return false
-				}
-				if f, ok := v.refFolded[key]; ok {
-					return f
-				}
-				return v.refsCollapsed
-			}
-			var rows []refRow
-			if query == "" || strings.Contains(strings.ToLower(locales.GitWindowHEAD()), query) {
-				rows = append(rows, refRow{name: locales.GitWindowHEAD(), ref: "HEAD"})
-			}
-			for _, s := range refSections {
-				var names []string
-				for _, ref := range v.refs {
-					name, ok := strings.CutPrefix(ref, s.prefix)
-					if !ok || query != "" && !strings.Contains(strings.ToLower(name), query) || v.showMine && s.key != "tags" && !v.mine[ref] {
-						continue
-					}
-					names = append(names, name)
-				}
-				if s.key == "local" && a.git.head == "" && a.git.branch != "" && !slices.Contains(names, a.git.branch) {
-					names = append(names, a.git.branch) // a branch without commits yet
-				}
-				if len(names) == 0 {
-					continue
-				}
-				row := refRow{key: s.key, name: s.label(), folded: folded(s.key)}
-				rows = append(rows, row)
-				if row.folded {
-					continue
-				}
-				if s.key == "remote" {
-					// Remote branches sit under their remote, as in IntelliJ.
-					byRemote := map[string][]string{}
-					var remotes []string
-					for _, n := range names {
-						remote, rest, _ := strings.Cut(n, "/")
-						if _, ok := byRemote[remote]; !ok {
-							remotes = append(remotes, remote)
-						}
-						byRemote[remote] = append(byRemote[remote], rest)
-					}
-					slices.Sort(remotes)
-					for _, r := range remotes {
-						k := s.key + "/" + r
-						rr := refRow{key: k, name: r, depth: 1, folded: folded(k), folder: true}
-						rows = append(rows, rr)
-						if !rr.folded {
-							rows = append(rows, refTree(k, s.prefix+r+"/", byRemote[r], !v.flatRefs, a.isFavorite, folded, 2)...)
-						}
-					}
-					continue
-				}
-				rows = append(rows, refTree(s.key, s.prefix, names, !v.flatRefs, a.isFavorite, folded, 1)...)
-			}
-			ui.List(c, &v.refList, len(rows), func(i int) {
-				r := rows[i]
-				id := r.key + "\x00" + r.ref
-				b := ui.ButtonBase(c.Key(id)).FillWidth().Height(logRowHeight).Padding(0, 8, 0, float32(4+16*r.depth)).Gap(4).AlignItems(ui.Center).Justify(ui.Start).Label(r.name).Radius(4)
-				if r.ref != "" && r.ref == v.refSel {
-					b.Background(pal.ListSelection)
-				} else if b.Hovered() {
-					b.Background(pal.Pill)
-				}
-				b.Children(func() {
-					switch {
-					case r.key != "":
-						arrow := glyph.Restore
-						if r.folded {
-							arrow = glyph.Forward
-						}
-						glyph.Draw(c, arrow, 16, pal.Muted)
-						if r.folder {
-							glyph.Draw(c, glyph.Folder, 16, pal.Muted)
-						}
-					case r.ref == "HEAD":
-						ui.Box(c).Width(16).Shrink(0)
-					default:
-						ui.Box(c).Width(16).Shrink(0)
-						glyph.Draw(c, a.refIcon(r.ref), 16, a.refIconColor(c, r.ref))
-					}
-					ui.Text(c, r.name).SingleLine().Ellipsis("…").Shrink(1)
-				})
-				b.OnClick(func() {
-					if r.key != "" {
-						if v.refFolded == nil {
-							v.refFolded = map[string]bool{}
-						}
-						v.refFolded[r.key] = !r.folded
-						return
-					}
-					v.refSel, v.filter.Ref = r.ref, r.ref
-				})
-				if r.key == "" && r.ref != "HEAD" {
-					name := strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(r.ref, "refs/heads/"), "refs/remotes/"), "refs/tags/")
-					b.ContextMenu(func(m *ui.Menu) {
-						a.refContextMenu(m, r.ref, name)
-					})
-				}
-			}).Padding(0, 4).FillWidth().Grow(1)
+			rows := func() []refRow { a.track(); return a.refRows(v) }
+			ui.List(rows, func(r refRow) refRow { return r }, func(r refRow, _ ui.ListRow) {
+				a.refRowView(v, r)
+			}).Style(style.Padding(0, 4), style.Width(style.Fill), style.Grow(1))
 		})
 	})
+}
+
+// refRows are the rows of the branches tree as its query, folders and
+// filters leave them.
+func (a *App) refRows(v *gitLogWindow) []refRow {
+	query := strings.ToLower(strings.TrimSpace(v.refQuery))
+	folded := func(key string) bool {
+		if query != "" {
+			return false
+		}
+		if f, ok := v.refFolded[key]; ok {
+			return f
+		}
+		return v.refsCollapsed
+	}
+	var rows []refRow
+	if query == "" || strings.Contains(strings.ToLower(locales.GitWindowHEAD()), query) {
+		rows = append(rows, refRow{name: locales.GitWindowHEAD(), ref: "HEAD"})
+	}
+	for _, s := range refSections {
+		var names []string
+		for _, ref := range v.refs {
+			name, ok := strings.CutPrefix(ref, s.prefix)
+			if !ok || query != "" && !strings.Contains(strings.ToLower(name), query) || v.showMine && s.key != "tags" && !v.mine[ref] {
+				continue
+			}
+			names = append(names, name)
+		}
+		if s.key == "local" && a.git.head == "" && a.git.branch != "" && !slices.Contains(names, a.git.branch) {
+			names = append(names, a.git.branch) // a branch without commits yet
+		}
+		if len(names) == 0 {
+			continue
+		}
+		row := refRow{key: s.key, name: s.label(), folded: folded(s.key)}
+		rows = append(rows, row)
+		if row.folded {
+			continue
+		}
+		if s.key == "remote" {
+			// Remote branches sit under their remote, as in IntelliJ.
+			byRemote := map[string][]string{}
+			var remotes []string
+			for _, n := range names {
+				remote, rest, _ := strings.Cut(n, "/")
+				if _, ok := byRemote[remote]; !ok {
+					remotes = append(remotes, remote)
+				}
+				byRemote[remote] = append(byRemote[remote], rest)
+			}
+			slices.Sort(remotes)
+			for _, r := range remotes {
+				k := s.key + "/" + r
+				rr := refRow{key: k, name: r, depth: 1, folded: folded(k), folder: true}
+				rows = append(rows, rr)
+				if !rr.folded {
+					rows = append(rows, refTree(k, s.prefix+r+"/", byRemote[r], !v.flatRefs, a.isFavorite, folded, 2)...)
+				}
+			}
+			continue
+		}
+		rows = append(rows, refTree(s.key, s.prefix, names, !v.flatRefs, a.isFavorite, folded, 1)...)
+	}
+	return rows
+}
+
+// refRowView is a row of the branches tree.
+func (a *App) refRowView(v *gitLogWindow, r refRow) {
+	pal := theme.Of()
+	chosen := a.flag(func() bool { return r.ref != "" && r.ref == v.refSel })
+	b := ui.ButtonBase().Style(style.Width(style.Fill), style.Height(logRowHeight), style.Padding(0, 8, 0, float32(4+16*r.depth)), style.Gap(4), style.Align(style.Center), style.Justify(style.Start), style.Radius(4),
+		style.Hover(style.Background(pal.Pill)), style.When(chosen, style.Background(pal.ListSelection))).Label(r.name)
+	b.Children(func() {
+		switch {
+		case r.key != "":
+			arrow := glyph.Restore
+			if r.folded {
+				arrow = glyph.Forward
+			}
+			glyph.Draw(arrow, 16, pal.Muted)
+			if r.folder {
+				glyph.Draw(glyph.Folder, 16, pal.Muted)
+			}
+		case r.ref == "HEAD":
+			ui.Box().Style(style.Width(16), style.NoShrink(true))
+		default:
+			ui.Box().Style(style.Width(16), style.NoShrink(true))
+			glyph.Draw(a.refIcon(r.ref), 16, a.refIconColor(r.ref))
+		}
+		ui.Text(r.name).Style(style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1))
+	})
+	b.OnClick(a.do(func() {
+		if r.key != "" {
+			if v.refFolded == nil {
+				v.refFolded = map[string]bool{}
+			}
+			v.refFolded[r.key] = !r.folded
+			return
+		}
+		v.refSel, v.filter.Ref = r.ref, r.ref
+	}))
+	if r.key == "" && r.ref != "HEAD" {
+		name := strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(r.ref, "refs/heads/"), "refs/remotes/"), "refs/tags/")
+		b.ContextMenu(func(m *ui.Menu) {
+			a.refContextMenu(m, r.ref, name)
+		})
+	}
 }
 
 // refIcon is a branch's icon in the tree, as IntelliJ's: the current
@@ -373,27 +385,27 @@ func (a *App) refIcon(ref string) *ui.SVG {
 	return glyph.Git
 }
 
-func (a *App) refIconColor(c *ui.Context, ref string) ui.Color {
+func (a *App) refIconColor(ref string) style.Color {
 	if icon := a.refIcon(ref); icon == glyph.Git || icon == glyph.RefLabel {
-		return theme.Of(c).Muted
+		return theme.Of().Muted
 	}
-	return theme.Of(c).RefHead
+	return theme.Of().RefHead
 }
 
 // logSearchField is IntelliJ's search field: a magnifier, the text, and
 // what trailing draws at its end, as the log's .* and Cc.
 // logSearchField is a log's search field; with submit, as IntelliJ's text
 // filter (vcs.log.filter.text.on.the.fly off), Enter applies what it has.
-func logSearchField(c *ui.Context, value *string, label, placeholder string, submit, trailing func()) ui.Element {
-	pal := theme.Of(c)
-	field := ui.Row(c).Height(26).MinWidth(0).Padding(0, 3, 0, 6).Gap(4).AlignItems(ui.Center).Radius(4).Border(1, pal.Separator).Background(pal.Editor)
+func (a *App) logSearchField(value *ui.Signal[string], label, placeholder string, submit, trailing func()) ui.Element {
+	pal := theme.Of()
+	field := ui.Row().Style(style.Height(26), style.MinWidth(0), style.Padding(0, 3, 0, 6), style.Gap(4), style.Align(style.Center), style.Radius(4), style.BorderWidth(1), style.BorderColor(pal.Separator), style.Background(pal.Editor))
 	field.Children(func() {
-		glyph.Draw(c, glyph.Search, 16, pal.Muted)
-		in := ui.TextInput(c, value).Grow(1).Basis(0).MinWidth(0).Height(24).Padding(0, 2).Background(ui.Transparent).BorderWidth(0).
-			FontSize(widget.FontSize(c, 13)).Label(label).Placeholder(placeholder)
+		glyph.Draw(glyph.Search, 16, pal.Muted)
+		in := ui.TextInput(value).Placeholder(placeholder)
 		if submit != nil {
-			in.OnSubmit(submit)
+			in.OnSubmit(a.do(submit))
 		}
+		in.Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(24), style.Padding(0, 2), style.Background(style.Transparent), style.BorderWidth(0), style.FontSize(widget.FontSize(13))).Label(label)
 		if trailing != nil {
 			trailing()
 		}
@@ -409,7 +421,7 @@ func (a *App) seekCommit(v *gitLogWindow, hash string) {
 	}
 	if i := slices.IndexFunc(v.commits, func(cm git.Commit) bool { return cm.Hash == hash }); i >= 0 && v.loaded == v.filter {
 		v.selection = i
-		v.list.ScrollIntoView(i)
+		v.reveal = i + 1
 		return
 	}
 	v.seek, v.seekPages = hash, 0

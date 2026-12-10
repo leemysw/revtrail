@@ -26,8 +26,8 @@ func TestMarkdownTaskCheckboxToggle(t *testing.T) {
 	}
 	// Click the first task box (- [ ] Write docs -> - [x] Write docs).
 	b0 := boxes[0].Bounds
-	h.tt.ClickAt(b0.X+b0.W/2, b0.Y+b0.H/2)
-	h.tt.Frame()
+	h.tt.ClickAt(ui.Point{X: b0.X + b0.W/2, Y: b0.Y + b0.H/2})
+	h.frame()
 	if got := d.buf.Line(2); got != "- [x] Write docs" {
 		t.Fatalf("line 3 after check = %q, want %q", got, "- [x] Write docs")
 	}
@@ -63,14 +63,14 @@ func TestMarkdownCodeLinkAndLineJump(t *testing.T) {
 	}
 
 	// Clicking the inline code link opens src/main.go and jumps to line 3 (0-based 2).
-	if err := h.tt.Click("src/main.go:3"); err != nil {
+	if err := h.clickLink("src/main.go:3"); err != nil {
 		t.Fatalf("click code link failed: %v (texts: %q)", err, h.tt.Texts())
 	}
 	wantMain := filepath.Join(h.a.root, "src", "main.go")
 	h.settle(func() bool {
 		return h.a.focus.active == wantMain && h.a.activeEditor() != nil
 	})
-	h.tt.Frame()
+	h.frame()
 	if st := h.a.activeEditor(); st == nil || st.CursorPos().Line != 2 {
 		t.Fatalf("cursor line = %v, want 2", st.CursorPos().Line)
 	}
@@ -81,9 +81,9 @@ func TestMarkdownCodeLinkAndLineJump(t *testing.T) {
 	h.settle(func() bool {
 		return h.a.focus.active == wantGuide && h.a.activeEditor() != nil
 	})
-	h.tt.Frame()
+	h.frame()
 	gd := h.a.docs[wantGuide]
-	if gd == nil || gd.md == nil || gd.md.Options == nil || gd.md.Options.Anchor != "install" {
+	if gd == nil || gd.md == nil || gd.md.Options == nil || gd.md.Options.Anchor() != "install" {
 		t.Fatalf("guide anchor = %+v, want install", gd.md)
 	}
 	if st := h.a.activeEditor(); st == nil || st.CursorPos().Line != 2 {
@@ -112,18 +112,18 @@ func TestMarkdownOutlineInFileStructureAndSidebar(t *testing.T) {
 		t.Fatalf("quick @ symbols = %d, want 3", len(h.a.quick.symbols))
 	}
 	h.a.chooseQuick(2) // ### Details (line 8)
-	h.tt.Frame()
+	h.frame()
 	if st := h.a.activeEditor(); st == nil || st.CursorPos().Line != 8 {
 		t.Fatalf("caret after choosing heading = %d, want 8", st.CursorPos().Line)
 	}
-	if d.md == nil || d.md.Options == nil || d.md.Options.Anchor != "details" {
+	if d.md == nil || d.md.Options == nil || d.md.Options.Anchor() != "details" {
 		t.Fatalf("preview anchor = %+v, want details", d.md)
 	}
 
 	// Structure sidebar renders headings when navStructure is active.
 	h.a.sidebarOff = false
 	h.a.navigator = navStructure
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("Getting Started") || !h.tt.HasText("Details") {
 		t.Fatalf("structure sidebar missing Markdown headings: %q", h.tt.Texts())
 	}
@@ -138,7 +138,7 @@ func TestMarkdownWordStatsAndStatusBar(t *testing.T) {
 	if stats.Words != 10 || stats.CJK != 6 {
 		t.Fatalf("stats = %+v, want Words=10 CJK=6", stats)
 	}
-	h.tt.Frame()
+	h.frame()
 	if !h.tt.HasText("10 words") {
 		t.Fatalf("status bar missing word count: %q", h.tt.Texts())
 	}
@@ -154,7 +154,7 @@ func TestMarkdownWritingAssist(t *testing.T) {
 	// 1. Task list continuation on Enter works through the wired st.OnInput hook.
 	end := d.buf.Len()
 	st.Select(end, end)
-	if st.OnInput == nil || !st.OnInput(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter}) {
+	if st.OnInput == nil || !st.OnInput(editor.InputEvent{Kind: editor.InputKeyDown, Key: ui.KeyEnter}) {
 		t.Fatal("Enter did not continue task list via st.OnInput")
 	}
 	if got := d.buf.String(); got != "- [x] Done\n- [ ] " {
@@ -162,7 +162,7 @@ func TestMarkdownWritingAssist(t *testing.T) {
 	}
 
 	// 2. Enter on the now-empty task item clears the prefix and exits the list.
-	if !h.a.markdownInput(d, st, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter}) {
+	if !h.a.markdownInput(d, st, editor.InputEvent{Kind: editor.InputKeyDown, Key: ui.KeyEnter}) {
 		t.Fatal("Enter on empty item did not exit list")
 	}
 	if got := d.buf.String(); got != "- [x] Done\n" {
@@ -172,7 +172,7 @@ func TestMarkdownWritingAssist(t *testing.T) {
 	// 3. Ordered list continuation increments the number.
 	d.buf.Set("1. First")
 	st.Select(d.buf.Len(), d.buf.Len())
-	if !h.a.markdownInput(d, st, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter}) {
+	if !h.a.markdownInput(d, st, editor.InputEvent{Kind: editor.InputKeyDown, Key: ui.KeyEnter}) {
 		t.Fatal("Enter did not continue ordered list")
 	}
 	if got := d.buf.String(); got != "1. First\n2. " {
@@ -180,13 +180,13 @@ func TestMarkdownWritingAssist(t *testing.T) {
 	}
 
 	// 4. Tab indents list item, Shift+Tab outdents it.
-	if !h.a.markdownInput(d, st, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyTab}) {
+	if !h.a.markdownInput(d, st, editor.InputEvent{Kind: editor.InputKeyDown, Key: ui.KeyTab}) {
 		t.Fatal("Tab did not indent list item")
 	}
 	if got := d.buf.Line(1); got != "  2. " {
 		t.Fatalf("after Tab = %q, want %q", got, "  2. ")
 	}
-	if !h.a.markdownInput(d, st, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyTab, Mods: ui.Shift}) {
+	if !h.a.markdownInput(d, st, editor.InputEvent{Kind: editor.InputKeyDown, Key: ui.KeyTab, Mods: ui.Shift}) {
 		t.Fatal("Shift+Tab did not outdent list item")
 	}
 	if got := d.buf.Line(1); got != "2. " {
@@ -196,7 +196,7 @@ func TestMarkdownWritingAssist(t *testing.T) {
 	// 5. Selection wrapping with * keeps inner text selected (chainable to **bold**), and [ creates [text](|).
 	d.buf.Set("hello world")
 	st.Select(0, 5)
-	if !h.a.markdownInput(d, st, ui.InputEvent{Kind: ui.InputText, Text: "*"}) {
+	if !h.a.markdownInput(d, st, editor.InputEvent{Kind: editor.InputText, Text: "*"}) {
 		t.Fatal("* did not wrap selection")
 	}
 	if got := d.buf.String(); got != "*hello* world" {
@@ -205,7 +205,7 @@ func TestMarkdownWritingAssist(t *testing.T) {
 	if got := st.SelectedText(); got != "hello" {
 		t.Fatalf("inner text not kept selected: %q", got)
 	}
-	if !h.a.markdownInput(d, st, ui.InputEvent{Kind: ui.InputText, Text: "["}) {
+	if !h.a.markdownInput(d, st, editor.InputEvent{Kind: editor.InputText, Text: "["}) {
 		t.Fatal("[ did not wrap selection")
 	}
 	if got := d.buf.String(); got != "*[hello]()* world" {
@@ -228,7 +228,7 @@ func TestMarkdownWritingAssist(t *testing.T) {
 	// 7. Inside fenced code block, Enter must NOT continue list markers.
 	d.buf.Set("```md\n- item")
 	st.Select(d.buf.Len(), d.buf.Len())
-	if h.a.markdownInput(d, st, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter}) {
+	if h.a.markdownInput(d, st, editor.InputEvent{Kind: editor.InputKeyDown, Key: ui.KeyEnter}) {
 		t.Fatal("Enter inside code fence unexpectedly triggered list continuation")
 	}
 }
@@ -260,10 +260,10 @@ func TestMarkdownNonMarkdownIgnoresWritingAssist(t *testing.T) {
 	d := h.open("main.go")
 	st := h.a.activeEditor()
 	st.Select(d.buf.Len(), d.buf.Len())
-	if h.a.markdownInput(d, st, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter}) {
+	if h.a.markdownInput(d, st, editor.InputEvent{Kind: editor.InputKeyDown, Key: ui.KeyEnter}) {
 		t.Fatal("non-markdown file triggered markdown writing assist")
 	}
-	if st.OnInput != nil && st.OnInput(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter}) {
+	if st.OnInput != nil && st.OnInput(editor.InputEvent{Kind: editor.InputKeyDown, Key: ui.KeyEnter}) {
 		t.Fatal("non-markdown st.OnInput should not handle Enter as Markdown list continuation")
 	}
 	if got := d.buf.String(); got != "- item" {

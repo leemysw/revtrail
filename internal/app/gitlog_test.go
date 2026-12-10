@@ -28,7 +28,7 @@ func (h *harness) logTab() *gitLogWindow {
 func (h *harness) settleLog(v *gitLogWindow) {
 	h.t.Helper()
 	h.settle(func() bool {
-		h.tt.Frame()
+		h.frame()
 		return v.source.head == h.a.git.head && v.source.refs == h.a.git.refs && v.loaded == v.filter && v.loadedScope == v.scope && v.marked == v.source && !v.loading
 	})
 }
@@ -88,7 +88,7 @@ func TestGitLogBranchesPane(t *testing.T) {
 	gitRun(t, root, "branch", "feature/one")
 	gitRun(t, root, "tag", "v1", "side")
 	h := newHarness(t, root)
-	h.tt.SetSize(1600, 900)
+	h.tt.Resize(1600, 900)
 	h.a.sidebarOff = true
 	h.readGit()
 	h.a.openGitLog()
@@ -112,7 +112,7 @@ func TestGitLogBranchesPane(t *testing.T) {
 	if err := h.tt.Click("Mark as Favorite"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if !h.a.isFavorite("refs/heads/side") || !h.tt.HasText("Unmark as Favorite") {
 		t.Fatal("side was not marked as a favorite")
 	}
@@ -120,7 +120,7 @@ func TestGitLogBranchesPane(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.settle(func() bool {
-		h.tt.Frame()
+		h.frame()
 		return v.filter.Ref == "" && v.loaded == v.filter && v.seek == "" && !v.loading
 	})
 	tip, err := git.ResolveCommit(context.Background(), root, "side")
@@ -133,14 +133,14 @@ func TestGitLogBranchesPane(t *testing.T) {
 	if err := h.tt.Click("Show My Branches"); err != nil {
 		t.Fatal(err)
 	}
-	h.settle(func() bool { h.tt.Frame(); return v.mine != nil })
+	h.settle(func() bool { h.frame(); return v.mine != nil })
 	if !v.mine["refs/heads/side"] || !h.tt.HasText("side") {
 		t.Fatalf("my branches %v", v.mine)
 	}
 	if err := h.tt.Click("Collapse All Groups"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if slices.Contains(h.tt.Texts(), "one") || !h.tt.HasText("Local") {
 		t.Fatalf("Collapse All left the branches open: %q", h.tt.Texts())
 	}
@@ -151,7 +151,7 @@ func TestGitLogBranchesPane(t *testing.T) {
 func TestGitLogPathsAndGoTo(t *testing.T) {
 	root := historyRepo(t)
 	h := newHarness(t, root)
-	h.tt.SetSize(1600, 900)
+	h.tt.Resize(1600, 900)
 	h.a.sidebarOff = true
 	h.readGit()
 	h.a.openGitLog()
@@ -160,13 +160,13 @@ func TestGitLogPathsAndGoTo(t *testing.T) {
 	if err := h.tt.Click("Paths"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.ChooseMenuItem("Select Folders…"); err != nil {
 		t.Fatalf("%v in %q", err, h.tt.Texts())
 	}
-	h.tt.Frame()
+	h.frame()
 	h.a.git.prompt.value = "b.go"
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Apply"); err != nil {
 		t.Fatal(err)
 	}
@@ -184,12 +184,12 @@ func TestGitLogPathsAndGoTo(t *testing.T) {
 	if err := h.tt.Click("Go to Hash/Branch/Tag"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	h.a.git.prompt.value = "main~1"
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(0, ui.KeyEnter)
 	h.settle(func() bool {
-		h.tt.Frame()
+		h.frame()
 		return v.filter.Paths == "" && v.loaded == v.filter && v.seek == "" && !v.loading
 	})
 	if v.selection < 0 || v.commits[v.selection].Subject != "Add A" || !v.filter.DateOrder {
@@ -202,7 +202,7 @@ func TestGitLogPathsAndGoTo(t *testing.T) {
 func TestGitLogRevertSelectedChanges(t *testing.T) {
 	root := historyRepo(t)
 	h := newHarness(t, root)
-	h.tt.SetSize(1600, 900)
+	h.tt.Resize(1600, 900)
 	h.a.sidebarOff = true
 	h.readGit()
 	h.a.openGitLog()
@@ -211,11 +211,11 @@ func TestGitLogRevertSelectedChanges(t *testing.T) {
 	if err := h.tt.Click("Add B on the side"); err != nil {
 		t.Fatal(err)
 	}
-	h.settle(func() bool { h.tt.Frame(); return v.detail != nil && !v.detail.loading })
+	h.settle(func() bool { h.frame(); return v.detail != nil && !v.detail.loading })
 	if err := h.tt.Click("Open b.go as a Diff"); err != nil {
 		t.Fatalf("%v in %q", err, h.tt.Texts())
 	}
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Revert Selected Changes"); err != nil {
 		t.Fatal(err)
 	}
@@ -232,20 +232,20 @@ func TestGitWorktreesTab(t *testing.T) {
 	h := newHarness(t, root)
 	h.readGit()
 	h.a.showGitLogPanel()
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Worktrees"); err != nil {
 		t.Fatal(err)
 	}
 	p := &h.a.git.worktrees
-	h.settle(func() bool { h.tt.Frame(); return len(p.list) == 1 })
+	h.settle(func() bool { h.frame(); return len(p.list) == 1 })
 	if err := h.tt.Click("New Worktree…"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	h.a.git.prompt.value = "wt"
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(0, ui.KeyEnter)
-	h.settle(func() bool { h.tt.Frame(); return !h.a.git.busy && len(p.list) == 2 })
+	h.settle(func() bool { h.frame(); return !h.a.git.busy && len(p.list) == 2 })
 	dir := p.list[1].Path
 	if p.list[1].Branch != "wt" || !strings.HasSuffix(dir, filepath.Base(root)+"-wt") {
 		t.Fatalf("new worktree %+v", p.list[1])
@@ -253,16 +253,16 @@ func TestGitWorktreesTab(t *testing.T) {
 	if err := h.tt.Click(dir); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click("Delete"); err != nil {
 		t.Fatal(err)
 	}
-	h.tt.Frame()
+	h.frame()
 	if h.a.actionConfirm == nil {
 		t.Fatal("no confirmation")
 	}
 	h.a.actionConfirm.actions[0].fn()
-	h.settle(func() bool { h.tt.Frame(); return !h.a.git.busy && len(p.list) == 1 })
+	h.settle(func() bool { h.frame(); return !h.a.git.busy && len(p.list) == 1 })
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("worktree folder after delete: %v", err)
 	}

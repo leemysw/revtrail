@@ -90,14 +90,14 @@ func TestRenameSymbolEverywhere(t *testing.T) {
 	d := h.open("a.go")
 	st := h.a.activeEditor()
 	st.Select(17, 17)
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(ui.Shift, ui.KeyF6) // IntelliJ's key, which the editor leaves
-	h.settle(func() bool { h.tt.Frame(); return h.a.git.prompt != nil })
+	h.settle(func() bool { h.frame(); return h.a.git.prompt != nil })
 	if p := h.a.git.prompt; p.value != "Old" || !h.tt.HasText(strings.ReplaceAll(locales.RefactorRenameDetail(), "%s", "Old")) {
 		t.Fatalf("the prompt starts from %q: %v", p.value, h.tt.Texts())
 	}
 	h.a.git.prompt.value = "Fresh"
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click(locales.RefactorRefactor()); err != nil {
 		t.Fatal(err)
 	}
@@ -130,9 +130,9 @@ func TestRefactoringStaysInTheProject(t *testing.T) {
 	}
 	d := h.open("a.go")
 	h.a.runCommand("Rename…")
-	h.settle(func() bool { h.tt.Frame(); return h.a.git.prompt != nil })
+	h.settle(func() bool { h.frame(); return h.a.git.prompt != nil })
 	h.a.git.prompt.value = "Fresh"
-	h.tt.Frame()
+	h.frame()
 	if err := h.tt.Click(locales.RefactorRefactor()); err != nil {
 		t.Fatal(err)
 	}
@@ -183,9 +183,9 @@ func TestRefactorThisPopup(t *testing.T) {
 		}
 	}
 	d := h.open("a.go")
-	h.tt.Frame()
+	h.frame()
 	h.tt.Key(ui.Ctrl, ui.KeyT)
-	h.settle(func() bool { h.tt.Frame(); return h.a.refactorPopup != nil })
+	h.settle(func() bool { h.frame(); return h.a.refactorPopup != nil })
 	for _, s := range []string{locales.RefactorThisTitle(), "Rename…", "Extract function", "Add doc comment"} {
 		if !h.tt.HasText(s) {
 			t.Fatalf("no %q in %v", s, h.tt.Texts())

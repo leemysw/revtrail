@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/git"
@@ -31,7 +32,6 @@ type remotesDialog struct {
 	busy     bool
 	err      string
 	selected string // the chosen remote's name
-	rows     ui.ListState
 	seq      uint64
 	form     *remoteForm
 }
@@ -41,7 +41,6 @@ type remotesDialog struct {
 type remoteForm struct {
 	old       string // the remote edited; "" for a new one
 	name, url string
-	focused   bool
 	err       string
 }
 
@@ -121,93 +120,112 @@ func (d *remotesDialog) chosen() *git.Remote {
 	return nil
 }
 
-func (a *App) remotesModal(c *ui.Context) {
+func (a *App) remotesModal() {
 	d := a.git.remoteDialog
-	if d.form != nil {
-		a.remoteFormModal(c, d)
-		return
-	}
-	pal := theme.Of(c)
+	on(a, func() *remoteForm { return d.form }, func(f *remoteForm) {
+		if f != nil {
+			a.remoteFormModal(d, f)
+		} else {
+			a.remotesList(d)
+		}
+	})
+}
+
+func (a *App) remotesList(d *remotesDialog) {
+	pal := theme.Of()
 	dismiss := func() { a.git.remoteDialog = nil }
-	sel := d.chosen()
 	edit := func(r git.Remote) { d.form = &remoteForm{old: r.Name, name: r.Name, url: r.URL} }
 	detail := ""
 	if len(a.git.roots) > 1 {
 		detail = a.repoLabel(d.root)
 	}
-	modal(c, locales.GitRemotesTitle(), 560, 0, dismiss, dismiss, func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.GitRemotesTitle()).FontSize(widget.FontSize(c, 15)).Bold().SingleLine()
-			ui.Text(c, detail).FontSize(widget.FontSize(c, 12)).TextColor(pal.Muted).SingleLine().Shrink(1)
+	a.modal(locales.GitRemotesTitle(), 560, 0, dismiss, dismiss, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(locales.GitRemotesTitle()).Style(s.FontSize(widget.FontSize(15)), s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Text(detail).Style(s.FontSize(widget.FontSize(12)), s.TextColor(pal.Muted), s.SingleLine(true), s.Shrink(1))
 		})
-		ui.Column(c).FillWidth().Height(220).Border(1, pal.Hairline).Radius(4).Children(func() {
-			ui.Row(c).FillWidth().Height(30).Padding(0, 6).Gap(toolWindowActionGap).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(pal.Hairline).Children(func() {
-				if toolWindowAction(c, glyph.Plus, locales.GitDefineRemote(), locales.GitDefineRemote(), 0, d.busy).Clicked() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(220), s.BorderWidth(1), s.BorderColor(pal.Hairline), s.Radius(4)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 6), s.Gap(toolWindowActionGap), s.Align(s.Center), s.BorderColor(pal.Hairline), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+				toolWindowAction(glyph.Plus, locales.GitDefineRemote(), locales.GitDefineRemote(), 0, a.flag(func() bool { return d.busy })).OnClick(a.do(func() {
 					name := "origin"
 					if slices.ContainsFunc(d.list, func(r git.Remote) bool { return r.Name == name }) {
 						name = ""
 					}
 					d.form = &remoteForm{name: name}
-				}
-				if toolWindowAction(c, glyph.Minus, locales.GitRemoveRemote(), locales.GitRemoveRemote(), 0, sel == nil || d.busy).Clicked() {
-					name := sel.Name
-					a.changeRemotes(func(ctx context.Context, root string) error { return git.RemoveRemote(ctx, root, name) }, nil)
-				}
-				if toolWindowAction(c, glyph.GitOpen, locales.GitEditRemote(), locales.GitEditRemote(), 0, sel == nil || d.busy).Clicked() {
-					edit(*sel)
-				}
-			})
-			ui.Row(c).FillWidth().Height(24).Padding(0, 8).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(pal.Hairline).Children(func() {
-				ui.Text(c, locales.GitRemoteName()).TextColor(pal.Muted).Width(120).SingleLine()
-				ui.Text(c, locales.GitRemoteURL()).TextColor(pal.Muted).SingleLine().Grow(1)
-			})
-			switch {
-			case !d.loaded:
-				modalHint(c, locales.MsgLoading())
-			case len(d.list) == 0 && d.err == "":
-				modalHint(c, locales.GitNoRemotes())
-			default:
-				ui.List(c, &d.rows, len(d.list), func(i int) {
-					r := d.list[i]
-					row := ui.ButtonBase(c.Key(r.Name)).FillWidth().Height(24).Padding(0, 8).Gap(8).AlignItems(ui.Center).Justify(ui.Start).Label(r.Name)
-					if r.Name == d.selected {
-						row.Background(pal.ListSelection)
+				}))
+				none := a.flag(func() bool { return d.chosen() == nil || d.busy })
+				toolWindowAction(glyph.Minus, locales.GitRemoveRemote(), locales.GitRemoveRemote(), 0, none).OnClick(a.do(func() {
+					if sel := d.chosen(); sel != nil && !d.busy {
+						name := sel.Name
+						a.changeRemotes(func(ctx context.Context, root string) error { return git.RemoveRemote(ctx, root, name) }, nil)
 					}
+				}))
+				toolWindowAction(glyph.GitOpen, locales.GitEditRemote(), locales.GitEditRemote(), 0, none).OnClick(a.do(func() {
+					if sel := d.chosen(); sel != nil && !d.busy {
+						edit(*sel)
+					}
+				}))
+			})
+			ui.Row().Style(s.Width(s.Fill), s.Height(24), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.BorderColor(pal.Hairline), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+				ui.Text(locales.GitRemoteName()).Style(s.TextColor(pal.Muted), s.Width(120), s.SingleLine(true))
+				ui.Text(locales.GitRemoteURL()).Style(s.TextColor(pal.Muted), s.SingleLine(true), s.Grow(1))
+			})
+			on(a, func() int {
+				switch {
+				case !d.loaded:
+					return 1
+				case len(d.list) == 0 && d.err == "":
+					return 2
+				}
+				return 0
+			}, func(state int) {
+				switch state {
+				case 1:
+					modalHint(locales.MsgLoading())
+					return
+				case 2:
+					modalHint(locales.GitNoRemotes())
+					return
+				}
+				rows := func() []git.Remote { a.track(); return d.list }
+				ui.List(rows, func(r git.Remote) git.Remote { return r }, func(r git.Remote, _ ui.ListRow) {
+					row := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(24), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Justify(s.Start)).Label(r.Name)
+					row.Style(s.When(a.flag(func() bool { return r.Name == d.selected }), s.Background(pal.ListSelection)))
 					row.Children(func() {
-						ui.Text(c, r.Name).Width(120).SingleLine().Ellipsis("…")
-						ui.Text(c, r.URL).SingleLine().Ellipsis("…").Grow(1).Shrink(1)
+						ui.Text(r.Name).Style(s.Width(120), s.SingleLine(true), s.Ellipsis("…"))
+						ui.Text(r.URL).Style(s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.Shrink(1))
 					})
-					row.OnClick(func() { d.selected = r.Name })
-					if row.DoubleClicked() && !d.busy {
-						edit(r)
-					}
-				}).FillWidth().Grow(1).Label(locales.GitRemotesTitle())
-			}
+					row.OnClick(a.do(func() { d.selected = r.Name }))
+					row.OnPointer(func(ev ui.PointerEvent) {
+						if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 2 && !d.busy {
+							a.do(func() { edit(r) })()
+						}
+					})
+				}).Style(s.Width(s.Fill), s.Grow(1)).Label(locales.GitRemotesTitle())
+			})
 		})
-		if d.err != "" {
-			ui.Text(c, d.err).FillWidth().FontSize(widget.FontSize(c, 12)).TextColor(pal.Err)
-		}
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			ui.PrimaryButton(c, locales.MsgOK()).MinWidth(80).OnClick(dismiss)
+		a.when(func() bool { return d.err != "" }, func() {
+			ui.Text(a.text(func() string { return d.err })).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(12)), s.TextColor(pal.Err))
+		})
+		ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+			ui.PrimaryButton(locales.MsgOK()).Style(s.MinWidth(80)).OnClick(a.do(dismiss))
 		})
 	})
 }
 
-func (a *App) remoteFormModal(c *ui.Context, d *remotesDialog) {
-	f := d.form
-	pal := theme.Of(c)
+func (a *App) remoteFormModal(d *remotesDialog, f *remoteForm) {
+	pal := theme.Of()
 	title := locales.GitDefineRemote()
 	if f.old != "" {
 		title = locales.GitEditRemote()
 	}
-	name, url := strings.TrimSpace(f.name), strings.TrimSpace(f.url)
-	ready := name != "" && url != "" && !d.busy
+	ready := func() bool { return strings.TrimSpace(f.name) != "" && strings.TrimSpace(f.url) != "" && !d.busy }
 	dismiss := func() { d.form = nil }
 	submit := func() {
-		if !ready {
+		if !ready() {
 			return
 		}
-		old := f.old
+		old, name, url := f.old, strings.TrimSpace(f.name), strings.TrimSpace(f.url)
 		a.changeRemotes(func(ctx context.Context, root string) error {
 			if old == "" {
 				return git.AddRemote(ctx, root, name, url)
@@ -217,30 +235,27 @@ func (a *App) remoteFormModal(c *ui.Context, d *remotesDialog) {
 			d.form, d.selected = nil, name
 		})
 	}
-	modal(c, title, 480, 0, dismiss, submit, func() {
-		ui.Text(c, title).FillWidth().FontSize(widget.FontSize(c, 15)).Bold()
+	a.modal(title, 480, 0, dismiss, submit, func() {
+		ui.Text(title).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(15)), s.FontWeight(s.Bold))
 		field := func(label string, value *string, placeholder string) ui.Element {
 			var input ui.Element
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).Width(48).SingleLine()
-				input = ui.TextInput(c, value).Grow(1).Height(28).Placeholder(placeholder).Label(label)
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(label).Style(s.Width(48), s.SingleLine(true))
+				input = ui.TextInput(bind(a, value, nil)).Placeholder(placeholder).Style(s.Grow(1), s.Height(28)).Label(label)
 			})
 			return input
 		}
 		nameInput := field(locales.GitRemoteName()+":", &f.name, "origin")
 		field(locales.GitRemoteURL()+":", &f.url, "git@github.com:owner/repo.git")
-		if !f.focused {
-			if f.name == "" {
-				nameInput.Focus()
-			}
-			f.focused = true
+		if f.name == "" {
+			nameInput.AutoFocus()
 		}
-		if f.err != "" {
-			ui.Text(c, f.err).FillWidth().FontSize(widget.FontSize(c, 12)).TextColor(pal.Err)
-		}
-		ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-			ui.Button(c, locales.Cancel()).MinWidth(80).OnClick(dismiss)
-			ui.PrimaryButton(c, locales.MsgOK()).MinWidth(80).Disabled(!ready).OnClick(submit)
+		a.when(func() bool { return f.err != "" }, func() {
+			ui.Text(a.text(func() string { return f.err })).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(12)), s.TextColor(pal.Err))
+		})
+		ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
+			ui.Button(locales.Cancel()).Style(s.MinWidth(80)).OnClick(a.do(dismiss))
+			ui.PrimaryButton(locales.MsgOK()).Style(s.MinWidth(80)).Disabled(a.flag(func() bool { return !ready() })).OnClick(a.do(submit))
 		})
 	})
 }
@@ -253,7 +268,6 @@ type cloneDialog struct {
 	dirEdited bool
 	busy      bool
 	err       string
-	focused   bool
 }
 
 func (a *App) openClone() {
@@ -269,23 +283,26 @@ func (a *App) openClone() {
 	a.git.clone = &cloneDialog{parent: parent, dir: parent}
 }
 
-func (a *App) cloneModal(c *ui.Context) {
+func (a *App) cloneModal() {
 	d := a.git.clone
-	pal := theme.Of(c)
-	if !d.dirEdited {
-		d.dir = filepath.Join(d.parent, git.CloneName(d.url))
-	}
-	url, dir := strings.TrimSpace(d.url), strings.TrimSpace(d.dir)
-	ready := url != "" && dir != "" && !d.busy
+	pal := theme.Of()
+	a.sync(func() {
+		if !d.dirEdited {
+			d.dir = filepath.Join(d.parent, git.CloneName(d.url))
+		}
+	})
+	ready := func() bool { return strings.TrimSpace(d.url) != "" && strings.TrimSpace(d.dir) != "" && !d.busy }
+	busy := a.flag(func() bool { return d.busy })
 	dismiss := func() {
 		if !d.busy {
 			a.git.clone = nil
 		}
 	}
 	submit := func() {
-		if !ready {
+		if !ready() {
 			return
 		}
+		url, dir := strings.TrimSpace(d.url), strings.TrimSpace(d.dir)
 		d.busy, d.err = true, ""
 		gen := a.gen
 		go func() {
@@ -304,19 +321,16 @@ func (a *App) cloneModal(c *ui.Context) {
 			})
 		}()
 	}
-	modal(c, locales.GitCloneTitle(), 520, 0, dismiss, submit, func() {
-		ui.Text(c, locales.GitCloneTitle()).FillWidth().FontSize(widget.FontSize(c, 15)).Bold()
-		var urlInput ui.Element
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.GitRemoteURL()+":").Width(64).SingleLine()
-			urlInput = ui.TextInput(c, &d.url).Grow(1).Height(28).Placeholder("git@github.com:owner/repo.git").Label(locales.GitRemoteURL()).Disabled(d.busy)
+	a.modal(locales.GitCloneTitle(), 520, 0, dismiss, submit, func() {
+		ui.Text(locales.GitCloneTitle()).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(15)), s.FontWeight(s.Bold))
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(locales.GitRemoteURL()+":").Style(s.Width(64), s.SingleLine(true))
+			ui.TextInput(bind(a, &d.url, nil)).Placeholder("git@github.com:owner/repo.git").Style(s.Grow(1), s.Height(28)).Label(locales.GitRemoteURL()).Disabled(busy).AutoFocus()
 		})
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.GitCloneDirectory()).Width(64).SingleLine()
-			if ui.TextInput(c, &d.dir).Grow(1).Height(28).Label(locales.GitCloneDirectory()).Disabled(d.busy).Changed() {
-				d.dirEdited = true
-			}
-			ui.Button(c, "…").Disabled(d.busy).OnClick(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(locales.GitCloneDirectory()).Style(s.Width(64), s.SingleLine(true))
+			ui.TextInput(bind(a, &d.dir, func() { d.dirEdited = true })).Style(s.Grow(1), s.Height(28)).Label(locales.GitCloneDirectory()).Disabled(busy)
+			ui.Button("…").Disabled(busy).OnClick(a.do(func() {
 				pick, gen := a.host.PickFolder, a.gen
 				go func() {
 					p, err := pick(d.parent)
@@ -327,21 +341,22 @@ func (a *App) cloneModal(c *ui.Context) {
 						d.parent, d.dirEdited = p, false
 					})
 				}()
-			})
+			}))
 		})
-		if !d.focused {
-			urlInput.Focus()
-			d.focused = true
-		}
-		switch {
-		case d.busy:
-			ui.Text(c, locales.GitCloning()).FillWidth().FontSize(widget.FontSize(c, 12)).TextColor(pal.Muted)
-		case d.err != "":
-			ui.Text(c, d.err).FillWidth().FontSize(widget.FontSize(c, 12)).TextColor(pal.Err)
-		}
-		ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-			ui.Button(c, locales.Cancel()).MinWidth(80).Disabled(d.busy).OnClick(dismiss)
-			ui.PrimaryButton(c, locales.GitCloneAction()).MinWidth(80).Disabled(!ready).OnClick(submit)
+		ui.Text(a.text(func() string {
+			if d.busy {
+				return locales.GitCloning()
+			}
+			return d.err
+		})).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(12)), s.TextColor(func() s.Color {
+			if d.busy {
+				return pal.Muted
+			}
+			return pal.Err
+		})).Hidden(a.flag(func() bool { return !d.busy && d.err == "" }))
+		ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
+			ui.Button(locales.Cancel()).Style(s.MinWidth(80)).Disabled(busy).OnClick(a.do(dismiss))
+			ui.PrimaryButton(locales.GitCloneAction()).Style(s.MinWidth(80)).Disabled(a.flag(func() bool { return !ready() })).OnClick(a.do(submit))
 		})
 	})
 }

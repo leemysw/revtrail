@@ -11,13 +11,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/theme"
 )
 
 // FontSize scales a label relative to the standard 13 pt interface.
-func FontSize(c *ui.Context, size float32) float32 { return c.Theme().Rem(size / 13) }
+func FontSize(size float32) float32 { return ui.Untrack(ui.Current().Theme).Rem(size / 13) }
 
 // KeyLabel shows a shortcut as the platform writes it: ⇧⌘O on macOS,
 // Ctrl+Shift+O elsewhere.
@@ -33,24 +34,23 @@ func ShortcutLabel(key string) string { return KeyLabel("Cmd+", key) }
 
 // HighlightText shows name with the characters the query matched bold,
 // hits being byte offsets of the whole path and name starting at off.
-func HighlightText(c *ui.Context, name string, hits []int, off int, selected bool) {
-	color := theme.Of(c).Text
-	if selected {
-		color = theme.OnAccent
-	}
-	HighlightTextStyle(c, name, hits, off, 13, color)
+// selected may be a function of the state, which the text follows.
+func HighlightText[B style.BoolValue](name string, hits []int, off int, selected B) {
+	pal := theme.Of()
+	HighlightTextStyle(name, hits, off, 13, pal.Text).Style(style.When(selected, style.TextColor(theme.OnAccent)))
 }
 
-func HighlightTextStyle(c *ui.Context, name string, hits []int, off int, fontSize float32, color ui.Color) {
-	ui.Row(c).Children(func() {
+// HighlightTextStyle is HighlightText in a size and color of its own.
+func HighlightTextStyle[C style.ColorValue](name string, hits []int, off int, fontSize float32, color C) ui.Element {
+	return ui.Row().Style(style.Align(style.Stretch), style.TextColor(color)).Children(func() {
 		run, bold := "", false
 		flush := func() {
 			if run == "" {
 				return
 			}
-			t := ui.Text(c, run).FontSize(fontSize).TextColor(color).SingleLine()
+			t := ui.Text(run).Style(style.FontSize(fontSize), style.SingleLine(true))
 			if bold {
-				t.Bold().Underline()
+				t.Style(style.FontWeight(style.Bold), style.Underline(true))
 			}
 			run = ""
 		}

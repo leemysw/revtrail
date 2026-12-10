@@ -8,9 +8,11 @@ package app
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/git"
@@ -24,7 +26,6 @@ import (
 type stashWindow struct {
 	open     bool
 	loading  bool
-	list     ui.ListState
 	entries  []git.StashEntry
 	selected int
 	preview  string
@@ -85,84 +86,111 @@ func (a *App) selectStash(i int) {
 	a.loadStashes()
 }
 
-func (a *App) stashesModal(c *ui.Context) {
+func (a *App) stashesModal() {
 	s := &a.git.stashes
 	if !s.open {
 		return
 	}
-	pal := theme.Of(c)
+	pal := theme.Of()
+	busy := a.flag(func() bool { return a.git.busy })
 	dismiss := func() { s.open = false }
-	modal(c, locales.GitUnstashChanges(), 720, 440, dismiss, nil, func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, locales.GitStashes()).FontSize(widget.FontSize(c, 15)).Bold()
-			ui.Box(c).Grow(1)
-			ui.Button(c, locales.GitStashChanges()).Disabled(a.git.busy).OnClick(func() {
+	// ref is the selected stash's.
+	ref := func() string {
+		if s.selected < len(s.entries) {
+			return s.entries[s.selected].Ref
+		}
+		return ""
+	}
+	a.modal(locales.GitUnstashChanges(), 720, 440, dismiss, nil, func() {
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Text(locales.GitStashes()).Style(style.FontSize(widget.FontSize(15)), style.FontWeight(style.Bold))
+			ui.Box().Style(style.Grow(1))
+			ui.Button(locales.GitStashChanges()).Disabled(busy).OnClick(a.do(func() {
 				dismiss()
 				a.promptStashChanges()
-			})
-			ui.Button(c, locales.Close()).OnClick(dismiss)
+			}))
+			ui.Button(locales.Close()).OnClick(a.do(dismiss))
 		})
-		switch {
-		case s.loading && len(s.entries) == 0:
-			modalHint(c, locales.MsgLoading())
-			return
-		case s.err != "":
-			modalHint(c, s.err)
-			return
-		case len(s.entries) == 0:
-			modalHint(c, locales.GitNoStashes())
-			return
-		}
-		sel := s.entries[s.selected]
-		ui.Row(c).Grow(1).FillWidth().Gap(10).MinHeight(0).Children(func() {
-			ui.Column(c).Width(260).FillHeight().Border(1, pal.Hairline).Radius(5).Clip().Children(func() {
-				ui.List(c, &s.list, len(s.entries), func(i int) {
-					st := s.entries[i]
-					row := ui.Column(c).FillWidth().Padding(6, 8).Gap(2).Label(st.Message)
-					if i == s.selected {
-						row.Background(pal.ListSelection)
-					}
-					row.OnClick(func() { a.selectStash(i) })
-					row.Children(func() {
-						title := st.Message
-						if title == "" {
-							title = st.Ref
-						}
-						ui.Text(c, title).SingleLine().FontSize(widget.FontSize(c, 12)).Bold()
-						meta := st.Ref
-						if st.Branch != "" {
-							meta += " · " + st.Branch
-						}
-						ui.Text(c, meta+" · "+shortDate(st.Date, time.Now())).SingleLine().FontSize(widget.FontSize(c, 11)).TextColor(pal.Muted)
+		on(a, func() string {
+			switch {
+			case s.loading && len(s.entries) == 0:
+				return "loading"
+			case s.err != "":
+				return "error"
+			case len(s.entries) == 0:
+				return "empty"
+			}
+			return ""
+		}, func(state string) {
+			switch state {
+			case "loading":
+				modalHint(locales.MsgLoading())
+				return
+			case "error":
+				modalHint(s.err)
+				return
+			case "empty":
+				modalHint(locales.GitNoStashes())
+				return
+			}
+			ui.Row().Style(style.Align(style.Stretch), style.Grow(1), style.Width(style.Fill), style.Gap(10), style.MinHeight(0)).Children(func() {
+				ui.Column().Style(style.Width(260), style.Height(style.Fill), style.BorderWidth(1), style.BorderColor(pal.Hairline), style.Radius(5), style.Overflow(style.Clip)).Children(func() {
+					entries := func() []git.StashEntry { a.track(); return s.entries }
+					key := func(st git.StashEntry) string { return st.Hash + "\x00" + st.Ref }
+					ui.List(entries, key, func(st git.StashEntry, _ ui.ListRow) {
+						selected := a.flag(func() bool { return s.selected < len(s.entries) && s.entries[s.selected].Hash == st.Hash })
+						row := ui.Column().Style(style.Width(style.Fill), style.Padding(6, 8), style.Gap(2), style.When(selected, style.Background(pal.ListSelection))).Label(st.Message)
+						row.OnClick(a.do(func() {
+							if i := slices.IndexFunc(s.entries, func(e git.StashEntry) bool { return e.Hash == st.Hash }); i >= 0 {
+								a.selectStash(i)
+							}
+						}))
+						row.Children(func() {
+							title := st.Message
+							if title == "" {
+								title = st.Ref
+							}
+							ui.Text(title).Style(style.SingleLine(true), style.FontSize(widget.FontSize(12)), style.FontWeight(style.Bold))
+							meta := st.Ref
+							if st.Branch != "" {
+								meta += " · " + st.Branch
+							}
+							ui.Text(meta+" · "+shortDate(st.Date, time.Now())).Style(style.SingleLine(true), style.FontSize(widget.FontSize(11)), style.TextColor(pal.Muted))
+						})
+					}).Style(style.Grow(1), style.Width(style.Fill))
+				})
+				// The preview scrolls back to the top for another stash.
+				on(a, ref, func(string) {
+					ui.ScrollView().Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.BorderWidth(1), style.BorderColor(pal.Hairline), style.Radius(5), style.Padding(8)).Children(func() {
+						ui.Text(a.text(func() string {
+							if strings.TrimSpace(s.preview) == "" {
+								return locales.GitNoDiffPreview()
+							}
+							return s.preview
+						})).Style(style.FontSize(widget.FontSize(11)))
 					})
-				}).Grow(1).FillWidth()
+				})
 			})
-			ui.Scroll(c.Key(sel.Ref)).Grow(1).FillHeight().MinWidth(0).Border(1, pal.Hairline).Radius(5).Padding(8).Children(func() {
-				preview := s.preview
-				if strings.TrimSpace(preview) == "" {
-					preview = locales.GitNoDiffPreview()
-				}
-				ui.Text(c, preview).FontSize(widget.FontSize(c, 11))
-			})
-		})
-		ref := sel.Ref
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Button(c, locales.GitDrop()).Disabled(a.git.busy).OnClick(func() { a.dropStash(ref, a.loadStashes) })
-			ui.Button(c, locales.GitClearAll()).Disabled(a.git.busy).OnClick(func() { a.clearStashes(len(s.entries)) })
-			ui.Box(c).Grow(1)
-			ui.Checkbox(c, &s.index, locales.GitReinstateIndex())
-			ui.Button(c, locales.BranchNew()).Disabled(a.git.busy).OnClick(func() {
-				dismiss()
-				a.unstashAsBranch(ref)
-			})
-			index := s.index
-			ui.Button(c, locales.GitApply()).Disabled(a.git.busy).OnClick(func() {
-				dismiss()
-				a.applyStash(ref, false, index)
-			})
-			ui.PrimaryButton(c, locales.GitPop()).Disabled(a.git.busy).OnClick(func() {
-				dismiss()
-				a.applyStash(ref, true, index)
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
+				ui.Button(locales.GitDrop()).Disabled(busy).OnClick(a.do(func() { a.dropStash(ref(), a.loadStashes) }))
+				ui.Button(locales.GitClearAll()).Disabled(busy).OnClick(a.do(func() { a.clearStashes(len(s.entries)) }))
+				ui.Box().Style(style.Grow(1))
+				ui.Checkbox(bind(a, &s.index, nil), locales.GitReinstateIndex())
+				ui.Button(locales.BranchNew()).Disabled(busy).OnClick(a.do(func() {
+					r := ref()
+					dismiss()
+					a.unstashAsBranch(r)
+				}))
+				ui.Button(locales.GitApply()).Disabled(busy).OnClick(a.do(func() {
+					r := ref()
+					dismiss()
+					a.applyStash(r, false, s.index)
+				}))
+				ui.PrimaryButton(locales.GitPop()).Disabled(busy).OnClick(a.do(func() {
+					r := ref()
+					dismiss()
+					a.applyStash(r, true, s.index)
+				}))
 			})
 		})
 	})
@@ -317,162 +345,183 @@ func (a *App) openStashFile(st git.StashEntry, f git.FileStat, untracked bool) {
 }
 
 // stashView is the Stash tab: its toolbar, then the stashes.
-func (a *App) stashView(c *ui.Context) {
+func (a *App) stashView() {
 	s := &a.git.stash
-	if s.loadedFor != a.git.root && !s.loading {
-		a.loadStashPanel()
-	}
-	pal := theme.Of(c)
-	st, file, untracked := a.selectedStash()
-	ui.ScrollHorizontal(c).FillWidth().Height(editorTabBarHeight).BorderWidth(0, 0, 1, 0).BorderColor(pal.Hairline).Padding(0, sidebarInset).Gap(toolWindowActionGap).AlignItems(ui.Center).Children(func() {
-		if toolWindowAction(c, glyph.Refresh, locales.GitRefreshStashes(), locales.GitRefreshStashes(), 0, s.loading).Clicked() {
+	a.sync(func() {
+		if s.loadedFor != a.git.root && !s.loading {
 			a.loadStashPanel()
 		}
-		if toolWindowAction(c, glyph.ShowDiff, locales.CommitShowDiff(), locales.CommitShowDiff(), 0, file == nil).Clicked() {
-			a.openStashFile(*st, *file, untracked)
-		}
-		ui.Box(c).Size(1, 14).Background(pal.Separator)
-		if toolWindowAction(c, glyph.Unstash, locales.GitApply(), locales.GitApply(), 0, st == nil || a.git.busy).Clicked() {
-			a.applyStash(st.Ref, false, false)
-		}
-		if toolWindowAction(c, glyph.Minus, locales.GitDrop(), locales.GitDrop(), 0, st == nil || a.git.busy).Clicked() {
-			a.dropStash(st.Ref, nil)
-		}
 	})
-	switch {
-	case s.err != "":
-		ui.Text(c, s.err).TextColor(pal.Muted).Padding(12, 10)
-		return
-	case len(s.entries) == 0 && s.loading:
-		ui.Text(c, locales.MsgLoading()).TextColor(pal.Muted).Padding(12, 10)
-		return
-	case len(s.entries) == 0:
-		ui.Text(c, locales.GitNoStashes()).TextColor(pal.Muted).Padding(12, 10)
-		return
-	}
-	ui.Scroll(c.Key("stash-tree")).Grow(1).FillWidth().Children(func() {
-		ui.Column(c).FillWidth().Padding(4, 0, 6, 0).Children(func() {
-			for _, entry := range s.entries {
-				a.stashRow(c, entry)
-				if !s.open[entry.Hash] {
-					continue
-				}
-				f, ok := s.files[entry.Hash]
-				switch {
-				case !ok:
-					ui.Text(c, locales.MsgLoading()).TextColor(pal.Dim).Padding(2, 8, 2, sidebarInset+32)
-				case f.err != "":
-					ui.Text(c, f.err).TextColor(pal.Dim).Padding(2, 8, 2, sidebarInset+32)
-				}
-				for _, fs := range f.changed {
-					a.stashFileRow(c, entry, fs, false)
-				}
-				for _, fs := range f.untracked {
-					a.stashFileRow(c, entry, fs, true)
-				}
-			}
+	pal := theme.Of()
+	ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill), style.Height(editorTabBarHeight), style.BorderColor(pal.Hairline), style.Padding(0, sidebarInset), style.Gap(toolWindowActionGap), style.Align(style.Center), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+		a.live(func() {
+			st, file, untracked := a.selectedStash()
+			toolWindowAction(glyph.Refresh, locales.GitRefreshStashes(), locales.GitRefreshStashes(), 0, s.loading).OnClick(a.do(func() {
+				a.loadStashPanel()
+			}))
+			toolWindowAction(glyph.ShowDiff, locales.CommitShowDiff(), locales.CommitShowDiff(), 0, file == nil).OnClick(a.do(func() {
+				a.openStashFile(*st, *file, untracked)
+			}))
+			ui.Box().Style(style.Width(1), style.Height(14), style.Background(pal.Separator))
+			toolWindowAction(glyph.Unstash, locales.GitApply(), locales.GitApply(), 0, st == nil || a.git.busy).OnClick(a.do(func() {
+				a.applyStash(st.Ref, false, false)
+			}))
+			toolWindowAction(glyph.Minus, locales.GitDrop(), locales.GitDrop(), 0, st == nil || a.git.busy).OnClick(a.do(func() {
+				a.dropStash(st.Ref, nil)
+			}))
+		})
+	})
+	on(a, func() string {
+		switch {
+		case s.err != "":
+			return "error"
+		case len(s.entries) == 0 && s.loading:
+			return "loading"
+		case len(s.entries) == 0:
+			return "empty"
+		}
+		return ""
+	}, func(state string) {
+		hint := func(text func() string) {
+			ui.Text(a.text(text)).Style(style.TextColor(pal.Muted), style.Padding(12, 10))
+		}
+		switch state {
+		case "error":
+			hint(func() string { return s.err })
+			return
+		case "loading":
+			hint(locales.MsgLoading)
+			return
+		case "empty":
+			hint(locales.GitNoStashes)
+			return
+		}
+		ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Padding(4, 0, 6, 0)).Children(func() {
+				a.live(func() {
+					for _, entry := range s.entries {
+						a.stashRow(entry)
+						if !s.open[entry.Hash] {
+							continue
+						}
+						f, ok := s.files[entry.Hash]
+						switch {
+						case !ok:
+							ui.Text(locales.MsgLoading()).Style(style.TextColor(pal.Dim), style.Padding(2, 8, 2, sidebarInset+32))
+						case f.err != "":
+							ui.Text(f.err).Style(style.TextColor(pal.Dim), style.Padding(2, 8, 2, sidebarInset+32))
+						}
+						for _, fs := range f.changed {
+							a.stashFileRow(entry, fs, false)
+						}
+						for _, fs := range f.untracked {
+							a.stashFileRow(entry, fs, true)
+						}
+					}
+				})
+			})
 		})
 	})
 }
 
-func (a *App) stashRow(c *ui.Context, entry git.StashEntry) {
+func (a *App) stashRow(entry git.StashEntry) {
 	s := &a.git.stash
-	pal := theme.Of(c)
+	pal := theme.Of()
 	title := entry.Message
 	if title == "" {
 		title = entry.Ref
 	}
-	row := ui.Row(c.Key(entry.Hash)).FillWidth().Radius(4).MinHeight(23).Padding(0, 8, 0, sidebarInset).Gap(4).AlignItems(ui.Center).Tooltip(entry.Ref)
+	row := ui.Row().Style(style.Width(style.Fill), style.Radius(4), style.MinHeight(23), style.Padding(0, 8, 0, sidebarInset), style.Gap(4), style.Align(style.Center), style.Hover(style.Background(pal.Pill))).Tooltip(entry.Ref)
 	if s.selected == entry.Hash {
-		row.Background(a.git.selectionColor(c))
-	} else if row.Hovered() {
-		row.Background(pal.Pill)
+		row.Style(style.Background(a.git.selectionColor))
 	}
 	row.ContextMenu(func(m *ui.Menu) {
 		s.selected = entry.Hash
+		a.touch()
 		a.stashMenu(m, entry)
 	})
 	row.Children(func() {
-		arrow := ui.ButtonBase(c).Size(12, 20).Center().KeepFocus().Label(title + " ▸")
+		arrow := ui.ButtonBase().Style(style.Width(12), style.Height(20), style.Align(style.Center), style.Justify(style.Center)).KeepFocus().Label(title + " ▸")
 		arrow.Children(func() {
-			icon := glyph.Draw(c, glyph.Chevron, 9, pal.Muted)
+			icon := glyph.Draw(glyph.Chevron, 9, pal.Muted)
 			if s.open[entry.Hash] {
-				icon.Rotate(90)
+				icon.Style(style.Rotate(90))
 			}
 		})
-		arrow.OnClick(func() { a.toggleStash(entry.Hash) })
-		b := ui.ButtonBase(c).Grow(1).Shrink(1).KeepFocus().Label(title)
+		arrow.OnClick(a.do(func() { a.toggleStash(entry.Hash) }))
+		b := ui.ButtonBase().Style(style.Grow(1), style.Shrink(1)).KeepFocus().Label(title)
 		b.Children(func() {
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, title).SingleLine().Ellipsis("…").Shrink(1)
+			ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Text(title).Style(style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1))
 				if entry.Branch != "" {
-					ui.Text(c, entry.Branch).TextColor(pal.Dim).SingleLine().Shrink(2)
+					ui.Text(entry.Branch).Style(style.TextColor(pal.Dim), style.SingleLine(true), style.Shrink(2))
 				}
-				ui.Box(c).Grow(1)
-				ui.Text(c, shortDate(entry.Date, time.Now())).FontSize(widget.FontSize(c, 11)).TextColor(pal.Dim).SingleLine().Shrink(0)
+				ui.Box().Style(style.Grow(1))
+				ui.Text(shortDate(entry.Date, time.Now())).Style(style.FontSize(widget.FontSize(11)), style.TextColor(pal.Dim), style.SingleLine(true), style.NoShrink(true))
 			})
 		})
-		if b.Clicked() {
+		b.OnClick(a.do(func() {
 			s.selected = entry.Hash
-		}
-		if b.DoubleClicked() {
-			a.toggleStash(entry.Hash)
-		}
+		}))
+		b.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 2 {
+				a.do(func() { a.toggleStash(entry.Hash) })()
+			}
+		})
 	})
 }
 
-func (a *App) stashFileRow(c *ui.Context, entry git.StashEntry, f git.FileStat, untracked bool) {
+func (a *App) stashFileRow(entry git.StashEntry, f git.FileStat, untracked bool) {
 	s := &a.git.stash
-	pal := theme.Of(c)
+	pal := theme.Of()
 	key := stashFileKey(entry.Hash, f.Path)
 	status := f.Status // an untracked file comes back as added
 	color := pal.GitFileColor(status)
-	row := ui.Row(c.Key(key)).FillWidth().Radius(4).Padding(1, 8, 1, sidebarInset+32).Gap(6).AlignItems(ui.Center)
+	row := ui.Row().Style(style.Width(style.Fill), style.Radius(4), style.Padding(1, 8, 1, sidebarInset+32), style.Gap(6), style.Align(style.Center), style.Hover(style.Background(pal.Pill)))
 	if s.selected == key {
-		row.Background(a.git.selectionColor(c))
+		row.Style(style.Background(a.git.selectionColor))
 		color = pal.Text
-	} else if row.Hovered() {
-		row.Background(pal.Pill)
 	}
 	row.ContextMenu(func(m *ui.Menu) {
 		s.selected = key
-		if m.Item(locales.CommitShowDiff()).Chosen() {
+		a.touch()
+		m.Item(locales.CommitShowDiff()).OnClick(a.do(func() {
 			a.openStashFile(entry, f, untracked)
-		}
+		}))
 		m.Separator()
 		a.stashMenu(m, entry)
 	})
 	row.Children(func() {
-		b := ui.ButtonBase(c).Grow(1).Shrink(1).Padding(4, 0).KeepFocus().Label(locales.CommitOpenDiff() + " " + f.Path).Tooltip(f.Path)
+		b := ui.ButtonBase().Style(style.Grow(1), style.Shrink(1), style.Padding(4, 0)).KeepFocus().Label(locales.CommitOpenDiff() + " " + f.Path).Tooltip(f.Path)
 		b.Children(func() {
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-				glyph.File(c, filepath.Base(f.Path), 15)
-				ui.Text(c, filepath.Base(f.Path)).TextColor(color).SingleLine().Shrink(1)
+			ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
+				glyph.File(filepath.Base(f.Path), 15)
+				ui.Text(filepath.Base(f.Path)).Style(style.TextColor(color), style.SingleLine(true), style.Shrink(1))
 				if dir := filepath.Dir(f.Path); dir != "." {
-					ui.Text(c, filepath.ToSlash(dir)).TextColor(pal.Dim).SingleLine().Shrink(1)
+					ui.Text(filepath.ToSlash(dir)).Style(style.TextColor(pal.Dim), style.SingleLine(true), style.Shrink(1))
 				}
 			})
 		})
-		if b.Clicked() {
+		b.OnClick(a.do(func() {
 			s.selected = key
 			a.openStashFile(entry, f, untracked)
-		}
+		}))
 	})
 }
 
 // stashMenu is a stash's menu, as IntelliJ's Stash tab.
 func (a *App) stashMenu(m *ui.Menu, entry git.StashEntry) {
-	if m.Item(locales.GitApply()).Disabled(a.git.busy).Chosen() {
+	m.Item(locales.GitApply()).Disabled(a.git.busy).OnClick(a.do(func() {
 		a.applyStash(entry.Ref, false, false)
-	}
-	if m.Item(locales.GitPop()).Disabled(a.git.busy).Chosen() {
+	}))
+	m.Item(locales.GitPop()).Disabled(a.git.busy).OnClick(a.do(func() {
 		a.applyStash(entry.Ref, true, false)
-	}
-	if m.Item(locales.GitUnstashAsBranch() + "…").Disabled(a.git.busy).Chosen() {
+	}))
+	m.Item(locales.GitUnstashAsBranch() + "…").Disabled(a.git.busy).OnClick(a.do(func() {
 		a.unstashAsBranch(entry.Ref)
-	}
+	}))
 	m.Separator()
-	if m.Item(locales.GitDrop()).Disabled(a.git.busy).Chosen() {
+	m.Item(locales.GitDrop()).Disabled(a.git.busy).OnClick(a.do(func() {
 		a.dropStash(entry.Ref, nil)
-	}
+	}))
 }

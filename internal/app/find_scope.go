@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/config"
@@ -30,11 +31,11 @@ const (
 	findNamed
 )
 
-func (a *App) findScopeBar(c *ui.Context) {
+func (a *App) findScopeBar() {
 	f := &a.find
-	ui.Row(c).Height(36).FillWidth().Gap(3).Padding(0, 10).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Height(36), s.Width(s.Fill), s.Gap(3), s.Padding(0, 10), s.Align(s.Center)).Children(func() {
 		for mode, title := range []string{locales.FindProjectScope(), locales.FindModule(), locales.FindDirectoryScope(), locales.FindScope()} {
-			if filterOption(c, title, title, f.mode == findMode(mode)).FontSize(widget.FontSize(c, 12)).Clicked() {
+			filterOption(title, title, a.flag(func() bool { return f.mode == findMode(mode) })).Style(s.FontSize(widget.FontSize(12))).OnClick(a.do(func() {
 				f.mode = findMode(mode)
 				f.editingScope = false
 				switch f.mode {
@@ -49,75 +50,78 @@ func (a *App) findScopeBar(c *ui.Context) {
 					}
 				}
 				a.runFind()
-			}
+			}))
 		}
-		switch f.mode {
-		case findDirectory:
-			field := ui.TextInput(c, &f.opts.Directory).Label(locales.FindDirectoryPath()).Grow(1).Shrink(1)
-			if field.Changed() {
-				a.findSoon()
-			}
-			if field.Submitted() {
-				a.runFind()
-				f.field.Focus(c)
-			}
-			ui.Button(c, "▾").KeepFocus().Label(locales.FindRecentDirectories()).Tooltip(locales.FindRecentDirectories()).Disabled(len(f.recentDirs) == 0).Menu(func(m *ui.Menu) {
-				for _, dir := range f.recentDirs {
-					if m.Item(dir).Checked(dir == f.opts.Directory).Chosen() {
-						f.opts.Directory = dir
-						a.runFind()
-					}
-				}
-			})
-			if ui.Button(c, "…").KeepFocus().Label(locales.FindBrowseDirectory()).Tooltip(locales.FindBrowseDirectory()).Disabled(f.picking).Clicked() {
-				a.pickFindDirectory()
-			}
-			if widget.GlyphButton(c, glyph.FindRecursive, locales.FindRecursive(), locales.FindRecursive(), !f.shallow, false).Clicked() {
-				f.shallow = !f.shallow
-				a.runFind()
-			}
-		case findModule:
-			ui.Box(c).Grow(1)
-			ui.Button(c, a.moduleLabel(f.module)+"  ▾").KeepFocus().Disabled(len(f.modules) == 0).Label(locales.FindChooseModule()).Menu(func(m *ui.Menu) {
-				for _, dir := range f.modules {
-					if m.Item(a.moduleLabel(dir)).Checked(dir == f.module).Chosen() {
-						f.module = dir
-						a.runFind()
-					}
-				}
-			})
-		case findNamed:
-			ui.Box(c).Grow(1)
-			names := a.findScopeNames()
-			current := ""
-			for _, n := range names {
-				if n.id == f.namedScope {
-					current = n.title
-					break
-				}
-			}
-			ui.Button(c, current+"  ▾").KeepFocus().Label(locales.FindChooseScope()).Menu(func(m *ui.Menu) {
-				for _, n := range names {
-					if m.Item(n.title).Checked(n.id == f.namedScope).Chosen() {
-						f.namedScope = n.id
-						f.editingScope = false
-						a.runFind()
-					}
-				}
-			})
-			if ui.Button(c, "…").KeepFocus().Label(locales.FindEditScope()).Tooltip(locales.FindEditScope()).Clicked() {
-				f.editingScope = !f.editingScope
-				f.originalName = ""
-				if name, custom := strings.CutPrefix(f.namedScope, "custom/"); custom {
-					f.originalName = name
-				}
-				f.editName = f.originalName
-				f.editScope = f.savedScopes[f.originalName]
-			}
-		}
+		on(a, func() findMode { return f.mode }, func(mode findMode) { a.findScopeOptions(mode) })
 	})
-	if f.editingScope {
-		a.findScopeEditor(c)
+	a.when(func() bool { return f.editingScope }, a.findScopeEditor)
+}
+
+// findScopeOptions are what the find's scope mode chooses: a folder, a
+// module or a named scope.
+func (a *App) findScopeOptions(mode findMode) {
+	f := &a.find
+	switch mode {
+	case findDirectory:
+		field := ui.TextInput(bind(a, &f.opts.Directory, a.findSoon))
+		field.OnSubmit(a.do(func() {
+			a.runFind()
+			f.field.Focus()
+		}))
+		field.Label(locales.FindDirectoryPath()).Style(s.Grow(1), s.Shrink(1))
+		ui.Button("▾").KeepFocus().Label(locales.FindRecentDirectories()).Tooltip(locales.FindRecentDirectories()).Disabled(a.flag(func() bool { return len(f.recentDirs) == 0 })).Menu(func(m *ui.Menu) {
+			for _, dir := range f.recentDirs {
+				m.Item(dir).Checked(dir == f.opts.Directory).OnClick(a.do(func() {
+					f.opts.Directory = dir
+					a.runFind()
+				}))
+			}
+		})
+		ui.Button("…").KeepFocus().Label(locales.FindBrowseDirectory()).Tooltip(locales.FindBrowseDirectory()).Disabled(a.flag(func() bool { return f.picking })).OnClick(a.do(func() {
+			a.pickFindDirectory()
+		}))
+		widget.GlyphButton(glyph.FindRecursive, locales.FindRecursive(), locales.FindRecursive(), a.flag(func() bool { return !f.shallow }), false).OnClick(a.do(func() {
+			f.shallow = !f.shallow
+			a.runFind()
+		}))
+	case findModule:
+		ui.Box().Style(s.Grow(1))
+		ui.Button(a.text(func() string { return a.moduleLabel(f.module) + "  ▾" })).KeepFocus().Disabled(a.flag(func() bool { return len(f.modules) == 0 })).Label(locales.FindChooseModule()).Menu(func(m *ui.Menu) {
+			for _, dir := range f.modules {
+				m.Item(a.moduleLabel(dir)).Checked(dir == f.module).OnClick(a.do(func() {
+					f.module = dir
+					a.runFind()
+				}))
+			}
+		})
+	case findNamed:
+		ui.Box().Style(s.Grow(1))
+		current := a.text(func() string {
+			for _, n := range a.findScopeNames() {
+				if n.id == f.namedScope {
+					return n.title + "  ▾"
+				}
+			}
+			return "  ▾"
+		})
+		ui.Button(current).KeepFocus().Label(locales.FindChooseScope()).Menu(func(m *ui.Menu) {
+			for _, n := range a.findScopeNames() {
+				m.Item(n.title).Checked(n.id == f.namedScope).OnClick(a.do(func() {
+					f.namedScope = n.id
+					f.editingScope = false
+					a.runFind()
+				}))
+			}
+		})
+		ui.Button("…").KeepFocus().Label(locales.FindEditScope()).Tooltip(locales.FindEditScope()).OnClick(a.do(func() {
+			f.editingScope = !f.editingScope
+			f.originalName = ""
+			if name, custom := strings.CutPrefix(f.namedScope, "custom/"); custom {
+				f.originalName = name
+			}
+			f.editName = f.originalName
+			f.editScope = f.savedScopes[f.originalName]
+		}))
 	}
 }
 
@@ -227,33 +231,40 @@ func (a *App) findScopeNames() []findScopeName {
 	return names
 }
 
-func (a *App) findScopeEditor(c *ui.Context) {
+func (a *App) findScopeEditor() {
 	f := &a.find
-	ui.Column(c).FillWidth().Padding(0, 10, 6, 10).Gap(4).Children(func() {
-		ui.Row(c).FillWidth().Gap(4).Children(func() {
-			ui.TextInput(c, &f.editName).Grow(1).Placeholder(locales.FindScopeName()).Label(locales.FindScopeName())
-			if ui.Button(c, locales.FindNewScope()).Clicked() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 6, 10), s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Gap(4)).Children(func() {
+			ui.TextInput(bind(a, &f.editName, nil)).Placeholder(locales.FindScopeName()).Style(s.Grow(1)).Label(locales.FindScopeName())
+			ui.Button(locales.FindNewScope()).OnClick(a.do(func() {
 				f.originalName, f.editName = "", ""
 				f.editScope = config.FindScope{}
-			}
+			}))
 		})
-		ui.TextInput(c, &f.editScope.Include).FillWidth().Placeholder(locales.MsgIncludeGoCmd()).Label(locales.FindScopeInclude())
-		ui.TextInput(c, &f.editScope.Exclude).FillWidth().Placeholder(locales.MsgExcludeTestGo()).Label(locales.FindScopeExclude())
-		ui.Row(c).FillWidth().Gap(4).Children(func() {
-			if ui.Button(c, locales.Remove()).Disabled(f.originalName == "").Clicked() {
+		ui.TextInput(bind(a, &f.editScope.Include, nil)).Placeholder(locales.MsgIncludeGoCmd()).Style(s.Width(s.Fill)).Label(locales.FindScopeInclude())
+		ui.TextInput(bind(a, &f.editScope.Exclude, nil)).Placeholder(locales.MsgExcludeTestGo()).Style(s.Width(s.Fill)).Label(locales.FindScopeExclude())
+		ui.Row().Style(s.Align(s.Stretch), s.Width(s.Fill), s.Gap(4)).Children(func() {
+			ui.Button(locales.Remove()).Disabled(a.flag(func() bool { return f.originalName == "" })).OnClick(a.do(func() {
 				delete(f.savedScopes, f.originalName)
 				f.namedScope = ""
 				f.editingScope = false
 				a.saveConfigSoon()
 				a.runFind()
-			}
-			ui.Box(c).Grow(1)
-			if ui.Button(c, locales.Cancel()).Clicked() {
+			}))
+			ui.Box().Style(s.Grow(1))
+			ui.Button(locales.Cancel()).OnClick(a.do(func() {
 				f.editingScope = false
+			}))
+			valid := func() (string, bool) {
+				name := strings.TrimSpace(f.editName)
+				_, exists := f.savedScopes[name]
+				return name, name != "" && (!exists || name == f.originalName)
 			}
-			name := strings.TrimSpace(f.editName)
-			_, exists := f.savedScopes[name]
-			if ui.Button(c, locales.MsgSave()).Disabled(name == "" || exists && name != f.originalName).Clicked() {
+			ui.Button(locales.MsgSave()).Disabled(a.flag(func() bool { _, ok := valid(); return !ok })).OnClick(a.do(func() {
+				name, ok := valid()
+				if !ok {
+					return
+				}
 				if f.savedScopes == nil {
 					f.savedScopes = map[string]config.FindScope{}
 				}
@@ -263,7 +274,7 @@ func (a *App) findScopeEditor(c *ui.Context) {
 				f.editingScope = false
 				a.saveConfigSoon()
 				a.runFind()
-			}
+			}))
 		})
 	})
 }

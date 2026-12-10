@@ -1,4 +1,4 @@
-// INPUT: 工作区与任务种类。
+// INPUT: 工作区、任务种类、go 命令与它的环境。
 // OUTPUT: Run、Output：go build / go test 与有上限的输出。
 // POS: Go 开发任务的执行。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
@@ -87,14 +87,16 @@ func (o *Output) Snapshot() (text string, truncated bool) {
 	return o.validText, o.truncated
 }
 
-// Run invokes Go directly. Cancellation terminates the task's process tree.
-func Run(ctx context.Context, executable, root string, kind Kind, output *Output) error {
+// Run invokes Go directly in env (nil for this process's). Cancellation
+// terminates the task's process tree.
+func Run(ctx context.Context, executable, root string, env []string, kind Kind, output *Output) error {
 	args := kind.Args()
 	if args == nil {
 		return fmt.Errorf("unknown Go task %q", kind)
 	}
 	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.Dir = root
+	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = output, output
 	cmd.WaitDelay = 2 * time.Second
 	configureProcess(cmd)

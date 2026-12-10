@@ -48,7 +48,7 @@ func TestTerminalLinksOpenInRevtrail(t *testing.T) {
 			d := h.a.docs[a]
 			return h.a.activePath() == a && d != nil && !d.loading && h.a.activeEditor() != nil
 		})
-		h.tt.Frame()
+		h.frame()
 		if got := h.a.activeEditor().CursorPos(); got != tc.want {
 			t.Fatalf("%s opened at %+v, want %+v", tc.link, got, tc.want)
 		}

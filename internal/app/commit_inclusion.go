@@ -12,7 +12,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/git"
-	"revtrail/internal/theme"
 	"revtrail/locales"
 )
 
@@ -89,17 +88,25 @@ func (a *App) toggleIncluded(rows []git.Change) {
 	a.saveConfigSoon()
 }
 
-func (a *App) inclusionCheckbox(c *ui.Context, key, label string, rows []git.Change) {
-	n, total := a.git.inclusionCounts(rows)
-	all := total > 0 && n == total
-	b := ui.Checkbox(c, &all, "").Label(locales.CommitInclude() + " " + label).Disabled(a.git.busy || total == 0)
-	if n > 0 && n < total || slices.ContainsFunc(rows, func(ch git.Change) bool { return a.git.blocks[changeID(ch)].Mask != "" }) {
-		color := theme.Of(c).Text
-		b.Mixed().DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X + (r.W-7)/2, Y: r.Y + (r.H-2)/2, W: 7, H: 2}, color, 1)
-		})
-	}
-	b.OnClick(func() { a.git.selectChange(key, 0); a.git.treeHandle.Focus(c); a.toggleIncluded(rows) })
+func (a *App) inclusionCheckbox(key, label string, rows []git.Change) {
+	state := bindFunc(a, func() ui.CheckState {
+		n, total := a.git.inclusionCounts(rows)
+		switch {
+		case total > 0 && n == total && !slices.ContainsFunc(rows, func(ch git.Change) bool { return a.git.blocks[changeID(ch)].Mask != "" }):
+			return ui.CheckOn
+		case n > 0:
+			return ui.CheckMixed
+		}
+		return ui.CheckOff
+	}, func(ui.CheckState) {
+		a.git.selectChange(key, 0)
+		a.git.treeHandle.Focus()
+		a.toggleIncluded(rows)
+	})
+	ui.CheckboxState(state, "").Label(locales.CommitInclude() + " " + label).Disabled(a.flag(func() bool {
+		_, total := a.git.inclusionCounts(rows)
+		return a.git.busy || total == 0
+	}))
 }
 
 func (a *App) inclusionMenu(m *ui.Menu) {
@@ -109,9 +116,9 @@ func (a *App) inclusionMenu(m *ui.Menu) {
 	if n == total {
 		label = locales.CommitExclude()
 	}
-	if m.Item(label).Disabled(a.git.busy || total == 0).Chosen() {
+	m.Item(label).Disabled(a.git.busy || total == 0).OnClick(a.do(func() {
 		a.toggleIncluded(rows)
-	}
+	}))
 }
 
 // A path removed from the index can also be reported as untracked at the same name.

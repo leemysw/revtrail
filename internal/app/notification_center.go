@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"revtrail/internal/glyph"
@@ -30,13 +31,12 @@ type notification struct {
 // right stripe: the notifications, newest first, the one showing as a
 // balloon while the window is hidden, and whether some came unseen.
 type noticeCenter struct {
-	list         []*notification
-	balloon      *notification
-	balloonUntil time.Time // when an information balloon hides; zero until it shows
-	unread       bool
-	unreadErr    bool
-	open         bool
-	pct          float32 // Notifications' share of the right side's height above the Terminal
+	list      []*notification
+	balloon   *notification
+	unread    bool
+	unreadErr bool
+	open      bool
+	pct       float32 // Notifications' share of the right side's height above the Terminal
 }
 
 // maxNotifications is how many notifications the window keeps.
@@ -57,7 +57,7 @@ func (a *App) notify(msg string, isErr bool, actions ...action) {
 		nc.list = nc.list[:maxNotifications]
 	}
 	if !nc.open {
-		nc.balloon, nc.balloonUntil = n, time.Time{}
+		nc.balloon = n
 		nc.unread = true
 		nc.unreadErr = nc.unreadErr || isErr
 	}
@@ -89,49 +89,50 @@ func (a *App) clearNotifications() {
 
 // notificationsStripeButton is the bell at the top of the right stripe,
 // marked while notifications came unseen, red for an error among them.
-func (a *App) notificationsStripeButton(c *ui.Context) {
+func (a *App) notificationsStripeButton() {
 	nc := &a.notices
-	b := stripeButton(c, glyph.Bell, "Show Notifications", locales.Notifications(), nc.open, true).OnClick(a.toggleNotifications)
-	if !nc.unread {
-		return
-	}
-	dot := c.Theme().Accent
-	if nc.unreadErr {
-		dot = theme.Of(c).Err
-	}
+	b := stripeButton(glyph.Bell, "Show Notifications", locales.Notifications(), a.flag(func() bool { return nc.open }), true).OnClick(a.do(a.toggleNotifications))
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if !nc.unread {
+			return
+		}
+		dot := s.Palette.Accent
+		if nc.unreadErr {
+			dot = theme.Of().Err
+		}
 		p.Fill(ui.Rect{X: r.X + r.W - 8, Y: r.Y + 3, W: 5, H: 5}, dot, 2.5)
 	})
+	ui.Watch(func() [2]bool { a.track(); return [2]bool{nc.unread, nc.unreadErr} }, func(_, _ [2]bool) { b.Repaint() })
 }
 
 // notificationsPanel is the Notifications tool window, as IntelliJ's:
 // its title, options and Hide, then the notifications, newest first.
-func (a *App) notificationsPanel(c *ui.Context) {
-	pal := theme.Of(c)
+func (a *App) notificationsPanel() {
+	pal := theme.Of()
 	nc := &a.notices
-	ui.Column(c.Key("notifications-window")).Fill().Background(pal.Sidebar).Children(func() {
-		ui.Row(c).FillWidth().Height(editorTabBarHeight).Padding(0, 6).Gap(toolWindowActionGap).Background(pal.TabBar).BorderWidth(0, 0, 1, 0).BorderColor(pal.Hairline).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.Notifications()).Bold().FontSize(widget.FontSize(c, 12)).Padding(0, 6).SingleLine().Shrink(0)
-			ui.Box(c).Grow(1)
-			toolWindowAction(c, glyph.MoreVertical, locales.NotificationsOptions(), locales.NotificationsOptions(), 0, false).Menu(func(m *ui.Menu) {
-				if m.Item(locales.NotificationsClearAll()).Disabled(len(nc.list) == 0).Chosen() {
-					a.clearNotifications()
-				}
+	ui.Column().Key("notifications-window").Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(pal.Sidebar)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(editorTabBarHeight), s.Padding(0, 6), s.Gap(toolWindowActionGap), s.Background(pal.TabBar), s.BorderColor(pal.Hairline), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+			ui.Text(locales.Notifications()).Style(s.FontWeight(s.Bold), s.FontSize(widget.FontSize(12)), s.Padding(0, 6), s.SingleLine(true), s.NoShrink(true))
+			ui.Box().Style(s.Grow(1))
+			toolWindowAction(glyph.MoreVertical, locales.NotificationsOptions(), locales.NotificationsOptions(), 0, false).Menu(func(m *ui.Menu) {
+				m.Item(locales.NotificationsClearAll()).Disabled(len(nc.list) == 0).OnClick(a.do(a.clearNotifications))
 			})
-			toolWindowAction(c, glyph.Minus, locales.NotificationsHide(), locales.NotificationsHide(), 0, false).OnClick(a.toggleNotifications)
+			toolWindowAction(glyph.Minus, locales.NotificationsHide(), locales.NotificationsHide(), 0, false).OnClick(a.do(a.toggleNotifications))
 		})
-		if len(nc.list) == 0 {
-			ui.Column(c).Grow(1).FillWidth().Center().Padding(16).Children(func() {
-				ui.Text(c, locales.NotificationsEmpty()).TextColor(pal.Muted).TextAlign(ui.Center).MaxWidth(240)
+		a.when(func() bool { return len(nc.list) == 0 }, func() {
+			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(16)).Children(func() {
+				ui.Text(locales.NotificationsEmpty()).Style(s.TextColor(pal.Muted), s.TextAlign(s.Center), s.MaxWidth(240))
 			})
-			return
-		}
-		ui.Scroll(c).Grow(1).FillWidth().Label(locales.Notifications()).Children(func() {
-			ui.Column(c).FillWidth().Children(func() {
-				for _, n := range nc.list {
-					row := ui.Column(c.Key(n)).FillWidth().Padding(8, 10).BorderWidth(0, 0, 1, 0).BorderColor(pal.Separator)
-					row.Children(func() { a.notificationBody(c, n, row.Hovered()) })
-				}
+		}, func() {
+			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Label(locales.Notifications()).Children(func() {
+				ui.Column().Style(s.Width(s.Fill)).Children(func() {
+					ui.For(func() []*notification { a.track(); return nc.list }, func(n *notification) *notification { return n }, func(n *notification) {
+						hovered := ui.NewSignal(false)
+						row := ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.BorderColor(pal.Separator), s.BorderWidth(0, 0, 1, 0))
+						row.OnHover(hovered.Set)
+						row.Children(func() { a.notificationBody(n, hovered.Get) })
+					})
+				})
 			})
 		})
 	})
@@ -140,65 +141,64 @@ func (a *App) notificationsPanel(c *ui.Context) {
 // notificationBalloon shows the newest notification over the editors'
 // bottom right corner while the Notifications tool window is hidden, as
 // IntelliJ's balloons: information for a while, an error until closed.
-func (a *App) notificationBalloon(c *ui.Context) {
+func (a *App) notificationBalloon() {
+	c := ui.Current()
 	nc := &a.notices
-	n := nc.balloon
-	if n == nil || nc.open {
-		return
-	}
-	if !n.isErr {
-		now := c.Now()
-		if nc.balloonUntil.IsZero() {
-			nc.balloonUntil = now.Add(balloonTime)
+	on(a, func() *notification {
+		if nc.open {
+			return nil
 		}
-		if !now.Before(nc.balloonUntil) {
-			nc.balloon = nil
+		return nc.balloon
+	}, func(n *notification) {
+		if n == nil {
 			return
 		}
-		c.After(nc.balloonUntil.Sub(now))
-	}
-	pal := theme.Of(c)
-	ui.Column(c.Key("notification-balloon")).Absolute().Right(stripeWidth+12).Bottom(12).Width(360).Padding(10, 12).Radius(8).
-		Background(pal.Popover).Border(1, pal.PopoverEdge).Shadow(0, 5, 18, 0, theme.Shade(.24)).
-		Children(func() { a.notificationBody(c, n, true) })
+		if !n.isErr {
+			c.After(balloonTime, a.do(func() {
+				if nc.balloon == n {
+					nc.balloon = nil
+				}
+			}))
+		}
+		pal := theme.Of()
+		ui.Column().Key("notification-balloon").Style(s.Position(s.Absolute), s.Right(stripeWidth+12), s.Bottom(12), s.Width(360), s.Padding(10, 12), s.Radius(8), s.Background(pal.Popover), s.BorderWidth(1), s.BorderColor(pal.PopoverEdge), s.Shadow(s.BoxShadow{X: 0, Y: 5, Blur: 18, Spread: 0, Color: theme.Shade(.24)})).
+			Children(func() { a.notificationBody(n, func() bool { return true }) })
+	})
 }
 
 // notificationBody is a notification's icon, text, time and links, with
 // its close button where hovered.
-func (a *App) notificationBody(c *ui.Context, n *notification, hovered bool) {
-	pal := theme.Of(c)
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
+func (a *App) notificationBody(n *notification, hovered func() bool) {
+	pal := theme.Of()
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Start)).Children(func() {
 		icon, tint := glyph.Bell, pal.Muted
 		if n.isErr {
 			icon, tint = glyph.ErrorMark, pal.Err
 		}
-		ui.Icon(c, icon).Size(16, 16).Shrink(0).TextColor(tint)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).Children(func() {
-			ui.Text(c, n.msg).FontSize(widget.FontSize(c, 13)).FillWidth().Selectable()
+		ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(tint))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(6)).Children(func() {
+			ui.Text(n.msg).Style(s.FontSize(widget.FontSize(13)), s.Width(s.Fill)).Selectable()
 			if len(n.actions) == 0 {
 				return
 			}
-			ui.Row(c).Gap(12).Wrap().Children(func() {
+			ui.Row().Style(s.Align(s.Stretch), s.Gap(12), s.Wrap(true)).Children(func() {
 				for _, act := range n.actions {
-					b := ui.ButtonBase(c.Key(act.label)).Label(act.label).KeepFocus()
+					b := ui.ButtonBase().Key(act.label).Label(act.label).KeepFocus().Style(s.TextColor(s.Palette.Accent), s.Hover(s.Underline(true)))
 					b.Children(func() {
-						t := ui.Text(c, act.label).FontSize(widget.FontSize(c, 13)).TextColor(c.Theme().Accent).SingleLine()
-						if b.Hovered() {
-							t.Underline()
-						}
+						ui.Text(act.label).Style(s.FontSize(widget.FontSize(13)), s.SingleLine(true))
 					})
-					b.OnClick(func() {
+					b.OnClick(a.do(func() {
 						a.dismissNotification(n)
 						act.fn()
-					})
+					}))
 				}
 			})
 		})
-		ui.Column(c).Shrink(0).AlignItems(ui.End).Gap(4).Children(func() {
-			if hovered {
-				toolWindowAction(c, glyph.CloseSmall, locales.NotificationsClose(), locales.NotificationsClose(), 0, false).Height(18).MinWidth(18).OnClick(func() { a.dismissNotification(n) })
-			}
-			ui.Text(c, n.at.Format("15:04")).FontSize(widget.FontSize(c, 11)).TextColor(pal.Dim).SingleLine()
+		ui.Column().Style(s.NoShrink(true), s.Align(s.End), s.Gap(4)).Children(func() {
+			ui.Show(hovered, func() {
+				toolWindowAction(glyph.CloseSmall, locales.NotificationsClose(), locales.NotificationsClose(), 0, false).Style(s.Height(18), s.MinWidth(18)).OnClick(a.do(func() { a.dismissNotification(n) }))
+			})
+			ui.Text(n.at.Format("15:04")).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Dim), s.SingleLine(true))
 		})
 	})
 }

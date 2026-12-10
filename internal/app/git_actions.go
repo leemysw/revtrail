@@ -92,9 +92,9 @@ func menuActions(m *ui.Menu, acts []branchAction, busy bool) {
 		if act.divider {
 			m.Separator()
 		}
-		if m.Item(act.label).Disabled(busy).Chosen() {
+		m.Item(act.label).Disabled(busy).OnClick(func() {
 			act.run()
-		}
+		})
 	}
 }
 
@@ -386,82 +386,83 @@ func (a *App) promptDeleteTag(name string) {
 }
 
 // commitContextMenu is IntelliJ's log menu for a commit.
-func (a *App) commitContextMenu(c *ui.Context, m *ui.Menu, cm git.Commit) {
+func (a *App) commitContextMenu(m *ui.Menu, cm git.Commit) {
+	c := ui.Current()
 	busy := a.git.busy
-	if m.Item(locales.MsgOpenInTab()).Chosen() {
+	m.Item(locales.MsgOpenInTab()).OnClick(a.do(func() {
 		a.openCommit(cm)
-	}
+	}))
 	m.Separator()
-	if m.Item(locales.GitCopyRevision()).Chosen() {
-		c.Services().WriteClipboard(cm.Hash)
-	}
-	if m.Item(locales.GitCopySubject()).Chosen() {
-		c.Services().WriteClipboard(cm.Subject)
-	}
-	if m.Item(locales.GitCopyPatch()).Chosen() {
+	m.Item(locales.GitCopyRevision()).OnClick(a.do(func() {
+		services{c}.WriteClipboard(cm.Hash)
+	}))
+	m.Item(locales.GitCopySubject()).OnClick(a.do(func() {
+		services{c}.WriteClipboard(cm.Subject)
+	}))
+	m.Item(locales.GitCopyPatch()).OnClick(a.do(func() {
 		a.copyCommitPatch(a.commitRoot(cm), cm.Hash)
-	}
+	}))
 	if a.commitRoot(cm) != a.git.root {
 		// The rest act on the current repository; a commit of another
 		// one offers making that one current first.
 		m.Separator()
-		if m.Item(fmt.Sprintf(locales.GitMakeCurrent(), a.repoLabel(cm.Root))).Disabled(busy).Chosen() {
+		m.Item(fmt.Sprintf(locales.GitMakeCurrent(), a.repoLabel(cm.Root))).Disabled(busy).OnClick(a.do(func() {
 			a.selectRepository(cm.Root)
 			a.refreshGit()
-		}
+		}))
 		return
 	}
-	if m.Item(locales.GitCompareWithLocal()).Chosen() {
+	m.Item(locales.GitCompareWithLocal()).OnClick(a.do(func() {
 		a.openCompare(cm.Short, "")
-	}
+	}))
 	m.Separator()
-	if m.Item(locales.GitCherryPick()).Disabled(busy || !a.git.onBranch()).Chosen() {
+	m.Item(locales.GitCherryPick()).Disabled(busy || !a.git.onBranch()).OnClick(a.do(func() {
 		a.cherryPick(cm)
-	}
-	if m.Item(locales.GitCheckoutRevision()).Disabled(busy).Chosen() {
+	}))
+	m.Item(locales.GitCheckoutRevision()).Disabled(busy).OnClick(a.do(func() {
 		a.checkoutRevision(cm.Hash, cm.Short)
-	}
+	}))
 	m.Separator()
-	if m.Item(locales.GitResetHere()).Disabled(busy || !a.git.onBranch()).Chosen() {
+	m.Item(locales.GitResetHere()).Disabled(busy || !a.git.onBranch()).OnClick(a.do(func() {
 		a.promptResetBranch(cm.Hash, cm.Short)
-	}
-	if m.Item(locales.GitRevertCommit()).Disabled(busy).Chosen() {
+	}))
+	m.Item(locales.GitRevertCommit()).Disabled(busy).OnClick(a.do(func() {
 		ctx, root := a.wsCtx, a.git.root
 		a.runBranchJob(fmt.Sprintf(locales.GitReverted(), cm.Short), func() error { return git.RevertCommit(ctx, root, cm.Hash) })
-	}
+	}))
 	// HEAD's commit is unpushed exactly when the branch is ahead.
 	undoable := cm.Hash == a.git.head && len(cm.Parents) == 1 && (a.git.upstream == "" || a.git.ahead > 0)
-	if m.Item(locales.GitUndoCommit()).Disabled(busy || !undoable || !a.git.onBranch()).Chosen() {
+	m.Item(locales.GitUndoCommit()).Disabled(busy || !undoable || !a.git.onBranch()).OnClick(a.do(func() {
 		a.undoCommit()
-	}
+	}))
 	rewrite := busy || !a.git.onBranch()
-	if m.Item(locales.GitEditMessage()).Disabled(rewrite).Chosen() {
+	m.Item(locales.GitEditMessage()).Disabled(rewrite).OnClick(a.do(func() {
 		a.editCommitMessage(cm)
-	}
-	if m.Item(locales.GitFixup()).Disabled(rewrite).Chosen() {
+	}))
+	m.Item(locales.GitFixup()).Disabled(rewrite).OnClick(a.do(func() {
 		a.fixupCommit(cm, "fixup! ")
-	}
-	if m.Item(locales.GitSquashInto()).Disabled(rewrite).Chosen() {
+	}))
+	m.Item(locales.GitSquashInto()).Disabled(rewrite).OnClick(a.do(func() {
 		a.fixupCommit(cm, "squash! ")
-	}
-	if m.Item(locales.GitDropCommit()).Disabled(rewrite || len(cm.Parents) > 1).Chosen() {
+	}))
+	m.Item(locales.GitDropCommit()).Disabled(rewrite || len(cm.Parents) > 1).OnClick(a.do(func() {
 		a.dropCommit(cm)
-	}
-	if m.Item(locales.GitRebaseFromHere()).Disabled(rewrite || len(cm.Parents) > 1).Chosen() {
+	}))
+	m.Item(locales.GitRebaseFromHere()).Disabled(rewrite || len(cm.Parents) > 1).OnClick(a.do(func() {
 		a.openInteractiveRebase(cm)
-	}
+	}))
 	m.Separator()
-	if m.Item(locales.BranchNew()).Disabled(busy).Chosen() {
+	m.Item(locales.BranchNew()).Disabled(busy).OnClick(a.do(func() {
 		a.promptNewBranch(cm.Short, cm.Hash)
-	}
-	if m.Item(locales.GitNewTag()).Disabled(busy).Chosen() {
+	}))
+	m.Item(locales.GitNewTag()).Disabled(busy).OnClick(a.do(func() {
 		a.promptNewTag(cm.Hash, cm.Short)
-	}
+	}))
 	if link := a.commitLink(cm.Hash); link != "" {
 		m.Separator()
-		if m.Item(locales.MsgOpenOn() + hostName(a.git.web)).Chosen() {
-			c.Services().OpenURL(link)
-		}
+		m.Item(locales.MsgOpenOn() + hostName(a.git.web)).OnClick(a.do(func() {
+			services{c}.OpenURL(link)
+		}))
 	}
 }
 
@@ -477,20 +478,22 @@ func (a *App) refContextMenu(m *ui.Menu, fullRef, name string) {
 	case strings.HasPrefix(fullRef, "refs/remotes/"):
 		menuActions(m, a.branchActions(git.RemoteBranch(a.git.remotes, name)), a.git.busy)
 	case strings.HasPrefix(fullRef, "refs/tags/"):
-		if m.Item(locales.BranchCheckout()).Disabled(a.git.busy).Chosen() {
+		m.Item(locales.BranchCheckout()).Disabled(a.git.busy).OnClick(a.do(func() {
 			a.checkoutRevision(fullRef, name)
-		}
-		if m.Item(fmt.Sprintf(locales.GitNewBranchFrom(), name)).Disabled(a.git.busy).Chosen() {
+		}))
+		m.Item(fmt.Sprintf(locales.GitNewBranchFrom(), name)).Disabled(a.git.busy).OnClick(a.do(func() {
 			a.promptNewBranch(name, fullRef)
-		}
-		if len(a.git.remotes) > 0 && m.Item(locales.GitPushTag()).Disabled(a.git.busy).Chosen() {
-			ctx, root := a.wsCtx, a.git.root
-			a.runBranchJob(fmt.Sprintf(locales.GitPushedTag(), name), func() error { return git.PushTag(ctx, root, name) })
+		}))
+		if len(a.git.remotes) > 0 {
+			m.Item(locales.GitPushTag()).Disabled(a.git.busy).OnClick(a.do(func() {
+				ctx, root := a.wsCtx, a.git.root
+				a.runBranchJob(fmt.Sprintf(locales.GitPushedTag(), name), func() error { return git.PushTag(ctx, root, name) })
+			}))
 		}
 		m.Separator()
-		if m.Item(locales.GitDeleteTag()).Disabled(a.git.busy).Chosen() {
+		m.Item(locales.GitDeleteTag()).Disabled(a.git.busy).OnClick(a.do(func() {
 			a.promptDeleteTag(name)
-		}
+		}))
 	}
 }
 
