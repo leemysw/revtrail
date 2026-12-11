@@ -4,6 +4,8 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [1.1.4] - 2026-12-11
+
 ### English
 
 - Antigravity CLI (`agy`) in the built-in terminal can include the editor selection with each prompt, as Claude Code and Codex do: install its hook in Settings › Terminal. It is also offered in the terminal's agent menu.
