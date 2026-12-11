@@ -1,5 +1,5 @@
-// INPUT: Codex 的 hooks 配置文件。
-// OUTPUT: ConfigureCodexHook：登记 Revtrail 钩子。
+// INPUT: Codex 与 Antigravity CLI 的 hooks 配置文件。
+// OUTPUT: ConfigureCodexHook：登记 Revtrail 钩子；readHooks / writeHooks：hooks.json 的读写。
 // POS: Codex 钩子的安装。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -34,6 +34,22 @@ func decodeObject(raw []byte) (jsonObject, error) {
 	return m, nil
 }
 
+// readHooks returns nil without an error when there is no file and
+// nothing to remove from it.
+func readHooks(path string, install bool) (jsonObject, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		if !install {
+			return nil, nil
+		}
+	} else if err != nil {
+		return nil, err
+	} else if len(bytes.TrimSpace(data)) == 0 {
+		return nil, fmt.Errorf("%s: empty hooks file", path)
+	}
+	return decodeObject(data)
+}
+
 // ConfigureCodexHook changes only Revtrail's handler in the user's Codex hooks.
 func ConfigureCodexHook(env []string, install bool) error {
 	home, _ := terminalSetting(env, "CODEX_HOME")
@@ -41,18 +57,8 @@ func ConfigureCodexHook(env []string, install bool) error {
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		if !install {
-			return nil
-		}
-	} else if err != nil {
-		return err
-	} else if len(bytes.TrimSpace(data)) == 0 {
-		return fmt.Errorf("%s: empty hooks file", path)
-	}
-	doc, err := decodeObject(data)
-	if err != nil {
+	doc, err := readHooks(path, install)
+	if doc == nil || err != nil {
 		return err
 	}
 	events, err := decodeObject(doc["hooks"])
@@ -80,11 +86,17 @@ func ConfigureCodexHook(env []string, install bool) error {
 		events["UserPromptSubmit"], _ = json.Marshal(groups)
 	}
 	doc["hooks"], _ = json.Marshal(events)
+	return writeHooks(path, doc)
+}
+
+// writeHooks replaces the hooks file atomically, through a symlink if the
+// user keeps their configuration elsewhere.
+func writeHooks(path string, doc jsonObject) error {
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(home, 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
 	if target, err := filepath.EvalSymlinks(path); err == nil {

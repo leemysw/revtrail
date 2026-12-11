@@ -60,6 +60,11 @@ func (s *Server) Launch(extra, command []string) ([]string, []string, error) {
 	if _, ok := terminalSetting(extra, "REVTRAIL_CODEX_KEY"); ok {
 		env = append(env, "REVTRAIL_CODEX_KEY=")
 	}
+	// agy has no shared daemon: its hooks inherit the terminal's variables.
+	agy := hasAgyHook()
+	if agy {
+		env = append(env, "REVTRAIL_IDE_PORT="+s.Port, "REVTRAIL_AGY_KEY="+s.hookToken)
+	}
 	real, err := exec.LookPath("codex")
 	if err != nil {
 		return command, env, nil
@@ -69,13 +74,15 @@ func (s *Server) Launch(extra, command []string) ([]string, []string, error) {
 	if err != nil || !installed {
 		return command, env, err
 	}
-	env = append(env, "REVTRAIL_IDE_PORT="+s.Port)
+	if !agy {
+		env = append(env, "REVTRAIL_IDE_PORT="+s.Port)
+	}
 	shell := os.Getenv("SHELL")
 	if len(command) > 0 {
 		shell = command[0]
 	}
 	if len(command) == 1 && command[0] == real {
-		return []string{real, "--no-daemon"}, append(env, "REVTRAIL_CODEX_KEY="+s.codexToken), nil
+		return []string{real, "--no-daemon"}, append(env, "REVTRAIL_CODEX_KEY="+s.hookToken), nil
 	}
 	if s.launchDir == "" {
 		if err := s.prepareLauncher(); err != nil {
@@ -85,7 +92,7 @@ func (s *Server) Launch(extra, command []string) ([]string, []string, error) {
 		}
 	}
 	path, _ := terminalSetting(extra, "PATH")
-	env = append(env, "REVTRAIL_EDITOR_KEY="+s.codexToken, "REVTRAIL_CODEX_LAUNCHER="+filepath.Join(s.launchDir, "codex"), "REVTRAIL_CODEX_BIN="+real, "PATH="+s.launchDir+string(os.PathListSeparator)+path)
+	env = append(env, "REVTRAIL_EDITOR_KEY="+s.hookToken, "REVTRAIL_CODEX_LAUNCHER="+filepath.Join(s.launchDir, "codex"), "REVTRAIL_CODEX_BIN="+real, "PATH="+s.launchDir+string(os.PathListSeparator)+path)
 	if filepath.Base(shell) == "bash" {
 		env = append(env, `BASH_FUNC_codex%%=() { "$REVTRAIL_CODEX_LAUNCHER" "$@"; }`)
 	}

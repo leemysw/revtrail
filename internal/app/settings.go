@@ -40,7 +40,7 @@ var settingsPanes = []settingsPane{
 	{"general", "General", glyph.Gear, theme.TileGray, 0, "reopen launch recent folders shell command install uninstall path cli autosave idle 自动保存 空闲"},
 	{"appearance", "Appearance", glyph.Palette, theme.TileIndigo, 0, "appearance theme dark light interface custom font size 界面 字体 字号"},
 	{"editor", "Editor", glyph.Lines, theme.TileBlue, 0, "font size line numbers relative soft wrap"},
-	{"terminal", "Terminal", glyph.ShellPrompt, theme.TileGraphite, 0, "shell font size copy on select panel external ghostty rex seedmux codex hook selection 选区"},
+	{"terminal", "Terminal", glyph.ShellPrompt, theme.TileGraphite, 0, "shell font size copy on select panel external ghostty rex seedmux codex agy antigravity hook selection 选区"},
 	{"notifications", "Notifications", glyph.Bell, theme.TileOrange, 1, "notify waiting done failed sound dock badge bounce"},
 	{"ai", "AI", glyph.ModelChip, theme.TilePurple, 1, "openai api key model git commit ai 模型 密钥 提交"},
 	{"go", "Go", glyph.FileSVG("lang-go", true), theme.TileGo, 1, "go golang goroot gopath sdk toolchain version modules goproxy goprivate goflags environment 环境 版本 代理"},
@@ -57,6 +57,7 @@ type settingsState struct {
 	ai                  *aiSettings
 	shellCommandMessage string
 	codexHookMessage    string
+	agyHookMessage      string
 	pane                string
 	query               *ui.Signal[string] // what finding settings looks for
 	back, forward       []string
@@ -164,9 +165,9 @@ func (a *App) settingsView() {
 	st.query = ui.NewSignal("")
 	vibrant := c.Vibrancy()
 	c.Root().Style(style.When(vibrant.Get, style.Background(style.Transparent)))
-	ui.Shortcut(ui.Cmd, ui.KeyW, func() {
-		a.host.CloseSettings()
-	})
+	// Escape closes it, as it does IntelliJ's Settings dialog.
+	ui.Shortcut(ui.Cmd, ui.KeyW, a.host.CloseSettings)
+	ui.Shortcut(0, ui.KeyEscape, a.host.CloseSettings)
 	// Up and Down go from pane to pane, as in System Settings, unless
 	// something else takes them, as a field being typed in.
 	for _, up := range []bool{true, false} {

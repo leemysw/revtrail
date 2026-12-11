@@ -4,6 +4,16 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- Antigravity CLI (`agy`) in the built-in terminal can include the editor selection with each prompt, as Claude Code and Codex do: install its hook in Settings › Terminal. It is also offered in the terminal's agent menu.
+- Settings opens as a dialog over the project window, as IntelliJ's does: it stays in a full-screen window's space instead of opening a desktop of its own, and Escape closes it.
+
+### 简体中文
+
+- 内置终端里的 Antigravity CLI（`agy`）也能像 Claude Code、Codex 一样在每次提问时附上编辑器选区：在「设置 › 终端」中安装它的钩子即可。终端的代理菜单里也可以直接启动它。
+- 设置像 IntelliJ 一样以对话框的形式弹在项目窗口上方：项目窗口全屏时，设置不再跳到单独的桌面空间，按 Esc 即可关闭。
+
 ## [1.1.3] - 2026-12-10
 
 ### English
