@@ -87,7 +87,7 @@ Revtrail connects to standard Language Server Protocol servers — using tools o
 
 ### Terminal, Tasks & AI Coding Agents
 - **Integrated terminal** — Tabs that split into groups side by side or stacked, as IntelliJ's: `Cmd+D` / `Cmd+Shift+D` or **Split Right** / **Split Down** in a tab's context menu open a terminal beside the current one, and dragging a tab to a group's edge splits it off there, or onto a group's middle or tab bar joins it; find (`Cmd+F`) through the output and scrollback, configurable scroll speed, unfocused pane dimming, and bell/waiting notifications; move it to the right of the editors (**Move To** in its options or stripe button menu, or drag its stripe button to the right stripe) to keep the Git tool window open below. `Cmd`+clicking a file link — a printed path, a `file://` hyperlink, or an editor URL such as Codex's `vscode://file/…` — opens it in Revtrail at its line; a project folder is selected in the project view.
-- **AI coding agent integration** — Quick-launch buttons for **Claude Code**, **Codex CLI**, and **GitHub Copilot CLI**, plus live editor selection sharing with Claude Code and Codex.
+- **AI coding agent integration** — Quick-launch buttons for **Claude Code**, **Codex CLI**, **GitHub Copilot CLI**, and **Antigravity CLI**, plus live editor selection sharing with Claude Code, Codex, and Antigravity CLI (the latter two through a user hook installed from Settings › Terminal).
 - **Go tasks** — Built-in `go build` and `go test` task runner with completion/failure notifications.
 
 ### Native Look & Localization

@@ -466,6 +466,42 @@ func (msgs Messages) CodexHookRemoved() string {
 	return Catalog.Format(msgs.locale, "codexHookRemoved", nil)
 }
 
+// AgyHookHint says "Install an Antigravity CLI user hook to include the selection when you send a prompt from this terminal."
+// in the language the app shows.
+func AgyHookHint() string {
+	return i18n.Say(func(l string) string { return In(l).AgyHookHint() })
+}
+
+// AgyHookHint says "Install an Antigravity CLI user hook to include the selection when you send a prompt from this terminal."
+// in the language of msgs.
+func (msgs Messages) AgyHookHint() string {
+	return Catalog.Format(msgs.locale, "agyHookHint", nil)
+}
+
+// AgyHookInstalled says "Open a new terminal tab and start agy to apply."
+// in the language the app shows.
+func AgyHookInstalled() string {
+	return i18n.Say(func(l string) string { return In(l).AgyHookInstalled() })
+}
+
+// AgyHookInstalled says "Open a new terminal tab and start agy to apply."
+// in the language of msgs.
+func (msgs Messages) AgyHookInstalled() string {
+	return Catalog.Format(msgs.locale, "agyHookInstalled", nil)
+}
+
+// AgyHookRemoved says "Hook removed. Restart agy to apply."
+// in the language the app shows.
+func AgyHookRemoved() string {
+	return i18n.Say(func(l string) string { return In(l).AgyHookRemoved() })
+}
+
+// AgyHookRemoved says "Hook removed. Restart agy to apply."
+// in the language of msgs.
+func (msgs Messages) AgyHookRemoved() string {
+	return Catalog.Format(msgs.locale, "agyHookRemoved", nil)
+}
+
 // MergeBlockAction says "Conflict %d · %s"
 // in the language the app shows.
 func MergeBlockAction() string {

@@ -42,7 +42,9 @@ type projectTabState struct {
 }
 
 func newWindowHost(a *App, win *mygo.Window) *windowHost {
-	return &windowHost{win: win, settingsWindow: &settingsWindow{a: a}}
+	h := &windowHost{win: win}
+	h.settingsWindow = &settingsWindow{a: a, parent: h.dialogParent}
+	return h
 }
 
 func (h *windowHost) SetTitle(title string) {
@@ -132,9 +134,12 @@ func (h *windowHost) RefreshMenu() {
 
 // settingsWindow is an app's settings window, one at a time, its sidebar
 // over the desktop's material, as macOS's System Settings, and the font
-// popover over it.
+// popover over it. Like IntelliJ's Settings dialog it opens centered over
+// the window in front and stays with it, in its full-screen space too,
+// and goes neither to a Space of its own nor to the Dock.
 type settingsWindow struct {
 	a              *App
+	parent         func() *mygo.Window
 	w, fontPopover *mygo.Window
 }
 
@@ -163,6 +168,9 @@ func (s *settingsWindow) OpenSettings() {
 		TitleBarHeight:       settingsBarHeight,
 		TrafficLightPosition: &mygo.Point{X: 20, Y: (settingsBarHeight - trafficLightSize) / 2},
 		Vibrancy:             mygo.VibrancySidebar,
+		Parent:               s.parent(),
+		DisableMinimize:      true,
+		DisableFullScreen:    true,
 		Content:              ui.View(a.settingsView),
 	})
 	current := s.w

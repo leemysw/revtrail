@@ -32,7 +32,7 @@ revtrail/
     ├── langserver/          #   单个语言服务器的生命周期、文档同步与诊断
     ├── lsp/                 #   LSP 客户端与 JSON-RPC、重构请求、位置编码换算
     ├── search/              #   ripgrep 文本搜索、文件列举与模糊排序
-    ├── terminalide/         #   把编辑器选区共享给终端里的 Claude Code / Codex；终端 shell 启动后接入项目的 Go / Python 环境
+    ├── terminalide/         #   把编辑器选区共享给终端里的 Claude Code / Codex / Antigravity CLI；终端 shell 启动后接入项目的 Go / Python 环境
     ├── tasks/               #   go build / go test 任务
     ├── tools/               #   托管 ripgrep / gopls / ty 的下载、构建与移除
     ├── workspace/           #   目录列举、排序、路径规范化、文件分类与项目树筛选

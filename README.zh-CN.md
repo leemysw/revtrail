@@ -87,7 +87,7 @@
 
 ### 终端、任务与 AI 编码代理
 - **内置终端** — 多标签，并可像 IntelliJ 一样分成左右或上下排列的标签组：`Cmd+D` / `Cmd+Shift+D` 或标签右键菜单的「Split Right」/「Split Down」在旁边新开终端，把标签拖到某组的边缘即在那一侧分出新组，拖到组中间或标签条上则并入该组；在输出与回滚记录中查找（`Cmd+F`）、滚轮/触控板滚动速度调节、失焦面板淡化，以及终端响铃/等待通知；可通过工具窗口选项或工具条按钮右键菜单的「移动到」，或把工具条按钮拖到右侧工具条，放到编辑区右侧，同时在下方打开 Git 工具窗口。`Cmd`+点击文件链接（打印出的路径、`file://` 超链接，或 Codex 输出的 `vscode://file/…` 等编辑器链接）会在 Revtrail 中打开并定位到对应行；项目内的目录会在项目视图中选中。
-- **AI 编码代理集成** — 一键启动 **Claude Code**、**Codex CLI** 与 **GitHub Copilot CLI**，并支持将编辑器当前选区实时共享给 Claude Code 与 Codex。
+- **AI 编码代理集成** — 一键启动 **Claude Code**、**Codex CLI**、**GitHub Copilot CLI** 与 **Antigravity CLI**，并支持将编辑器当前选区实时共享给 Claude Code、Codex 与 Antigravity CLI（后两者需在「设置 › 终端」中安装用户钩子）。
 - **Go 构建与测试任务** — 内置 `go build` / `go test` 任务运行与完成/失败系统通知。
 
 ### 原生外观与双语界面

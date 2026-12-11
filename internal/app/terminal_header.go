@@ -51,7 +51,7 @@ func terminalProfiles(configured string) (shells, agents []termProfile) {
 		seen[path] = true
 		shells = append(shells, termProfile{filepath.Base(path), []string{path}})
 	}
-	for _, tool := range []struct{ name, bin string }{{"Claude Code", "claude"}, {"Codex CLI", "codex"}, {"GitHub Copilot CLI", "copilot"}} {
+	for _, tool := range []struct{ name, bin string }{{"Claude Code", "claude"}, {"Codex CLI", "codex"}, {"GitHub Copilot CLI", "copilot"}, {"Antigravity CLI", "agy"}} {
 		if path, err := exec.LookPath(tool.bin); err == nil && filepath.IsAbs(path) {
 			agents = append(agents, termProfile{tool.name, []string{path}})
 		}

@@ -8,6 +8,7 @@ package app
 import (
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -308,6 +309,31 @@ func (a *App) terminalPane() {
 			}))
 		}
 	})
+	if runtime.GOOS != "windows" {
+		heading("Antigravity CLI")
+		card(func() {
+			labeled(locales.CodexSelection(), a.text(func() string {
+				if st.agyHookMessage != "" {
+					return st.agyHookMessage
+				}
+				return locales.AgyHookHint()
+			}))
+			for _, action := range []struct {
+				label   string
+				install bool
+			}{{locales.Install(), true}, {locales.MsgUninstall(), false}} {
+				ui.Button(action.label).Key("agy " + action.label).OnClick(a.do(func() {
+					if err := terminalide.ConfigureAgyHook(action.install); err != nil {
+						st.agyHookMessage = err.Error()
+					} else if action.install {
+						st.agyHookMessage = locales.AgyHookInstalled()
+					} else {
+						st.agyHookMessage = locales.AgyHookRemoved()
+					}
+				}))
+			}
+		})
+	}
 	heading(locales.MsgTypography())
 	a.fontPreview(true)
 	card(

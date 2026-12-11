@@ -1,5 +1,5 @@
 // INPUT: 编辑器的当前选区。
-// OUTPUT: Server：本机服务，向 Claude Code / Codex 提供选区。
+// OUTPUT: Server：本机服务，向 Claude Code / Codex / Antigravity CLI 提供选区。
 // POS: 终端代理与编辑器的连接。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -29,19 +29,19 @@ type Selection struct {
 }
 
 type Server struct {
-	Port       string
-	codexToken string
-	launchDir  string
-	http       *http.Server
-	lock       string
-	done       chan struct{}
-	closeOnce  sync.Once
-	mu         sync.Mutex
-	current    Selection
-	changed    chan struct{}
+	Port      string
+	hookToken string
+	launchDir string
+	http      *http.Server
+	lock      string
+	done      chan struct{}
+	closeOnce sync.Once
+	mu        sync.Mutex
+	current   Selection
+	changed   chan struct{}
 }
 
-// Start returns a working Codex bridge even if Claude discovery fails; in
+// Start returns a working hook bridge even if Claude discovery fails; in
 // that case the caller can report the error and still use the server.
 func Start(root string) (*Server, error) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -50,11 +50,15 @@ func Start(root string) (*Server, error) {
 	}
 	port := fmt.Sprint(listener.Addr().(*net.TCPAddr).Port)
 	token := rand.Text()
-	s := &Server{Port: port, codexToken: rand.Text(), done: make(chan struct{}), changed: make(chan struct{})}
+	s := &Server{Port: port, hookToken: rand.Text(), done: make(chan struct{}), changed: make(chan struct{})}
 	socket := websocket.Server{Handler: s.serve}
 	s.http = &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/codex/selection" {
+		switch r.URL.Path {
+		case "/codex/selection":
 			s.codexSelection(w, r)
+			return
+		case "/agy/selection":
+			s.agySelection(w, r)
 			return
 		}
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Claude-Code-Ide-Authorization")), []byte(token)) != 1 {
