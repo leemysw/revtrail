@@ -247,74 +247,79 @@ func (a *App) translateModal() {
 					})
 				})
 
-				// Translation output / unconfigured state
-				a.live(func() {
-					if tr.unconfigured {
-						ui.Column().Style(s.Width(s.Fill), s.Padding(12, 4), s.Gap(10), s.Align(s.Start)).Children(func() {
-							ui.Text(locales.TranslateConfigureHint()).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(13)), s.LineHeight(1.55), s.TextColor(pal.Text))
-							ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
-								ui.Button(locales.Cancel()).Style(s.Height(28), s.Radius(5)).OnClick(a.do(a.closeTranslate))
-								ui.PrimaryButton(locales.TranslateOpenSettings()).Style(s.Height(28), s.Radius(5)).OnClick(a.do(func() {
-									a.closeTranslate()
-									a.host.OpenSettings()
-									a.settingsGo("ai")
-									a.host.RefreshSettings()
-								}))
-							})
+				// Translation output / unconfigured state.
+				// Keep ScrollView outside the streaming a.live block so scrolling
+				// is never reset while tokens stream in.
+				a.when(func() bool { return tr.unconfigured }, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(12, 4), s.Gap(10), s.Align(s.Start)).Children(func() {
+						ui.Text(locales.TranslateConfigureHint()).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(13)), s.LineHeight(1.55), s.TextColor(pal.Text))
+						ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
+							ui.Button(locales.Cancel()).Style(s.Height(28), s.Radius(5)).OnClick(a.do(a.closeTranslate))
+							ui.PrimaryButton(locales.TranslateOpenSettings()).Style(s.Height(28), s.Radius(5)).OnClick(a.do(func() {
+								a.closeTranslate()
+								a.host.OpenSettings()
+								a.settingsGo("ai")
+								a.host.RefreshSettings()
+							}))
 						})
-						return
-					}
+					})
+				})
 
+				a.when(func() bool { return !tr.unconfigured }, func() {
 					ui.ScrollView().Style(
 						s.Width(s.Fill), s.MinHeight(72), s.MaxHeight(260), s.Radius(6),
 						s.Background(pal.Editor), s.BorderWidth(1), s.BorderColor(pal.Separator),
 					).Children(func() {
-						ui.Column().Style(s.Width(s.Fill), s.Padding(10, 12), s.Gap(8)).Selectable().Children(func() {
-							switch {
-							case tr.err != "":
-								ui.Text(tr.err).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(12)), s.LineHeight(1.5), s.TextColor(pal.Err))
-							case tr.result != "":
-								ui.Text(tr.result).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(13.5)), s.LineHeight(1.65), s.TextColor(pal.ReaderText))
-								if tr.loading {
-									ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						a.live(func() {
+							ui.Column().Style(s.Width(s.Fill), s.Padding(10, 12), s.Gap(8)).Selectable().Children(func() {
+								switch {
+								case tr.err != "":
+									ui.Text(tr.err).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(12)), s.LineHeight(1.5), s.TextColor(pal.Err))
+								case tr.result != "":
+									ui.Text(tr.result).Style(s.Width(s.Fill), s.FontSize(widget.FontSize(13.5)), s.LineHeight(1.65), s.TextColor(pal.ReaderText))
+									if tr.loading {
+										ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+											ui.Spinner()
+											ui.Text(locales.TranslateLoading()).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Muted))
+										})
+									}
+								case tr.loading:
+									ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 										ui.Spinner()
-										ui.Text(locales.TranslateLoading()).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Muted))
+										ui.Text(locales.TranslateLoading()).Style(s.FontSize(widget.FontSize(13)), s.TextColor(pal.Muted))
 									})
 								}
-							case tr.loading:
-								ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-									ui.Spinner()
-									ui.Text(locales.TranslateLoading()).Style(s.FontSize(widget.FontSize(13)), s.TextColor(pal.Muted))
-								})
-							}
+							})
 						})
 					})
 
 					// Footer actions
-					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-						if tr.saveNote != nil && tr.result != "" && !tr.loading {
-							noteLabel := locales.TranslateSaveAsNote()
-							if tr.savedNote {
-								noteLabel = locales.TranslateSavedNote()
+					a.live(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+							if tr.saveNote != nil && tr.result != "" && !tr.loading {
+								noteLabel := locales.TranslateSaveAsNote()
+								if tr.savedNote {
+									noteLabel = locales.TranslateSavedNote()
+								}
+								ui.Button(noteLabel).Disabled(tr.savedNote).Style(s.Height(28), s.Radius(5)).OnClick(a.do(func() {
+									tr.saveNote(tr.result)
+									tr.savedNote = true
+									a.note(locales.TranslateSavedNote(), false)
+								}))
 							}
-							ui.Button(noteLabel).Disabled(tr.savedNote).Style(s.Height(28), s.Radius(5)).OnClick(a.do(func() {
-								tr.saveNote(tr.result)
-								tr.savedNote = true
-								a.note(locales.TranslateSavedNote(), false)
+							ui.Box().Style(s.Grow(1))
+							ui.Button(locales.Retry()).Disabled(tr.loading).Style(s.Height(28), s.Radius(5)).OnClick(a.do(func() {
+								a.runTranslate(tr)
 							}))
-						}
-						ui.Box().Style(s.Grow(1))
-						ui.Button(locales.Retry()).Disabled(tr.loading).Style(s.Height(28), s.Radius(5)).OnClick(a.do(func() {
-							a.runTranslate(tr)
-						}))
-						copyLabel := locales.TranslateCopy()
-						if tr.copied {
-							copyLabel = locales.TranslateCopied()
-						}
-						ui.PrimaryButton(copyLabel).Disabled(tr.result == "").Style(s.Height(28), s.Radius(5)).OnClick(a.do(func() {
-							a.services.WriteClipboard(tr.result)
-							tr.copied = true
-						}))
+							copyLabel := locales.TranslateCopy()
+							if tr.copied {
+								copyLabel = locales.TranslateCopied()
+							}
+							ui.PrimaryButton(copyLabel).Disabled(tr.result == "").Style(s.Height(28), s.Radius(5)).OnClick(a.do(func() {
+								a.services.WriteClipboard(tr.result)
+								tr.copied = true
+							}))
+						})
 					})
 				})
 			})

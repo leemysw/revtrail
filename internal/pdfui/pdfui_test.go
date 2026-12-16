@@ -81,11 +81,94 @@ func TestPDFReloadKeepsStaleBitmapUntilNewRender(t *testing.T) {
 	defer st.Close()
 
 	oldBmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 10, 10)))
-	st.pageBmps[0].Set(oldBmp)
+	st.setPageBitmap(0, oldBmp)
 
 	// Reload replaces the native document without blanking out the existing bitmap.
 	st.Reload(&fakePDFDoc{pages: 2, w: 612, h: 792})
 	if got := st.PageBitmap(0); got != oldBmp {
 		t.Fatalf("Reload cleared visible page bitmap before new render finished: got %v, want %v", got, oldBmp)
+	}
+}
+
+func TestPDFEvictReleasesOffscreenPageBitmaps(t *testing.T) {
+	const totalPages = 60
+	st := NewState("/tmp/long-book.pdf", &fakePDFDoc{pages: totalPages, w: 612, h: 792})
+	defer st.Close()
+	st.ensureLayout(800, 1.0, false)
+
+	// Run host.Post callbacks synchronously on a channel drained after each scroll step
+	// so every async RenderPage finishes deterministically without races.
+	posted := make(chan func(), 256)
+	host := Host{
+		Post: func(fn func()) { posted <- fn },
+	}
+	drain := func(want int) {
+		for range want {
+			fn := <-posted
+			fn()
+		}
+	}
+
+	// Simulate scrolling through all 60 pages in 3-page viewports.
+	for start := 0; start < totalPages; start += 3 {
+		end := min(totalPages-1, start+2)
+		st.requestPagesInRange(start, end, host)
+		spawned := 0
+		for _, cp := range st.cache {
+			if cp.loading {
+				spawned++
+			}
+		}
+		drain(spawned)
+	}
+
+	// Currently visible pages at the end must still have bitmaps.
+	for p := totalPages - 3; p < totalPages; p++ {
+		if st.PageBitmap(p) == nil {
+			t.Fatalf("visible page %d bitmap was unexpectedly evicted", p)
+		}
+	}
+	// Early off-screen pages must have released their bitmaps so memory stays bounded.
+	for p := 0; p < 30; p++ {
+		if st.PageBitmap(p) != nil {
+			t.Fatalf("off-screen page %d still retains bitmap after eviction", p)
+		}
+	}
+	liveCount := 0
+	for p := range totalPages {
+		if st.PageBitmap(p) != nil {
+			liveCount++
+		}
+	}
+	if liveCount > maxCachedPages {
+		t.Fatalf("live page bitmaps = %d, exceeds maxCachedPages (%d)", liveCount, maxCachedPages)
+	}
+
+	// Close must release all remaining bitmaps immediately.
+	st.Close()
+	for p := range totalPages {
+		if st.PageBitmap(p) != nil {
+			t.Fatalf("page %d still retains bitmap after Close", p)
+		}
+	}
+}
+
+func TestPDFOverlayRepaintIsScopedToAffectedPages(t *testing.T) {
+	st := NewState("/tmp/big-overlay.pdf", &fakePDFDoc{pages: 200, w: 612, h: 792})
+	defer st.Close()
+
+	// Selecting text on page 42 must only dirty page 42's overlay, not all 200 pages.
+	st.setSelection(42, platform.PDFSelection{
+		Text:  "sample",
+		Rects: []platform.PDFRect{{X: 0.1, Y: 0.2, W: 0.3, H: 0.02}},
+	})
+	for p := range 200 {
+		got := st.pageOverlayRev[p].Peek()
+		if p == 42 && got == 0 {
+			t.Fatal("expected page 42 overlay revision to increment on selection")
+		}
+		if p != 42 && got != 0 {
+			t.Fatalf("unrelated page %d overlay revision changed to %d", p, got)
+		}
 	}
 }

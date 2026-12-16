@@ -95,12 +95,16 @@ type State struct {
 	anchorPage  int
 	anchorFrac  float64
 
-	// Per-page bitmap signals avoid rebuilding or scanning all pages on scroll/render.
-	pageBmps  []*ui.Signal[*ui.Bitmap]
-	cache     map[renderKey]*cachedPage
-	useClock  uint64
-	layoutRev *ui.Signal[uint64]
-	lastHost  Host
+	// Per-page bitmap and overlay signals avoid rebuilding or repainting all pages on scroll/render/drag.
+	pageBmps       []*ui.Signal[*ui.Bitmap]
+	pageOverlayRev []*ui.Signal[uint64]
+	livePages      map[int]struct{} // pages whose pageBmps[p] is currently non-nil (bounded by O(maxCachedPages))
+	visLo          int
+	visHi          int
+	cache          map[renderKey]*cachedPage
+	useClock       uint64
+	layoutRev      *ui.Signal[uint64]
+	lastHost       Host
 
 	// Pointer drag selection state.
 	dragging bool
@@ -117,6 +121,7 @@ type State struct {
 	findHits  []platform.PDFSearchHit
 	findIdx   *ui.Signal[int]
 	findRev   *ui.Signal[uint64]
+	findGen   uint64
 
 	// Persistent highlights and notes.
 	annots       []annotations.Entry
@@ -134,6 +139,7 @@ func NewState(path string, doc platform.PDFDoc) *State {
 	n := doc.PageCount()
 	pages := make([]pageDim, n)
 	bmps := make([]*ui.Signal[*ui.Bitmap], n)
+	ovRevs := make([]*ui.Signal[uint64], n)
 	for i := range n {
 		w, h := doc.PageSize(i)
 		if w <= 0 || h <= 0 {
@@ -141,36 +147,39 @@ func NewState(path string, doc platform.PDFDoc) *State {
 		}
 		pages[i] = pageDim{w: w, h: h}
 		bmps[i] = ui.NewSignal[*ui.Bitmap](nil)
+		ovRevs[i] = ui.NewSignal[uint64](0)
 	}
 	entries, _ := annotations.Load(path)
 	st := &State{
-		path:         path,
-		doc:          doc,
-		docGen:       1,
-		pages:        pages,
-		zoom:         ui.NewSignal(1.0),
-		fitWidth:     ui.NewSignal(true),
-		darkRead:     ui.NewSignal(false),
-		viewW:        ui.NewSignal[float32](800),
-		viewH:        ui.NewSignal[float32](600),
-		curPage:      ui.NewSignal(0),
-		scroll:       ui.NewScrollState(),
-		pageBmps:     bmps,
-		pageEls:      make([]ui.Element, n),
-		cache:        map[renderKey]*cachedPage{},
-		layoutRev:    ui.NewSignal[uint64](0),
-		selPage:      -1,
-		selRev:       ui.NewSignal[uint64](0),
-		findOpen:     ui.NewSignal(false),
-		findQuery:    ui.NewSignal(""),
-		findIdx:      ui.NewSignal(0),
-		findRev:      ui.NewSignal[uint64](0),
-		annots:       entries,
-		annotsRev:    ui.NewSignal[uint64](0),
-		annotSidebar: ui.NewSignal(len(entries) > 0),
-		annotFilter:  ui.NewSignal(annotations.Color("")),
-		annotFocused: ui.NewSignal(""),
-		annotEditor:  ui.NewSignal[*annotui.EditorState](nil),
+		path:           path,
+		doc:            doc,
+		docGen:         1,
+		pages:          pages,
+		zoom:           ui.NewSignal(1.0),
+		fitWidth:       ui.NewSignal(true),
+		darkRead:       ui.NewSignal(false),
+		viewW:          ui.NewSignal[float32](800),
+		viewH:          ui.NewSignal[float32](600),
+		curPage:        ui.NewSignal(0),
+		scroll:         ui.NewScrollState(),
+		pageBmps:       bmps,
+		pageOverlayRev: ovRevs,
+		livePages:      map[int]struct{}{},
+		pageEls:        make([]ui.Element, n),
+		cache:          map[renderKey]*cachedPage{},
+		layoutRev:      ui.NewSignal[uint64](0),
+		selPage:        -1,
+		selRev:         ui.NewSignal[uint64](0),
+		findOpen:       ui.NewSignal(false),
+		findQuery:      ui.NewSignal(""),
+		findIdx:        ui.NewSignal(0),
+		findRev:        ui.NewSignal[uint64](0),
+		annots:         entries,
+		annotsRev:      ui.NewSignal[uint64](0),
+		annotSidebar:   ui.NewSignal(len(entries) > 0),
+		annotFilter:    ui.NewSignal(annotations.Color("")),
+		annotFocused:   ui.NewSignal(""),
+		annotEditor:    ui.NewSignal[*annotui.EditorState](nil),
 	}
 	st.ensureLayout(800, 1.0, true)
 	return st
@@ -189,6 +198,7 @@ func (st *State) Reload(doc platform.PDFDoc) {
 	n := doc.PageCount()
 	pages := make([]pageDim, n)
 	bmps := make([]*ui.Signal[*ui.Bitmap], n)
+	ovRevs := make([]*ui.Signal[uint64], n)
 	for i := range n {
 		w, h := doc.PageSize(i)
 		if w <= 0 || h <= 0 {
@@ -201,14 +211,22 @@ func (st *State) Reload(doc platform.PDFDoc) {
 		} else {
 			bmps[i] = ui.NewSignal[*ui.Bitmap](nil)
 		}
+		if i < len(st.pageOverlayRev) {
+			ovRevs[i] = st.pageOverlayRev[i]
+		} else {
+			ovRevs[i] = ui.NewSignal[uint64](0)
+		}
+	}
+	for i := n; i < len(st.pageBmps); i++ {
+		st.pageBmps[i].Set(nil)
+		delete(st.livePages, i)
 	}
 	st.pages = pages
 	st.pageBmps = bmps
+	st.pageOverlayRev = ovRevs
 	st.pageEls = make([]ui.Element, n)
 	st.layoutN = -1 // force layout recalculation
-	st.sel = platform.PDFSelection{}
-	st.selPage = -1
-	st.selRev.Set(st.selRev.Peek() + 1)
+	st.setSelection(-1, platform.PDFSelection{})
 	if old != nil {
 		old.Close()
 	}
@@ -225,6 +243,12 @@ func (st *State) Close() {
 		return
 	}
 	st.closed = true
+	for p := range st.livePages {
+		if p < len(st.pageBmps) {
+			st.pageBmps[p].Set(nil)
+		}
+	}
+	st.livePages = nil
 	st.cache = nil
 	if st.doc != nil {
 		st.doc.Close()
@@ -442,19 +466,66 @@ func (st *State) scrollToPage(page int, normY float64) {
 	st.scrollEl.ScrollTo(0, targetY, ui.Smooth)
 }
 
+func (st *State) setPageBitmap(page int, bmp *ui.Bitmap) {
+	if page < 0 || page >= len(st.pageBmps) {
+		return
+	}
+	if st.pageBmps[page].Peek() != bmp {
+		st.pageBmps[page].Set(bmp)
+	}
+	if bmp != nil {
+		st.livePages[page] = struct{}{}
+	} else {
+		delete(st.livePages, page)
+	}
+}
+
+func (st *State) bitmapStillCached(page int, bmp *ui.Bitmap) bool {
+	if bmp == nil {
+		return false
+	}
+	for k, cp := range st.cache {
+		if k.page == page && cp.bmp == bmp {
+			return true
+		}
+	}
+	return false
+}
+
+func (st *State) releaseOffscreenBitmaps(visLo, visHi int) {
+	for p := range st.livePages {
+		if p >= visLo && p <= visHi {
+			continue
+		}
+		if p >= len(st.pageBmps) || !st.bitmapStillCached(p, st.pageBmps[p].Peek()) {
+			st.setPageBitmap(p, nil)
+		}
+	}
+}
+
 func (st *State) requestVisiblePages(host Host) {
 	if st.closed || st.doc == nil || len(st.pages) == 0 {
 		return
 	}
 	st.ensureLayout(st.viewW.Peek(), st.zoom.Peek(), st.fitWidth.Peek())
 	lo, hi := st.VisiblePageRange(st.scroll.Y(), st.viewH.Peek())
-	dark := st.darkRead.Peek()
-	for p := lo; p <= hi; p++ {
-		st.ensurePageRendered(p, st.pageScales[p], dark, host)
-	}
+	st.requestPagesInRange(lo, hi, host)
 }
 
-func (st *State) ensurePageRendered(page int, scale float64, dark bool, host Host) {
+func (st *State) requestPagesInRange(lo, hi int, host Host) {
+	if st.closed || st.doc == nil || len(st.pages) == 0 {
+		return
+	}
+	st.visLo, st.visHi = lo, hi
+	dark := st.darkRead.Peek()
+	for p := lo; p <= hi; p++ {
+		st.ensurePageRendered(p, st.pageScales[p], dark, lo, hi, host)
+	}
+	st.evictCache(lo, hi)
+	st.releaseOffscreenBitmaps(lo, hi)
+}
+
+func (st *State) ensurePageRendered(page int, scale float64, dark bool, visLo, visHi int, host Host) {
 	if st.closed || st.doc == nil || page < 0 || page >= len(st.pageBmps) {
 		return
 	}
@@ -465,15 +536,15 @@ func (st *State) ensurePageRendered(page int, scale float64, dark bool, host Hos
 	if cp, ok := st.cache[key]; ok {
 		st.useClock++
 		cp.lastUsed = st.useClock
-		if cp.bmp != nil && st.pageBmps[page].Peek() != cp.bmp {
-			st.pageBmps[page].Set(cp.bmp)
+		if cp.bmp != nil {
+			st.setPageBitmap(page, cp.bmp)
 		}
 		return
 	}
 	st.useClock++
 	cp := &cachedPage{loading: true, lastUsed: st.useClock}
 	st.cache[key] = cp
-	st.evictCache()
+	st.evictCache(visLo, visHi)
 	doc := st.doc
 	go func() {
 		img, err := doc.RenderPage(page, renderScale, dark)
@@ -489,8 +560,8 @@ func (st *State) ensurePageRendered(page int, scale float64, dark bool, host Hos
 				if cur, ok := st.cache[key]; ok && cur == cp {
 					cur.loading = false
 					cur.bmp = bmp
-					if page < len(st.pageBmps) && bmp != nil {
-						st.pageBmps[page].Set(bmp)
+					if bmp != nil {
+						st.setPageBitmap(page, bmp)
 					}
 					// Drop stale generations for this page once the fresh bitmap is shown.
 					for k := range st.cache {
@@ -498,27 +569,40 @@ func (st *State) ensurePageRendered(page int, scale float64, dark bool, host Hos
 							delete(st.cache, k)
 						}
 					}
+					st.evictCache(st.visLo, st.visHi)
+					st.releaseOffscreenBitmaps(st.visLo, st.visHi)
 				}
 			})
 		}
 	}()
 }
 
-func (st *State) evictCache() {
+func (st *State) evictCache(visLo, visHi int) {
 	if len(st.cache) <= maxCachedPages {
 		return
 	}
 	type item struct {
-		k    renderKey
-		used uint64
+		k       renderKey
+		used    uint64
+		visible bool
 	}
 	items := make([]item, 0, len(st.cache))
 	for k, cp := range st.cache {
 		if !cp.loading {
-			items = append(items, item{k: k, used: cp.lastUsed})
+			items = append(items, item{
+				k:       k,
+				used:    cp.lastUsed,
+				visible: k.page >= visLo && k.page <= visHi,
+			})
 		}
 	}
 	slices.SortFunc(items, func(a, b item) int {
+		if a.visible != b.visible {
+			if !a.visible {
+				return -1 // evict off-screen pages first
+			}
+			return 1
+		}
 		if a.used < b.used {
 			return -1
 		}
@@ -529,14 +613,82 @@ func (st *State) evictCache() {
 	})
 	drop := len(st.cache) - maxCachedPages
 	for i := 0; i < drop && i < len(items); i++ {
-		delete(st.cache, items[i].k)
+		k := items[i].k
+		delete(st.cache, k)
+		if (k.page < visLo || k.page > visHi) && k.page < len(st.pageBmps) {
+			if !st.bitmapStillCached(k.page, st.pageBmps[k.page].Peek()) {
+				st.setPageBitmap(k.page, nil)
+			}
+		}
 	}
 }
 
-func (st *State) saveAnnotations(entries []annotations.Entry) {
+func (st *State) dirtyOverlay(pages ...int) {
+	for _, p := range pages {
+		if p >= 0 && p < len(st.pageOverlayRev) {
+			st.pageOverlayRev[p].Set(st.pageOverlayRev[p].Peek() + 1)
+		}
+	}
+}
+
+func (st *State) dirtyHitPages(hits []platform.PDFSearchHit) {
+	seen := map[int]struct{}{}
+	for _, h := range hits {
+		if _, ok := seen[h.Page]; !ok {
+			seen[h.Page] = struct{}{}
+			st.dirtyOverlay(h.Page)
+		}
+	}
+}
+
+func (st *State) setSelection(page int, sel platform.PDFSelection) {
+	oldPage := st.selPage
+	st.selPage = page
+	st.sel = sel
+	st.selRev.Set(st.selRev.Peek() + 1)
+	if oldPage >= 0 && oldPage != page {
+		st.dirtyOverlay(oldPage)
+	}
+	if page >= 0 {
+		st.dirtyOverlay(page)
+	}
+}
+
+func (st *State) annotationPage(id string) int {
+	if id == "" {
+		return -1
+	}
+	for _, e := range st.annots {
+		if e.ID == id {
+			return e.Page
+		}
+	}
+	return -1
+}
+
+func (st *State) setFocusedAnnotation(id string) {
+	oldID := st.annotFocused.Peek()
+	if oldID == id {
+		return
+	}
+	oldPage := st.annotationPage(oldID)
+	newPage := st.annotationPage(id)
+	st.annotFocused.Set(id)
+	if oldPage >= 0 && oldPage != newPage {
+		st.dirtyOverlay(oldPage)
+	}
+	if newPage >= 0 {
+		st.dirtyOverlay(newPage)
+	}
+}
+
+func (st *State) saveAnnotations(entries []annotations.Entry, affectedPage int) {
 	annotations.SortEntries(entries)
 	st.annots = entries
 	st.annotsRev.Set(st.annotsRev.Peek() + 1)
+	if affectedPage >= 0 {
+		st.dirtyOverlay(affectedPage)
+	}
 	_ = annotations.Save(st.path, entries)
 }
 
@@ -562,11 +714,9 @@ func (st *State) addAnnotation(page int, sel platform.PDFSelection, color annota
 	}
 	cur := append([]annotations.Entry(nil), st.annots...)
 	cur = append(cur, entry)
-	st.saveAnnotations(cur)
-	st.annotFocused.Set(entry.ID)
-	st.sel = platform.PDFSelection{}
-	st.selPage = -1
-	st.selRev.Set(st.selRev.Peek() + 1)
+	st.saveAnnotations(cur, page)
+	st.setFocusedAnnotation(entry.ID)
+	st.setSelection(-1, platform.PDFSelection{})
 	if entry.Note != "" {
 		st.annotSidebar.Set(true)
 	}
@@ -574,25 +724,28 @@ func (st *State) addAnnotation(page int, sel platform.PDFSelection, color annota
 
 func (st *State) updateAnnotation(id string, color annotations.Color, note string) {
 	cur := append([]annotations.Entry(nil), st.annots...)
+	page := -1
 	for i := range cur {
 		if cur[i].ID == id {
 			cur[i].Color = annotations.NormalizeColor(color)
 			cur[i].Note = strings.TrimSpace(note)
 			cur[i].UpdatedAt = time.Now().UTC()
+			page = cur[i].Page
 			break
 		}
 	}
-	st.saveAnnotations(cur)
+	st.saveAnnotations(cur, page)
 }
 
 func (st *State) deleteAnnotation(id string) {
+	page := st.annotationPage(id)
 	cur := slices.DeleteFunc(append([]annotations.Entry(nil), st.annots...), func(e annotations.Entry) bool {
 		return e.ID == id
 	})
 	if st.annotFocused.Peek() == id {
 		st.annotFocused.Set("")
 	}
-	st.saveAnnotations(cur)
+	st.saveAnnotations(cur, page)
 }
 
 func (st *State) hitAnnotation(page int, nx, ny float64) (annotations.Entry, bool) {
@@ -610,18 +763,15 @@ func (st *State) hitAnnotation(page int, nx, ny float64) (annotations.Entry, boo
 	return annotations.Entry{}, false
 }
 
-func (st *State) runFind(query string) {
-	if st.doc == nil || strings.TrimSpace(query) == "" {
-		st.findHits = nil
-		st.findIdx.Set(0)
-		st.findRev.Set(st.findRev.Peek() + 1)
-		return
-	}
-	st.findHits = st.doc.Find(query)
+func (st *State) applyFindHits(hits []platform.PDFSearchHit) {
+	oldHits := st.findHits
+	st.findHits = hits
 	st.findIdx.Set(0)
 	st.findRev.Set(st.findRev.Peek() + 1)
-	if len(st.findHits) > 0 {
-		h := st.findHits[0]
+	st.dirtyHitPages(oldHits)
+	st.dirtyHitPages(hits)
+	if len(hits) > 0 {
+		h := hits[0]
 		y := 0.0
 		if len(h.Rects) > 0 {
 			y = h.Rects[0].Y
@@ -630,13 +780,53 @@ func (st *State) runFind(query string) {
 	}
 }
 
+func (st *State) closeFind() {
+	st.findGen++
+	st.findOpen.Set(false)
+	oldHits := st.findHits
+	st.findHits = nil
+	st.findIdx.Set(0)
+	st.findRev.Set(st.findRev.Peek() + 1)
+	st.dirtyHitPages(oldHits)
+}
+
+func (st *State) runFind(query string) {
+	st.findGen++
+	gen := st.findGen
+	if st.doc == nil || strings.TrimSpace(query) == "" {
+		st.applyFindHits(nil)
+		return
+	}
+	doc := st.doc
+	docGen := st.docGen
+	post := st.lastHost.Post
+	if post == nil {
+		st.applyFindHits(doc.Find(query))
+		return
+	}
+	go func() {
+		hits := doc.Find(query)
+		post(func() {
+			if st.closed || st.doc != doc || st.docGen != docGen || st.findGen != gen {
+				return
+			}
+			st.applyFindHits(hits)
+		})
+	}()
+}
+
 func (st *State) stepFind(delta int) {
 	if len(st.findHits) == 0 {
 		return
 	}
-	idx := (st.findIdx.Peek() + delta + len(st.findHits)) % len(st.findHits)
+	oldIdx := st.findIdx.Peek()
+	idx := (oldIdx + delta + len(st.findHits)) % len(st.findHits)
 	st.findIdx.Set(idx)
+	if oldIdx >= 0 && oldIdx < len(st.findHits) {
+		st.dirtyOverlay(st.findHits[oldIdx].Page)
+	}
 	h := st.findHits[idx]
+	st.dirtyOverlay(h.Page)
 	y := 0.0
 	if len(h.Rects) > 0 {
 		y = h.Rects[0].Y
@@ -710,7 +900,7 @@ func View(st *State, host Host, onFocus func(el ui.Element)) {
 						st.annotFilter,
 						focused,
 						func(e annotations.Entry) {
-							st.annotFocused.Set(e.ID)
+							st.setFocusedAnnotation(e.ID)
 							y := 0.0
 							if len(e.Rects) > 0 {
 								y = e.Rects[0].Y
@@ -718,7 +908,7 @@ func View(st *State, host Host, onFocus func(el ui.Element)) {
 							st.scrollToPage(e.Page, y)
 						},
 						func(e annotations.Entry) {
-							st.annotFocused.Set(e.ID)
+							st.setFocusedAnnotation(e.ID)
 							st.annotEditor.Set(annotui.NewEditorState(e.ID, e.Quote, e.Color, e.Note))
 						},
 						func(e annotations.Entry) {
@@ -905,7 +1095,11 @@ func (st *State) toolbar(host Host) {
 		darkBtn.OnClick(func() { st.darkRead.Set(!st.darkRead.Peek()) })
 
 		widget.IconButton(glyph.Search, locales.PdfFind(), locales.PdfFind(), false).OnClick(func() {
-			st.findOpen.Set(!st.findOpen.Peek())
+			if st.findOpen.Peek() {
+				st.closeFind()
+			} else {
+				st.findOpen.Set(true)
+			}
 		})
 
 		ui.Box().Style(s.Grow(1))
@@ -953,11 +1147,7 @@ func (st *State) findBar() {
 		glyph.Draw(glyph.Search, 14, pal.Muted)
 		in := ui.TextInput(st.findQuery).Placeholder(locales.PdfFindPlaceholder()).OnSubmit(func() { st.stepFind(1) })
 		in.Label(locales.PdfFind()).AutoFocus().Style(s.Width(240), s.Height(24), s.FontSize(widget.FontSize(12)))
-		in.OnShortcut(0, ui.KeyEscape, func() {
-			st.findOpen.Set(false)
-			st.findHits = nil
-			st.findRev.Set(st.findRev.Peek() + 1)
-		})
+		in.OnShortcut(0, ui.KeyEscape, func() { st.closeFind() })
 		ui.Watch(st.findQuery.Get, func(q, _ string) {
 			st.runFind(q)
 		})
@@ -979,11 +1169,7 @@ func (st *State) findBar() {
 			s.Hover(s.Background(pal.Pill)),
 		)
 		closeBtn.Children(func() { glyph.Draw(glyph.CloseSmall, 14, pal.Muted) })
-		closeBtn.OnClick(func() {
-			st.findOpen.Set(false)
-			st.findHits = nil
-			st.findRev.Set(st.findRev.Peek() + 1)
-		})
+		closeBtn.OnClick(func() { st.closeFind() })
 	})
 }
 
@@ -1052,26 +1238,23 @@ func (st *State) pagesColumn(host Host) {
 							sel := st.doc.SelectWord(p, nx, ny)
 							st.dragging = false
 							if len(sel.Rects) > 0 {
-								st.selPage, st.sel = p, sel
+								st.setSelection(p, sel)
 							} else {
-								st.selPage, st.sel = -1, platform.PDFSelection{}
+								st.setSelection(-1, platform.PDFSelection{})
 							}
-							st.selRev.Set(st.selRev.Peek() + 1)
 							return
 						}
 						if entry, hit := st.hitAnnotation(p, nx, ny); hit {
 							st.dragging = false
-							st.selPage, st.sel = -1, platform.PDFSelection{}
-							st.selRev.Set(st.selRev.Peek() + 1)
-							st.annotFocused.Set(entry.ID)
+							st.setSelection(-1, platform.PDFSelection{})
+							st.setFocusedAnnotation(entry.ID)
 							st.annotEditor.Set(annotui.NewEditorState(entry.ID, entry.Quote, entry.Color, entry.Note))
 							return
 						}
 						st.dragging = true
 						st.dragPage = p
 						st.dragX0, st.dragY0 = nx, ny
-						st.selPage, st.sel = -1, platform.PDFSelection{}
-						st.selRev.Set(st.selRev.Peek() + 1)
+						st.setSelection(-1, platform.PDFSelection{})
 					case ui.PointerMove:
 						if !st.dragging || st.dragPage != p {
 							return
@@ -1080,8 +1263,7 @@ func (st *State) pagesColumn(host Host) {
 							return
 						}
 						sel := st.doc.SelectRange(p, st.dragX0, st.dragY0, nx, ny)
-						st.selPage, st.sel = p, sel
-						st.selRev.Set(st.selRev.Peek() + 1)
+						st.setSelection(p, sel)
 					case ui.PointerRelease, ui.PointerCancel:
 						if !st.dragging || st.dragPage != p {
 							return
@@ -1090,12 +1272,13 @@ func (st *State) pagesColumn(host Host) {
 						if math.Hypot(nx-st.dragX0, ny-st.dragY0) >= 0.004 {
 							sel := st.doc.SelectRange(p, st.dragX0, st.dragY0, nx, ny)
 							if len(sel.Rects) > 0 {
-								st.selPage, st.sel = p, sel
+								st.setSelection(p, sel)
 							} else {
-								st.selPage, st.sel = -1, platform.PDFSelection{}
+								st.setSelection(-1, platform.PDFSelection{})
 							}
+						} else {
+							st.setSelection(-1, platform.PDFSelection{})
 						}
-						st.selRev.Set(st.selRev.Peek() + 1)
 					}
 				})
 				pageCard.Children(func() {
@@ -1106,14 +1289,11 @@ func (st *State) pagesColumn(host Host) {
 							ui.Image(bmp).Fit(ui.Contain).Style(s.Width(pw), s.Height(ph))
 						}
 					})
-					// Overlay layer: saved highlighter marks, search matches, and active drag selection.
+					// Overlay layer: subscribes ONLY to this page's overlay revision (O(1) repaint).
 					overlay := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).PassThrough(true)
+					ovSig := st.pageOverlayRev[p]
 					ui.Effect(func() {
-						_ = st.annotsRev.Get()
-						_ = st.selRev.Get()
-						_ = st.findRev.Get()
-						_ = st.annotFocused.Get()
-						_ = st.findIdx.Get()
+						_ = ovSig.Get()
 						overlay.Repaint()
 					})
 					overlay.Draw(func(painter *ui.Painter, r ui.Rect) {

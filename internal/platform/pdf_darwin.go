@@ -61,32 +61,30 @@ var (
 	autoreleasePoolPush         func() uintptr
 	autoreleasePoolPop          func(uintptr)
 
-	selAlloc              objc.SEL
-	selRelease            objc.SEL
-	selStringWithUTF8     objc.SEL
-	selUTF8String         objc.SEL
-	selFileURLWithPath    objc.SEL
-	selInitWithURL        objc.SEL
-	selPageCount          objc.SEL
-	selPageAtIndex        objc.SEL
-	selIndexForPage       objc.SEL
-	selBoundsForBox       objc.SEL
-	selRotation           objc.SEL
-	selTransformContext   objc.SEL
-	selDrawWithBoxToCtx   objc.SEL
-	selSelectionFromTo    objc.SEL
-	selSelectionForWord   objc.SEL
-	selSelectionsByLine   objc.SEL
-	selBoundsForPage      objc.SEL
-	selString             objc.SEL
-	selCount              objc.SEL
-	selObjectAtIndex      objc.SEL
-	selFindStringOptions  objc.SEL
-	selPages              objc.SEL
-	selRespondsToSelector objc.SEL
-	clsNSString           objc.Class
-	clsNSURL              objc.Class
-	clsPDFDocument        objc.Class
+	selAlloc             objc.SEL
+	selRelease           objc.SEL
+	selStringWithUTF8    objc.SEL
+	selUTF8String        objc.SEL
+	selFileURLWithPath   objc.SEL
+	selInitWithURL       objc.SEL
+	selPageCount         objc.SEL
+	selPageAtIndex       objc.SEL
+	selIndexForPage      objc.SEL
+	selBoundsForBox      objc.SEL
+	selRotation          objc.SEL
+	selDrawWithBoxToCtx  objc.SEL
+	selSelectionFromTo   objc.SEL
+	selSelectionForWord  objc.SEL
+	selSelectionsByLine  objc.SEL
+	selBoundsForPage     objc.SEL
+	selString            objc.SEL
+	selCount             objc.SEL
+	selObjectAtIndex     objc.SEL
+	selFindStringOptions objc.SEL
+	selPages             objc.SEL
+	clsNSString          objc.Class
+	clsNSURL             objc.Class
+	clsPDFDocument       objc.Class
 )
 
 func initPDFKit() error {
@@ -135,7 +133,6 @@ func initPDFKit() error {
 		selIndexForPage = objc.RegisterName("indexForPage:")
 		selBoundsForBox = objc.RegisterName("boundsForBox:")
 		selRotation = objc.RegisterName("rotation")
-		selTransformContext = objc.RegisterName("transformContext:forBox:")
 		selDrawWithBoxToCtx = objc.RegisterName("drawWithBox:toContext:")
 		selSelectionFromTo = objc.RegisterName("selectionFromPoint:toPoint:")
 		selSelectionForWord = objc.RegisterName("selectionForWordAtPoint:")
@@ -146,7 +143,6 @@ func initPDFKit() error {
 		selObjectAtIndex = objc.RegisterName("objectAtIndex:")
 		selFindStringOptions = objc.RegisterName("findString:withOptions:")
 		selPages = objc.RegisterName("pages")
-		selRespondsToSelector = objc.RegisterName("respondsToSelector:")
 	})
 	return pdfKitErr
 }
@@ -296,9 +292,9 @@ func (d *macPDFDoc) RenderPage(page int, scale float64, invertDark bool) (*image
 		cgContextSetShouldAntialias(ctx, true)
 		cgContextSetSmoothFonts(ctx, true)
 		cgContextScaleCTM(ctx, scale, scale)
-		if objc.Send[bool](p, selRespondsToSelector, selTransformContext) {
-			p.Send(selTransformContext, ctx, m.boxKind)
-		}
+		// drawWithBox:toContext: already applies box origin and page rotation
+		// to ctx; calling transformContext:forBox: beforehand would double-rotate
+		// rotated pages off-canvas.
 		p.Send(selDrawWithBoxToCtx, m.boxKind, ctx)
 	})
 	if renderErr != nil {

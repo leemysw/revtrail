@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func buildTestPDF(text string) []byte {
+func buildTestPDF(text string, rotate int) []byte {
 	var b strings.Builder
 	b.WriteString("%PDF-1.4\n")
 	var offsets [6]int
@@ -21,7 +21,11 @@ func buildTestPDF(text string) []byte {
 	stream := fmt.Sprintf("BT /F1 24 Tf 72 700 Td (%s) Tj ET", text)
 	writeObj(1, "<< /Type /Catalog /Pages 2 0 R >>")
 	writeObj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-	writeObj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>")
+	rotStr := ""
+	if rotate != 0 {
+		rotStr = fmt.Sprintf(" /Rotate %d", rotate)
+	}
+	writeObj(3, fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]%s /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>", rotStr))
 	writeObj(4, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream))
 	writeObj(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
 	xref := b.Len()
@@ -35,7 +39,7 @@ func buildTestPDF(text string) []byte {
 
 func TestOpenRenderSelectAndFindPDF(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sample.pdf")
-	if err := os.WriteFile(path, buildTestPDF("Hello Revtrail PDF"), 0o644); err != nil {
+	if err := os.WriteFile(path, buildTestPDF("Hello Revtrail PDF", 0), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -91,5 +95,34 @@ func TestOpenRenderSelectAndFindPDF(t *testing.T) {
 	sel := doc.SelectRange(0, r.X, r.Y+r.H/2, r.X+r.W, r.Y+r.H/2)
 	if !strings.Contains(sel.Text, "Revtrail") || len(sel.Rects) == 0 {
 		t.Fatalf("SelectRange = %+v, want text containing Revtrail with rects", sel)
+	}
+}
+
+func TestRotatedPDFRenderNotBlank(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rot90.pdf")
+	if err := os.WriteFile(path, buildTestPDF("Rotated Page", 90), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := OpenPDF(path)
+	if err != nil {
+		t.Fatalf("OpenPDF rot90 failed: %v", err)
+	}
+	defer doc.Close()
+	w, h := doc.PageSize(0)
+	if w != 792 || h != 612 {
+		t.Fatalf("rotated PageSize = (%v, %v), want (792, 612)", w, h)
+	}
+	img, err := doc.RenderPage(0, 1.0, false)
+	if err != nil {
+		t.Fatalf("RenderPage rot90 failed: %v", err)
+	}
+	nonWhite := 0
+	for i := 0; i+3 < len(img.Pix); i += 4 {
+		if img.Pix[i] < 250 || img.Pix[i+1] < 250 || img.Pix[i+2] < 250 {
+			nonWhite++
+		}
+	}
+	if nonWhite == 0 {
+		t.Fatal("rendered 90-degree rotated PDF page is completely blank")
 	}
 }

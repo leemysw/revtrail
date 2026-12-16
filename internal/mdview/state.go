@@ -373,6 +373,7 @@ func (s *State) View(docPath string, untitled bool, buf *editor.Buffer, readOnly
 			func(color annotations.Color, note string) {
 				if ed.EntryID == "" {
 					s.addAnnotation(docPath, untitled, s.pendingSel, color, note)
+					s.curSel.Set(mdSelection{})
 				} else {
 					s.updateAnnotation(docPath, untitled, ed.EntryID, color, note)
 				}

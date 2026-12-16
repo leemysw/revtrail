@@ -206,7 +206,7 @@ func EstimateSourceOffset(src, partPlain, quote, prefix string) int {
 			}
 			if prefix != "" && strings.HasSuffix(plain[:at], prefix) {
 				score += 100
-			} else if prefix != "" && len(prefix) > 8 && strings.HasSuffix(plain[:at], prefix[len(prefix)-8:]) {
+			} else if tail := suffixRunes(prefix, 8); tail != "" && strings.HasSuffix(plain[:at], tail) {
 				score += 40
 			}
 			if score > bestScore {
