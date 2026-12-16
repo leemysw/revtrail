@@ -126,6 +126,7 @@ var commandMessages = map[string]string{
 	"Toggle Bookmark":         "commandToggleBookmark",
 	"Show Bookmarks":          "commandShowBookmarks",
 	"Select Last Tab":         "commandSelectLastTab",
+	"Translate Selection":     "commandTranslateSelection",
 }
 
 func commandLabel(name string) string {

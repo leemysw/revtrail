@@ -7,10 +7,12 @@ User-facing changes, newest first. Each release has the same notes in English an
 ### English
 
 - Markdown and PDF previews now offer improved long-form reading comfort (adjustable font size and reading measure for Markdown; native PDFKit pagination, fit-width zoom, soft dark reading mode, and `Cmd+F` search on macOS, with WebView2 fallback on Windows) and five-color highlighter annotations with notes and a jumpable sidebar saved locally without modifying source files.
+- Selection translation using the AI provider configured in Settings › AI: translate selected words or passages with streaming output directly from Markdown preview, PDF preview, or the editor context menu, switch target languages, and save translations straight into highlight notes.
 
 ### 简体中文
 
 - 新增 PDF 内置阅读预览并全面优化 Markdown 长文阅读体验（Markdown 支持字号与舒适/宽屏栏宽调节、清晰标题层级与舒展行距；macOS 上 PDF 采用原生 PDFKit 分页渲染，支持适应宽度、夜间护眼反色与 `Cmd+F` 全文查找，Windows 经 WebView2 预览），同时为 Markdown 与 PDF 加入五色荧光笔划线、文字批注与可点击跳转的批注侧栏，批注数据仅保存在本机而不改动原文件。
+- 新增基于现有 AI 服务（「设置 › AI」）的选词翻译：在 Markdown 预览、PDF 预览与代码编辑器右键菜单中选中文本即可流式翻译，支持切换目标语言、复制译文或一键将译文存为荧光笔批注。
 
 ## [1.1.4] - 2026-12-11
 

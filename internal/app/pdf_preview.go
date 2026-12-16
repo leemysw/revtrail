@@ -205,6 +205,21 @@ func (a *App) ensurePDFView(g *group, d *doc) *pdfView {
 	return pv
 }
 
+func (a *App) activePDF() *pdfui.State {
+	g := a.focus
+	if g == nil || g.active == "" || g.hexPreview[g.active] {
+		return nil
+	}
+	d := a.docs[g.active]
+	if d == nil || !d.pdf || d.err != nil {
+		return nil
+	}
+	if pv := g.pdfViews[g.active]; pv != nil && pv.native != nil && pv.failed == "" {
+		return pv.native
+	}
+	return nil
+}
+
 func (a *App) pdfPreview(g *group, d *doc) {
 	pv := a.ensurePDFView(g, d)
 	if pv.native != nil || pv.web != nil {
@@ -226,7 +241,13 @@ func (a *App) pdfPreview(g *group, d *doc) {
 					}
 					g.hexPreview[d.path] = true
 				}),
+				Translate: func(quote, contextText string, saveNote func(note string)) {
+					a.do(func() { a.translateText(quote, contextText, saveNote) })()
+				},
 			}, func(el ui.Element) {
+				el.OnShortcut(ui.Cmd, ui.KeyC, func() {
+					pv.native.CopySelection(a.services.WriteClipboard)
+				})
 				a.groupFocusTo(g, func() { el.Focus() })
 				a.followFocus(g, el)
 			})

@@ -4,6 +4,7 @@
 //
 // 成员清单：
 //   - pdfui.go：Host 回调端口、State 阅读与批注状态、View 完整阅读器界面（工具栏、查找条、页面流、选区高亮、批注侧栏与编辑弹窗）。
+//   - *_test.go：行为测试（1 个文件）。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package pdfui

@@ -14985,3 +14985,231 @@ func PdfPageLabel(page string) string {
 func (msgs Messages) PdfPageLabel(page string) string {
 	return Catalog.Format(msgs.locale, "pdfPageLabel", map[string]any{"page": page})
 }
+
+// TranslateAction says "Translate"
+// in the language the app shows.
+func TranslateAction() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateAction() })
+}
+
+// TranslateAction says "Translate"
+// in the language of msgs.
+func (msgs Messages) TranslateAction() string {
+	return Catalog.Format(msgs.locale, "translateAction", nil)
+}
+
+// TranslateTitle says "Translate Selection"
+// in the language the app shows.
+func TranslateTitle() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateTitle() })
+}
+
+// TranslateTitle says "Translate Selection"
+// in the language of msgs.
+func (msgs Messages) TranslateTitle() string {
+	return Catalog.Format(msgs.locale, "translateTitle", nil)
+}
+
+// TranslateLoading says "Translating…"
+// in the language the app shows.
+func TranslateLoading() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateLoading() })
+}
+
+// TranslateLoading says "Translating…"
+// in the language of msgs.
+func (msgs Messages) TranslateLoading() string {
+	return Catalog.Format(msgs.locale, "translateLoading", nil)
+}
+
+// TranslateCopy says "Copy Translation"
+// in the language the app shows.
+func TranslateCopy() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateCopy() })
+}
+
+// TranslateCopy says "Copy Translation"
+// in the language of msgs.
+func (msgs Messages) TranslateCopy() string {
+	return Catalog.Format(msgs.locale, "translateCopy", nil)
+}
+
+// TranslateCopied says "Translation copied."
+// in the language the app shows.
+func TranslateCopied() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateCopied() })
+}
+
+// TranslateCopied says "Translation copied."
+// in the language of msgs.
+func (msgs Messages) TranslateCopied() string {
+	return Catalog.Format(msgs.locale, "translateCopied", nil)
+}
+
+// TranslateSaveAsNote says "Save as Note"
+// in the language the app shows.
+func TranslateSaveAsNote() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateSaveAsNote() })
+}
+
+// TranslateSaveAsNote says "Save as Note"
+// in the language of msgs.
+func (msgs Messages) TranslateSaveAsNote() string {
+	return Catalog.Format(msgs.locale, "translateSaveAsNote", nil)
+}
+
+// TranslateSavedNote says "Saved translation as highlight note."
+// in the language the app shows.
+func TranslateSavedNote() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateSavedNote() })
+}
+
+// TranslateSavedNote says "Saved translation as highlight note."
+// in the language of msgs.
+func (msgs Messages) TranslateSavedNote() string {
+	return Catalog.Format(msgs.locale, "translateSavedNote", nil)
+}
+
+// TranslateConfigureHint says "Configure an AI provider and model in Settings › AI to translate selected text."
+// in the language the app shows.
+func TranslateConfigureHint() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateConfigureHint() })
+}
+
+// TranslateConfigureHint says "Configure an AI provider and model in Settings › AI to translate selected text."
+// in the language of msgs.
+func (msgs Messages) TranslateConfigureHint() string {
+	return Catalog.Format(msgs.locale, "translateConfigureHint", nil)
+}
+
+// TranslateOpenSettings says "Open AI Settings"
+// in the language the app shows.
+func TranslateOpenSettings() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateOpenSettings() })
+}
+
+// TranslateOpenSettings says "Open AI Settings"
+// in the language of msgs.
+func (msgs Messages) TranslateOpenSettings() string {
+	return Catalog.Format(msgs.locale, "translateOpenSettings", nil)
+}
+
+// TranslateNoSelection says "Select some text to translate."
+// in the language the app shows.
+func TranslateNoSelection() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateNoSelection() })
+}
+
+// TranslateNoSelection says "Select some text to translate."
+// in the language of msgs.
+func (msgs Messages) TranslateNoSelection() string {
+	return Catalog.Format(msgs.locale, "translateNoSelection", nil)
+}
+
+// TranslateTargetZh says "简体中文"
+// in the language the app shows.
+func TranslateTargetZh() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateTargetZh() })
+}
+
+// TranslateTargetZh says "简体中文"
+// in the language of msgs.
+func (msgs Messages) TranslateTargetZh() string {
+	return Catalog.Format(msgs.locale, "translateTargetZh", nil)
+}
+
+// TranslateTargetEn says "English"
+// in the language the app shows.
+func TranslateTargetEn() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateTargetEn() })
+}
+
+// TranslateTargetEn says "English"
+// in the language of msgs.
+func (msgs Messages) TranslateTargetEn() string {
+	return Catalog.Format(msgs.locale, "translateTargetEn", nil)
+}
+
+// TranslateTargetJa says "日本語"
+// in the language the app shows.
+func TranslateTargetJa() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateTargetJa() })
+}
+
+// TranslateTargetJa says "日本語"
+// in the language of msgs.
+func (msgs Messages) TranslateTargetJa() string {
+	return Catalog.Format(msgs.locale, "translateTargetJa", nil)
+}
+
+// CommandTranslateSelection says "Translate Selection"
+// in the language the app shows.
+func CommandTranslateSelection() string {
+	return i18n.Say(func(l string) string { return In(l).CommandTranslateSelection() })
+}
+
+// CommandTranslateSelection says "Translate Selection"
+// in the language of msgs.
+func (msgs Messages) CommandTranslateSelection() string {
+	return Catalog.Format(msgs.locale, "commandTranslateSelection", nil)
+}
+
+// ReaderSettingsHeading says "Markdown Reader"
+// in the language the app shows.
+func ReaderSettingsHeading() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderSettingsHeading() })
+}
+
+// ReaderSettingsHeading says "Markdown Reader"
+// in the language of msgs.
+func (msgs Messages) ReaderSettingsHeading() string {
+	return Catalog.Format(msgs.locale, "readerSettingsHeading", nil)
+}
+
+// ReaderFontSizeLabel says "Reader font size"
+// in the language the app shows.
+func ReaderFontSizeLabel() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderFontSizeLabel() })
+}
+
+// ReaderFontSizeLabel says "Reader font size"
+// in the language of msgs.
+func (msgs Messages) ReaderFontSizeLabel() string {
+	return Catalog.Format(msgs.locale, "readerFontSizeLabel", nil)
+}
+
+// ReaderFontSizeDetail says "Body text size used in Markdown preview."
+// in the language the app shows.
+func ReaderFontSizeDetail() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderFontSizeDetail() })
+}
+
+// ReaderFontSizeDetail says "Body text size used in Markdown preview."
+// in the language of msgs.
+func (msgs Messages) ReaderFontSizeDetail() string {
+	return Catalog.Format(msgs.locale, "readerFontSizeDetail", nil)
+}
+
+// ReaderWideLabel says "Wide reading column"
+// in the language the app shows.
+func ReaderWideLabel() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderWideLabel() })
+}
+
+// ReaderWideLabel says "Wide reading column"
+// in the language of msgs.
+func (msgs Messages) ReaderWideLabel() string {
+	return Catalog.Format(msgs.locale, "readerWideLabel", nil)
+}
+
+// ReaderWideDetail says "Use a wider line measure (980px instead of 740px) in Markdown preview."
+// in the language the app shows.
+func ReaderWideDetail() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderWideDetail() })
+}
+
+// ReaderWideDetail says "Use a wider line measure (980px instead of 740px) in Markdown preview."
+// in the language of msgs.
+func (msgs Messages) ReaderWideDetail() string {
+	return Catalog.Format(msgs.locale, "readerWideDetail", nil)
+}

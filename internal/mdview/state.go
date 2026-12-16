@@ -44,6 +44,11 @@ type Host struct {
 	SelectDir      func(string)
 	OpenFile       func(path string, line, col int, fragment string)
 	JumpAnchor     func(fragment string)
+	Translate      func(quote, contextText string, saveNote func(note string))
+	ReaderFontSize func() float32
+	ReaderWide     func() bool
+	SetReaderPrefs func(fontSize float32, wide bool)
+	SideBySide     func() bool
 	// Track reads the app's state, so that a binding calling it runs
 	// again as the state changes: the document's text among it.
 	Track func()
@@ -85,8 +90,6 @@ type State struct {
 	viewY  float32            // the preview's
 	synced bool
 
-	fontSize     *ui.Signal[float32]
-	wide         *ui.Signal[bool]
 	annotsLoaded bool
 	annotsPath   string
 	annots       []annotations.Entry
@@ -97,6 +100,12 @@ type State struct {
 	annotEditor  *ui.Signal[*annotui.EditorState]
 	annotTargets map[string]ui.Element
 	pendingSel   mdSelection
+	selAnchor    ui.Element
+
+	resolvedDoc  *parser.Document
+	resolvedSrc  string
+	resolvedRev  uint64
+	resolvedHits map[int][]annotHit
 
 	lineStarts []int // offsets after each newline of Text, as of lineVer
 	lineVer    uint64
@@ -112,8 +121,6 @@ func NewState() *State {
 		Scroll:       ui.NewScrollState(),
 		curSel:       ui.NewSignal(mdSelection{}),
 		anchor:       ui.NewSignal(""),
-		fontSize:     ui.NewSignal(defaultReaderFontSize),
-		wide:         ui.NewSignal(false),
 		annotsRev:    ui.NewSignal[uint64](0),
 		annotSidebar: ui.NewSignal(false),
 		annotFilter:  ui.NewSignal(annotations.Color("")),
@@ -266,59 +273,73 @@ func (s *State) View(docPath string, untitled bool, buf *editor.Buffer, readOnly
 		fontSize  float32
 		wide      bool
 		annotsRev uint64
-		focused   string
 	}
 	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
-		s.readerToolbar(docPath, untitled, host)
+		ui.Show(func() bool {
+			track()
+			return host.SideBySide == nil || !host.SideBySide()
+		}, func() {
+			s.readerToolbar(host)
+		})
 		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
-			scroll := ui.ScrollView().Key(docPath).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(style.Fill)).Focusable().TrackScroll(s.Scroll)
-			if syncFocus != nil {
-				syncFocus(scroll)
-			}
-			scroll.Children(func() {
-				s.page = ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Padding(markdownPadTop+4, 48, 84, 48)).Children(func() {
-					// The options are read as each block shows: the preview is
-					// made anew in another look or when highlights change.
-					ui.DynamicOn(func() look {
-						track()
-						var ed *editor.Theme
-						if edTheme != nil {
-							ed = edTheme()
-						}
-						return look{
-							dark:      c.Theme().Dark,
-							ed:        ed,
-							fontSize:  s.fontSize.Get(),
-							wide:      s.wide.Get(),
-							annotsRev: s.annotsRev.Get(),
-							focused:   s.annotFocused.Get(),
-						}
-					}, func(l look) {
-						opts.Theme = readerMarkdownTheme(l.fontSize, l.dark, l.ed)
-						s.inner, s.plain = nil, nil
-						v := markdown.View(text, opts)
-						maxW := comfortReaderWidth
-						if l.wide {
-							maxW = wideReaderWidth
-						}
-						v.Style(style.Width(style.Fill), style.MaxWidth(maxW))
-						s.view = v
-						ui.Watch(func() mdSelection {
-							if v.Selecting() {
-								return mdSelection{}
+			readerWrap := ui.Box().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(style.Fill))
+			readerWrap.Children(func() {
+				scroll := ui.ScrollView().Key(docPath).Style(style.Width(style.Fill), style.Height(style.Fill)).Focusable().TrackScroll(s.Scroll)
+				if syncFocus != nil {
+					syncFocus(scroll)
+				}
+				scroll.Children(func() {
+					s.page = ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Padding(markdownPadTop+4, 48, 84, 48)).Children(func() {
+						// The options are read as each block shows: the preview is
+						// made anew in another look or when highlights change.
+						// Note: annotFocused is NOT in this key, so clicking a note
+						// never rebuilds the whole document.
+						ui.DynamicOn(func() look {
+							track()
+							var ed *editor.Theme
+							if edTheme != nil {
+								ed = edTheme()
 							}
-							sel, _ := s.extractSelection(v.SelectedTexts())
-							return sel
-						}, func(sel, _ mdSelection) {
-							s.curSel.Set(sel)
-						})
-						ui.OnCleanup(func() {
-							if s.view == v {
-								s.view = nil
+							return look{
+								dark:      c.Theme().Dark,
+								ed:        ed,
+								fontSize:  s.readerFontSize(host),
+								wide:      s.readerWide(host),
+								annotsRev: s.annotsRev.Get(),
 							}
+						}, func(l look) {
+							opts.Theme = readerMarkdownTheme(l.fontSize, l.dark, l.ed)
+							s.inner, s.plain = nil, nil
+							v := markdown.View(text, opts)
+							maxW := comfortReaderWidth
+							if l.wide {
+								maxW = wideReaderWidth
+							}
+							v.Style(style.Width(style.Fill), style.MaxWidth(maxW))
+							s.view = v
+							type watchedSel struct {
+								sel    mdSelection
+								anchor ui.Element
+							}
+							ui.Watch(func() watchedSel {
+								if v.Selecting() {
+									return watchedSel{}
+								}
+								sel, anchor, _ := s.extractSelection(v.SelectedTexts())
+								return watchedSel{sel: sel, anchor: anchor}
+							}, func(ws, _ watchedSel) {
+								s.selAnchor = ws.anchor
+								s.curSel.Set(ws.sel)
+							})
+							ui.OnCleanup(func() {
+								if s.view == v {
+									s.view = nil
+								}
+							})
 						})
 					})
 				})
+				s.floatingSelectionBar(readerWrap, docPath, untitled, host)
 			})
 			ui.Show(s.annotSidebar.Get, func() {
 				ui.Dynamic(func() {

@@ -1,6 +1,6 @@
 // INPUT: internal/platform.PDFDoc、internal/annotations 批注存储、internal/annotui 共享组件、internal/theme 与 locales。
-// OUTPUT: Host、State、NewState 与 View：原生高清 PDF 阅读、缩放、护眼暗色、全文查找与荧光笔划线批注界面。
-// POS: 原生 PDF 阅读与批注子系统，不依赖 internal/app 与窗口 API。
+// OUTPUT: Host、State、NewState 与 View：原生高清 PDF 阅读、缩放锚点保持、O(log N) 分页渲染、无闪白重载、护眼暗色、全文查找与就近荧光笔批注界面。
+// POS: 原生 PDF 阅读与批注子系统，不依赖 internal/app 与窗口 API（快捷键由 internal/app keymap 统一分派）。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
 package pdfui
@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -42,6 +43,7 @@ type Host struct {
 	WriteClipboard func(string)
 	OpenExternal   func(path string)
 	ShowBytes      func()
+	Translate      func(quote, contextText string, saveNote func(note string))
 }
 
 type pageDim struct {
@@ -49,8 +51,9 @@ type pageDim struct {
 }
 
 type renderKey struct {
+	docGen      uint64
 	page        int
-	scaleBucket int // scale * 20 rounded
+	scaleBucket int // renderScale * 20 rounded
 	dark        bool
 }
 
@@ -65,6 +68,7 @@ type cachedPage struct {
 type State struct {
 	path   string
 	doc    platform.PDFDoc
+	docGen uint64
 	pages  []pageDim
 	closed bool
 
@@ -77,9 +81,26 @@ type State struct {
 	scroll   *ui.ScrollState
 	scrollEl ui.Element
 
+	// Prefix-sum layout cache so scrolling and anchor calculations run in O(log N).
+	layoutVW    float32
+	layoutZoom  float64
+	layoutFit   bool
+	layoutN     int
+	pageTops    []float32
+	pageWidths  []float32
+	pageHeights []float32
+	pageScales  []float64
+	pageEls     []ui.Element
+	hasAnchor   bool
+	anchorPage  int
+	anchorFrac  float64
+
+	// Per-page bitmap signals avoid rebuilding or scanning all pages on scroll/render.
+	pageBmps  []*ui.Signal[*ui.Bitmap]
 	cache     map[renderKey]*cachedPage
 	useClock  uint64
-	renderRev *ui.Signal[uint64]
+	layoutRev *ui.Signal[uint64]
+	lastHost  Host
 
 	// Pointer drag selection state.
 	dragging bool
@@ -112,17 +133,20 @@ type State struct {
 func NewState(path string, doc platform.PDFDoc) *State {
 	n := doc.PageCount()
 	pages := make([]pageDim, n)
+	bmps := make([]*ui.Signal[*ui.Bitmap], n)
 	for i := range n {
 		w, h := doc.PageSize(i)
 		if w <= 0 || h <= 0 {
 			w, h = 612, 792
 		}
 		pages[i] = pageDim{w: w, h: h}
+		bmps[i] = ui.NewSignal[*ui.Bitmap](nil)
 	}
 	entries, _ := annotations.Load(path)
-	return &State{
+	st := &State{
 		path:         path,
 		doc:          doc,
+		docGen:       1,
 		pages:        pages,
 		zoom:         ui.NewSignal(1.0),
 		fitWidth:     ui.NewSignal(true),
@@ -131,8 +155,10 @@ func NewState(path string, doc platform.PDFDoc) *State {
 		viewH:        ui.NewSignal[float32](600),
 		curPage:      ui.NewSignal(0),
 		scroll:       ui.NewScrollState(),
+		pageBmps:     bmps,
+		pageEls:      make([]ui.Element, n),
 		cache:        map[renderKey]*cachedPage{},
-		renderRev:    ui.NewSignal[uint64](0),
+		layoutRev:    ui.NewSignal[uint64](0),
 		selPage:      -1,
 		selRev:       ui.NewSignal[uint64](0),
 		findOpen:     ui.NewSignal(false),
@@ -146,27 +172,40 @@ func NewState(path string, doc platform.PDFDoc) *State {
 		annotFocused: ui.NewSignal(""),
 		annotEditor:  ui.NewSignal[*annotui.EditorState](nil),
 	}
+	st.ensureLayout(800, 1.0, true)
+	return st
 }
 
 // Reload swaps the underlying PDF document after a file update on disk
-// while keeping the user's current scroll position, zoom, and annotations.
+// without clearing visible bitmaps first, preventing white flashes while
+// updated pages re-render in the background.
 func (st *State) Reload(doc platform.PDFDoc) {
 	if st == nil || doc == nil {
 		return
 	}
 	old := st.doc
 	st.doc = doc
+	st.docGen++
 	n := doc.PageCount()
 	pages := make([]pageDim, n)
+	bmps := make([]*ui.Signal[*ui.Bitmap], n)
 	for i := range n {
 		w, h := doc.PageSize(i)
 		if w <= 0 || h <= 0 {
 			w, h = 612, 792
 		}
 		pages[i] = pageDim{w: w, h: h}
+		if i < len(st.pageBmps) {
+			// Keep the previous rendered bitmap visible until the new docGen finishes rendering.
+			bmps[i] = st.pageBmps[i]
+		} else {
+			bmps[i] = ui.NewSignal[*ui.Bitmap](nil)
+		}
 	}
 	st.pages = pages
-	st.cache = map[renderKey]*cachedPage{}
+	st.pageBmps = bmps
+	st.pageEls = make([]ui.Element, n)
+	st.layoutN = -1 // force layout recalculation
 	st.sel = platform.PDFSelection{}
 	st.selPage = -1
 	st.selRev.Set(st.selRev.Peek() + 1)
@@ -176,7 +215,8 @@ func (st *State) Reload(doc platform.PDFDoc) {
 	if st.findOpen.Peek() && strings.TrimSpace(st.findQuery.Peek()) != "" {
 		st.runFind(st.findQuery.Peek())
 	}
-	st.renderRev.Set(st.renderRev.Peek() + 1)
+	st.layoutRev.Set(st.layoutRev.Peek() + 1)
+	st.requestVisiblePages(st.lastHost)
 }
 
 // Close releases the underlying native PDF document and cached bitmaps.
@@ -200,57 +240,189 @@ func (st *State) Annotations() []annotations.Entry {
 	return st.annots
 }
 
-func (st *State) pageScale(page int, vw float32) float64 {
+// PageBitmap returns the currently displayed bitmap for page (for tests).
+func (st *State) PageBitmap(page int) *ui.Bitmap {
+	if st == nil || page < 0 || page >= len(st.pageBmps) {
+		return nil
+	}
+	return st.pageBmps[page].Peek()
+}
+
+// OpenFind shows the in-PDF search bar (invoked from app keymap/commands).
+func (st *State) OpenFind() {
+	if st != nil {
+		st.findOpen.Set(true)
+	}
+}
+
+// ZoomIn zooms the PDF view in while keeping the current reading anchor fixed.
+func (st *State) ZoomIn() {
+	if st != nil {
+		st.zoomBy(0.15)
+	}
+}
+
+// ZoomOut zooms the PDF view out while keeping the current reading anchor fixed.
+func (st *State) ZoomOut() {
+	if st != nil {
+		st.zoomBy(-0.15)
+	}
+}
+
+// CopySelection copies the active PDF text selection when present.
+func (st *State) CopySelection(writeClipboard func(string)) bool {
+	if st == nil || st.sel.Text == "" || writeClipboard == nil {
+		return false
+	}
+	writeClipboard(st.sel.Text)
+	return true
+}
+
+func (st *State) computeScale(page int, vw float32, zoom float64, fit bool) float64 {
 	if page < 0 || page >= len(st.pages) {
 		return 1
 	}
-	if st.fitWidth.Peek() {
+	if fit {
 		avail := float64(vw) - float64(canvasPadSide*2)
 		if avail < 240 {
 			avail = 240
 		}
-		// Keep a comfortable max reading measure on ultra-wide monitors.
 		if avail > 920 {
 			avail = 920
 		}
 		sc := avail / st.pages[page].w
 		return max(minZoom, min(maxZoom, sc))
 	}
-	return max(minZoom, min(maxZoom, st.zoom.Peek()))
+	return max(minZoom, min(maxZoom, zoom))
 }
 
-func (st *State) pageBoxSize(page int, vw float32) (float32, float32) {
-	if page < 0 || page >= len(st.pages) {
-		return 612, 792
+// ensureLayout rebuilds the O(N) prefix-sum page geometry table only when
+// viewport width, zoom, fit-width mode, or page count actually changes.
+func (st *State) ensureLayout(vw float32, zoom float64, fit bool) {
+	if vw <= 0 {
+		vw = 800
 	}
-	sc := st.pageScale(page, vw)
-	return float32(math.Round(st.pages[page].w * sc)), float32(math.Round(st.pages[page].h * sc))
+	n := len(st.pages)
+	if st.layoutN == n && st.layoutVW == vw && st.layoutZoom == zoom && st.layoutFit == fit && len(st.pageTops) == n {
+		return
+	}
+	st.layoutN, st.layoutVW, st.layoutZoom, st.layoutFit = n, vw, zoom, fit
+	st.pageTops = make([]float32, n)
+	st.pageWidths = make([]float32, n)
+	st.pageHeights = make([]float32, n)
+	st.pageScales = make([]float64, n)
+	y := canvasPadTop
+	for i := range n {
+		sc := st.computeScale(i, vw, zoom, fit)
+		pw := float32(math.Round(st.pages[i].w * sc))
+		ph := float32(math.Round(st.pages[i].h * sc))
+		st.pageScales[i] = sc
+		st.pageWidths[i] = pw
+		st.pageHeights[i] = ph
+		st.pageTops[i] = y
+		y += ph + pageGap
+	}
 }
 
-func (st *State) pageTopY(page int, vw float32) float32 {
-	y := canvasPadTop
-	for i := 0; i < page && i < len(st.pages); i++ {
-		_, h := st.pageBoxSize(i, vw)
-		y += h + pageGap
+// PageAtY finds the 0-based page index containing vertical content offset y
+// in O(log N) using the prefix-sum layout table.
+func (st *State) PageAtY(y float32) int {
+	n := len(st.pageTops)
+	if n == 0 {
+		return 0
+	}
+	idx := sort.Search(n, func(i int) bool {
+		return st.pageTops[i]+st.pageHeights[i]+pageGap/2 > y
+	})
+	if idx >= n {
+		return n - 1
+	}
+	return idx
+}
+
+// ScrollAnchor records the current page and normalized vertical offset [0..1]
+// within that page for scrollY using the active layout table.
+func (st *State) ScrollAnchor(scrollY float32) (page int, frac float64) {
+	if len(st.pageTops) == 0 {
+		return 0, 0
+	}
+	p := st.PageAtY(scrollY)
+	h := st.pageHeights[p]
+	if h <= 0 {
+		return p, 0
+	}
+	f := float64(scrollY-st.pageTops[p]) / float64(h)
+	if f < 0 {
+		f = 0
+	}
+	if f > 1 {
+		f = 1
+	}
+	return p, f
+}
+
+// TargetScrollY maps a (page, frac) reading anchor back to an absolute
+// vertical scroll offset in the current layout table.
+func (st *State) TargetScrollY(page int, frac float64) float32 {
+	if len(st.pageTops) == 0 {
+		return 0
+	}
+	page = max(0, min(page, len(st.pageTops)-1))
+	y := st.pageTops[page] + float32(frac)*st.pageHeights[page]
+	if y < 0 {
+		return 0
 	}
 	return y
 }
 
-func (st *State) updateCurrentPage(scrollY, vw, vh float32) {
+func (st *State) captureAnchor() {
 	if len(st.pages) == 0 {
 		return
 	}
-	mid := scrollY + vh*0.35
-	y := canvasPadTop
-	best := len(st.pages) - 1
-	for i := range st.pages {
-		_, h := st.pageBoxSize(i, vw)
-		if mid < y+h+pageGap/2 {
-			best = i
-			break
-		}
-		y += h + pageGap
+	st.ensureLayout(st.layoutVW, st.layoutZoom, st.layoutFit)
+	st.anchorPage, st.anchorFrac = st.ScrollAnchor(st.scroll.Y())
+	st.hasAnchor = true
+}
+
+func (st *State) applyAnchor() {
+	if !st.hasAnchor || len(st.pages) == 0 {
+		return
 	}
+	st.ensureLayout(st.viewW.Peek(), st.zoom.Peek(), st.fitWidth.Peek())
+	targetY := st.TargetScrollY(st.anchorPage, st.anchorFrac)
+	st.curPage.Set(max(0, min(st.anchorPage, len(st.pages)-1)))
+	st.scrollEl.ScrollTo(0, targetY)
+}
+
+// VisiblePageRange returns the inclusive [lo, hi] range of pages near the
+// viewport [scrollY, scrollY+vh] in O(log N).
+func (st *State) VisiblePageRange(scrollY, vh float32) (int, int) {
+	n := len(st.pageTops)
+	if n == 0 {
+		return 0, -1
+	}
+	topBound := scrollY - vh
+	botBound := scrollY + vh*2
+	lo := sort.Search(n, func(i int) bool {
+		return st.pageTops[i]+st.pageHeights[i] >= topBound
+	})
+	hi := sort.Search(n, func(i int) bool {
+		return st.pageTops[i] > botBound
+	})
+	if lo >= n {
+		lo = n - 1
+	}
+	if hi >= n {
+		hi = n - 1
+	}
+	return max(0, lo-1), min(n-1, hi+1)
+}
+
+func (st *State) updateCurrentPage(scrollY, vh float32) {
+	if len(st.pageTops) == 0 {
+		return
+	}
+	best := st.PageAtY(scrollY + vh*0.35)
 	if best != st.curPage.Peek() {
 		st.curPage.Set(best)
 	}
@@ -260,11 +432,9 @@ func (st *State) scrollToPage(page int, normY float64) {
 	if len(st.pages) == 0 {
 		return
 	}
+	st.ensureLayout(st.viewW.Peek(), st.zoom.Peek(), st.fitWidth.Peek())
 	page = max(0, min(page, len(st.pages)-1))
-	vw := st.viewW.Peek()
-	top := st.pageTopY(page, vw)
-	_, ph := st.pageBoxSize(page, vw)
-	targetY := top + float32(normY)*ph - 60
+	targetY := st.pageTops[page] + float32(normY)*st.pageHeights[page] - 60
 	if targetY < 0 {
 		targetY = 0
 	}
@@ -272,45 +442,34 @@ func (st *State) scrollToPage(page int, normY float64) {
 	st.scrollEl.ScrollTo(0, targetY, ui.Smooth)
 }
 
-func (st *State) visiblePageRange(scrollY, vw, vh float32) (int, int) {
-	if len(st.pages) == 0 {
-		return 0, -1
+func (st *State) requestVisiblePages(host Host) {
+	if st.closed || st.doc == nil || len(st.pages) == 0 {
+		return
 	}
-	lo, hi := 0, len(st.pages)-1
-	y := canvasPadTop
-	foundLo := false
-	for i := range st.pages {
-		_, h := st.pageBoxSize(i, vw)
-		bot := y + h
-		if !foundLo && bot >= scrollY-vh {
-			lo = i
-			foundLo = true
-		}
-		if y > scrollY+vh*2 {
-			hi = i
-			break
-		}
-		y = bot + pageGap
+	st.ensureLayout(st.viewW.Peek(), st.zoom.Peek(), st.fitWidth.Peek())
+	lo, hi := st.VisiblePageRange(st.scroll.Y(), st.viewH.Peek())
+	dark := st.darkRead.Peek()
+	for p := lo; p <= hi; p++ {
+		st.ensurePageRendered(p, st.pageScales[p], dark, host)
 	}
-	return max(0, lo-1), min(len(st.pages)-1, hi+1)
 }
 
-func (st *State) bitmapFor(page int, scale float64, dark bool, host Host) *ui.Bitmap {
-	if st.closed || st.doc == nil {
-		return nil
+func (st *State) ensurePageRendered(page int, scale float64, dark bool, host Host) {
+	if st.closed || st.doc == nil || page < 0 || page >= len(st.pageBmps) {
+		return
 	}
 	renderScale := scale * retinaMultiplier
 	bucket := int(math.Round(renderScale * 20))
-	key := renderKey{page: page, scaleBucket: bucket, dark: dark}
+	gen := st.docGen
+	key := renderKey{docGen: gen, page: page, scaleBucket: bucket, dark: dark}
 	if cp, ok := st.cache[key]; ok {
 		st.useClock++
 		cp.lastUsed = st.useClock
-		if cp.bmp != nil {
-			return cp.bmp
+		if cp.bmp != nil && st.pageBmps[page].Peek() != cp.bmp {
+			st.pageBmps[page].Set(cp.bmp)
 		}
-		return st.fallbackBitmap(page, dark)
+		return
 	}
-	// Kick off async render on a background goroutine.
 	st.useClock++
 	cp := &cachedPage{loading: true, lastUsed: st.useClock}
 	st.cache[key] = cp
@@ -324,35 +483,25 @@ func (st *State) bitmapFor(page int, scale float64, dark bool, host Host) *ui.Bi
 		}
 		if host.Post != nil {
 			host.Post(func() {
-				if st.closed || st.doc != doc {
+				if st.closed || st.doc != doc || st.docGen != gen {
 					return
 				}
 				if cur, ok := st.cache[key]; ok && cur == cp {
 					cur.loading = false
 					cur.bmp = bmp
-					st.renderRev.Set(st.renderRev.Peek() + 1)
+					if page < len(st.pageBmps) && bmp != nil {
+						st.pageBmps[page].Set(bmp)
+					}
+					// Drop stale generations for this page once the fresh bitmap is shown.
+					for k := range st.cache {
+						if k.page == page && k.docGen < gen {
+							delete(st.cache, k)
+						}
+					}
 				}
 			})
 		}
 	}()
-	return st.fallbackBitmap(page, dark)
-}
-
-// fallbackBitmap returns a previously rendered bitmap for page at a
-// different zoom level so zooming stays crisp without flashing blank.
-func (st *State) fallbackBitmap(page int, dark bool) *ui.Bitmap {
-	var best *cachedPage
-	for k, cp := range st.cache {
-		if k.page == page && k.dark == dark && cp.bmp != nil {
-			if best == nil || cp.lastUsed > best.lastUsed {
-				best = cp
-			}
-		}
-	}
-	if best != nil {
-		return best.bmp
-	}
-	return nil
 }
 
 func (st *State) evictCache() {
@@ -496,30 +645,13 @@ func (st *State) stepFind(delta int) {
 }
 
 // View renders the full native PDF reader: toolbar, optional find bar,
-// continuous page canvas with highlighter overlays, collapsible annotation
-// sidebar, and note modal.
+// continuous page canvas with highlighter overlays, floating selection bar,
+// collapsible annotation sidebar, and note modal.
 func View(st *State, host Host, onFocus func(el ui.Element)) {
+	st.lastHost = host
 	pal := theme.Of()
 	root := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).
 		Focusable().FocusRing(false).Label(locales.PdfPreview())
-	root.OnShortcut(ui.Cmd, ui.KeyF, func() {
-		st.findOpen.Set(true)
-	})
-	root.OnShortcut(ui.Cmd, ui.KeyC, func() {
-		if st.sel.Text != "" && host.WriteClipboard != nil {
-			host.WriteClipboard(st.sel.Text)
-		}
-	})
-	root.OnShortcut(ui.Cmd, ui.KeyEqual, func() {
-		st.zoomBy(0.15)
-	})
-	root.OnShortcut(ui.Cmd, ui.KeyMinus, func() {
-		st.zoomBy(-0.15)
-	})
-	root.OnShortcut(ui.Cmd, ui.Key0, func() {
-		st.fitWidth.Set(true)
-		st.zoom.Set(1.0)
-	})
 	if onFocus != nil {
 		onFocus(root)
 	}
@@ -527,26 +659,45 @@ func View(st *State, host Host, onFocus func(el ui.Element)) {
 		st.toolbar(host)
 		ui.Show(st.findOpen.Get, func() { st.findBar() })
 		ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-			scroll := ui.ScrollView().Key(st.path).Style(
-				s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill),
-				s.Background(pal.ReaderCanvas),
-			).TrackScroll(st.scroll).Ref(&st.scrollEl)
+			canvasWrap := ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill))
+			canvasWrap.Children(func() {
+				scroll := ui.ScrollView().Key(st.path).Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Background(pal.ReaderCanvas),
+				).TrackScroll(st.scroll).Ref(&st.scrollEl)
 
-			sz := scroll.Size()
-			ui.Watch(sz.Get, func(cur, _ ui.Size) {
-				if cur.Width > 0 && cur.Width != st.viewW.Peek() {
-					st.viewW.Set(cur.Width)
-				}
-				if cur.Height > 0 && cur.Height != st.viewH.Peek() {
-					st.viewH.Set(cur.Height)
-				}
-			})
-			ui.Watch(st.scroll.Y, func(y, _ float32) {
-				st.updateCurrentPage(y, st.viewW.Peek(), st.viewH.Peek())
-			})
+				sz := scroll.Size()
+				ui.Watch(sz.Get, func(cur, _ ui.Size) {
+					changed := false
+					if cur.Width > 0 && cur.Width != st.viewW.Peek() {
+						if st.fitWidth.Peek() {
+							st.captureAnchor()
+						}
+						st.viewW.Set(cur.Width)
+						changed = true
+					}
+					if cur.Height > 0 && cur.Height != st.viewH.Peek() {
+						st.viewH.Set(cur.Height)
+						changed = true
+					}
+					if changed {
+						st.requestVisiblePages(host)
+					}
+				})
+				ui.Watch(st.scroll.Y, func(y, _ float32) {
+					st.updateCurrentPage(y, st.viewH.Peek())
+					st.requestVisiblePages(host)
+				})
+				ui.Watch(func() bool { return st.darkRead.Get() }, func(_, _ bool) {
+					st.requestVisiblePages(host)
+				})
 
-			scroll.Children(func() {
-				st.pagesColumn(host)
+				scroll.Children(func() {
+					st.pagesColumn(host)
+				})
+
+				// Floating highlighter/translate pill positioned right above the selection.
+				st.floatingSelectionBar(canvasWrap, host)
 			})
 
 			ui.Show(st.annotSidebar.Get, func() {
@@ -606,29 +757,99 @@ func View(st *State, host Host, onFocus func(el ui.Element)) {
 }
 
 func (st *State) zoomBy(delta float64) {
+	st.captureAnchor()
+	wasFit := st.fitWidth.Peek()
 	base := st.zoom.Peek()
-	if st.fitWidth.Peek() {
-		base = st.pageScale(st.curPage.Peek(), st.viewW.Peek())
+	if wasFit {
+		st.ensureLayout(st.viewW.Peek(), base, true)
+		p := max(0, min(st.curPage.Peek(), len(st.pageScales)-1))
+		if len(st.pageScales) > 0 {
+			base = st.pageScales[p]
+		}
 		st.fitWidth.Set(false)
 	}
 	next := max(minZoom, min(maxZoom, math.Round((base+delta)*20)/20))
+	if !wasFit && next == base {
+		st.hasAnchor = false
+		return
+	}
 	st.zoom.Set(next)
+}
+
+func (st *State) floatingSelectionBar(container ui.Element, host Host) {
+	ui.Dynamic(func() {
+		_ = st.selRev.Get()
+		if st.dragging || st.selPage < 0 || len(st.sel.Rects) == 0 || strings.TrimSpace(st.sel.Text) == "" {
+			return
+		}
+		_ = st.scroll.Y()
+		page, sel := st.selPage, st.sel
+		var onTranslate func()
+		if host.Translate != nil {
+			onTranslate = func() {
+				host.Translate(sel.Text, "", func(note string) {
+					st.addAnnotation(page, sel, annotations.Blue, note)
+				})
+			}
+		}
+		cb := container.Bounds()
+		barW := float32(280)
+		left := (cb.W - barW) / 2
+		top := float32(12)
+		if cb.W > 0 && page < len(st.pageEls) {
+			pb := st.pageEls[page].Bounds()
+			if pb.W > 0 && pb.H > 0 {
+				first := sel.Rects[0]
+				last := sel.Rects[len(sel.Rects)-1]
+				selCenterX := (pb.X - cb.X) + float32(first.X+first.W/2)*pb.W
+				selTopY := (pb.Y - cb.Y) + float32(first.Y)*pb.H
+				selBotY := (pb.Y - cb.Y) + float32(last.Y+last.H)*pb.H
+				left = max(10, min(cb.W-barW-10, selCenterX-barW/2))
+				if selTopY >= 44 {
+					top = min(cb.H-44, selTopY-38)
+				} else {
+					top = min(cb.H-44, max(8, selBotY+8))
+				}
+			}
+		}
+		ui.Box().Style(
+			s.Position(s.Absolute),
+			s.Left(max(8, left)),
+			s.Top(max(8, top)),
+			s.Shadow(s.BoxShadow{X: 0, Y: 4, Blur: 14, Spread: 0, Color: theme.Shade(.24)}),
+		).Children(func() {
+			annotui.SelectionBar(
+				func(color annotations.Color) {
+					st.addAnnotation(page, sel, color, "")
+				},
+				func() {
+					st.pendingPage, st.pendingSel = page, sel
+					st.annotEditor.Set(annotui.NewEditorState("", sel.Text, annotations.Yellow, ""))
+				},
+				onTranslate,
+				func() {
+					if host.WriteClipboard != nil {
+						host.WriteClipboard(sel.Text)
+					}
+				},
+			)
+		})
+	})
 }
 
 func (st *State) toolbar(host Host) {
 	pal := theme.Of()
 	ui.Row().Style(
-		s.Width(s.Fill), s.Height(34), s.Padding(0, 10), s.Gap(4), s.Align(s.Center),
+		s.Width(s.Fill), s.Height(32), s.Padding(0, 10), s.Gap(4), s.Align(s.Center),
 		s.Background(pal.Editor), s.BorderColor(pal.Separator), s.BorderWidth(0, 0, 1, 0),
 	).Children(func() {
-		// Page navigation
 		widget.IconButton(glyph.Back, locales.PdfPrevPage(), locales.PdfPrevPage(), false).OnClick(func() {
 			if p := st.curPage.Peek(); p > 0 {
 				st.scrollToPage(p-1, 0)
 			}
 		})
 		ui.Text(func() string {
-			_ = st.renderRev.Get()
+			_ = st.layoutRev.Get()
 			total := len(st.pages)
 			if total == 0 {
 				return "0 / 0"
@@ -643,7 +864,6 @@ func (st *State) toolbar(host Host) {
 
 		ui.Box().Style(s.Width(1), s.Height(14), s.Margin(0, 3), s.Background(pal.Separator))
 
-		// Zoom controls
 		widget.IconButton(glyph.Minus, locales.PdfZoomOut(), locales.PdfZoomOut(), false).OnClick(func() { st.zoomBy(-0.15) })
 		fitBtn := ui.ButtonBase().Label(locales.PdfFitWidth()).Tooltip(locales.PdfFitWidth()).KeepFocus().Style(
 			s.Height(22), s.Padding(0, 6), s.Radius(4), s.Align(s.Center),
@@ -663,13 +883,13 @@ func (st *State) toolbar(host Host) {
 			}).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Muted), s.SingleLine(true))
 		})
 		fitBtn.OnClick(func() {
+			st.captureAnchor()
 			st.fitWidth.Set(!st.fitWidth.Peek())
 		})
 		widget.IconButton(glyph.Plus, locales.PdfZoomIn(), locales.PdfZoomIn(), false).OnClick(func() { st.zoomBy(0.15) })
 
 		ui.Box().Style(s.Width(1), s.Height(14), s.Margin(0, 3), s.Background(pal.Separator))
 
-		// Soft dark reading invert toggle
 		darkBtn := ui.ButtonBase().Label(locales.PdfNightMode()).Tooltip(locales.PdfNightMode()).KeepFocus().Style(
 			s.Height(22), s.Padding(0, 7), s.Radius(4), s.Align(s.Center),
 			s.Dynamic(func() s.Attr {
@@ -684,39 +904,12 @@ func (st *State) toolbar(host Host) {
 		})
 		darkBtn.OnClick(func() { st.darkRead.Set(!st.darkRead.Peek()) })
 
-		// Search button
 		widget.IconButton(glyph.Search, locales.PdfFind(), locales.PdfFind(), false).OnClick(func() {
 			st.findOpen.Set(!st.findOpen.Peek())
 		})
 
 		ui.Box().Style(s.Grow(1))
 
-		// Floating highlighter selection bar when text is selected on a PDF page.
-		ui.Dynamic(func() {
-			_ = st.selRev.Get()
-			if st.dragging || st.selPage < 0 || len(st.sel.Rects) == 0 || strings.TrimSpace(st.sel.Text) == "" {
-				return
-			}
-			page, sel := st.selPage, st.sel
-			annotui.SelectionBar(
-				func(color annotations.Color) {
-					st.addAnnotation(page, sel, color, "")
-				},
-				func() {
-					st.pendingPage, st.pendingSel = page, sel
-					st.annotEditor.Set(annotui.NewEditorState("", sel.Text, annotations.Yellow, ""))
-				},
-				func() {
-					if host.WriteClipboard != nil {
-						host.WriteClipboard(sel.Text)
-					}
-				},
-			)
-		})
-
-		ui.Box().Style(s.Grow(1))
-
-		// Open externally
 		if host.OpenExternal != nil {
 			extBtn := ui.ButtonBase().Label(locales.ProjectDefaultApp()).Tooltip(locales.ProjectDefaultApp()).KeepFocus().Style(
 				s.Width(24), s.Height(24), s.Radius(4), s.Align(s.Center), s.Justify(s.Center),
@@ -726,9 +919,8 @@ func (st *State) toolbar(host Host) {
 			extBtn.OnClick(func() { host.OpenExternal(st.path) })
 		}
 
-		// Toggle annotations sidebar
 		sideBtn := ui.ButtonBase().Label(locales.AnnotTitle()).Tooltip(locales.AnnotTitle()).KeepFocus().Style(
-			s.Height(24), s.Padding(0, 8), s.Gap(5), s.Radius(4), s.Align(s.Center),
+			s.Height(22), s.Padding(0, 8), s.Gap(5), s.Radius(4), s.Align(s.Center),
 			s.Dynamic(func() s.Attr {
 				if st.annotSidebar.Get() {
 					return s.Background(pal.SelectedRow)
@@ -801,35 +993,50 @@ func (st *State) pagesColumn(host Host) {
 		vw     int
 		zoom   int
 		fit    bool
-		dark   bool
 		nPages int
+		rev    uint64
 	}
 	ui.DynamicOn(func() layoutKey {
-		_ = st.renderRev.Get()
 		return layoutKey{
 			vw:     int(math.Round(float64(st.viewW.Get()) / 8)),
 			zoom:   int(math.Round(st.zoom.Get() * 100)),
 			fit:    st.fitWidth.Get(),
-			dark:   st.darkRead.Get(),
 			nPages: len(st.pages),
+			rev:    st.layoutRev.Get(),
 		}
 	}, func(lk layoutKey) {
 		vw := st.viewW.Peek()
-		ui.Column().Style(
+		st.ensureLayout(vw, st.zoom.Peek(), lk.fit)
+
+		col := ui.Column().Style(
 			s.Width(s.Fill), s.Align(s.Center),
 			s.Padding(canvasPadTop, canvasPadSide, canvasPadBottom, canvasPadSide),
 			s.Gap(pageGap),
-		).Children(func() {
+		)
+		// Apply any pending zoom/resize anchor AFTER MyGo lays out the resized
+		// page column (so ScrollTo is never clamped by the old contentH), then
+		// request bitmaps for the newly visible pages.
+		colSz := col.Size()
+		ui.Watch(colSz.Get, func(cur, _ ui.Size) {
+			if cur.Height <= 0 {
+				return
+			}
+			if st.hasAnchor {
+				st.applyAnchor()
+				st.hasAnchor = false
+			}
+			st.requestVisiblePages(host)
+		})
+		col.Children(func() {
 			for pageIdx := range st.pages {
 				p := pageIdx
-				pw, ph := st.pageBoxSize(p, vw)
-				scale := st.pageScale(p, vw)
+				pw, ph := st.pageWidths[p], st.pageHeights[p]
 				pageCard := ui.Box().Key(p).Style(
 					s.Width(pw), s.Height(ph), s.Radius(4), s.Overflow(s.Clip),
 					s.Background(pal.Editor), s.BorderWidth(1), s.BorderColor(pal.ReaderPageBorder),
 					s.Shadow(s.BoxShadow{X: 0, Y: 4, Blur: 14, Spread: 0, Color: theme.Shade(.16)}),
 					s.Cursor(s.CursorText),
-				)
+				).Ref(&st.pageEls[p])
 				pageCard.OnPointer(func(ev ui.PointerEvent) {
 					if pw <= 0 || ph <= 0 {
 						return
@@ -892,15 +1099,10 @@ func (st *State) pagesColumn(host Host) {
 					}
 				})
 				pageCard.Children(func() {
-					// Rendered page bitmap (lazy-loaded near the visible viewport).
-					ui.Dynamic(func() {
-						_ = st.renderRev.Get()
-						scrollY := st.scroll.Y()
-						lo, hi := st.visiblePageRange(scrollY, vw, st.viewH.Peek())
-						if p < lo || p > hi {
-							return
-						}
-						if bmp := st.bitmapFor(p, scale, lk.dark, host); bmp != nil {
+					// Each page subscribes ONLY to its own bitmap signal (O(1) per render).
+					bmpSig := st.pageBmps[p]
+					ui.DynamicOn(bmpSig.Get, func(bmp *ui.Bitmap) {
+						if bmp != nil {
 							ui.Image(bmp).Fit(ui.Contain).Style(s.Width(pw), s.Height(ph))
 						}
 					})
@@ -918,7 +1120,6 @@ func (st *State) pagesColumn(host Host) {
 						focusedID := st.annotFocused.Peek()
 						activeFind := st.findIdx.Peek()
 
-						// 1. Saved highlighter annotations
 						for _, e := range st.annots {
 							if e.Page != p {
 								continue
@@ -943,7 +1144,6 @@ func (st *State) pagesColumn(host Host) {
 							}
 						}
 
-						// 2. Search hits
 						for idx, h := range st.findHits {
 							if h.Page != p {
 								continue
@@ -963,7 +1163,6 @@ func (st *State) pagesColumn(host Host) {
 							}
 						}
 
-						// 3. Active drag selection
 						if st.selPage == p && len(st.sel.Rects) > 0 {
 							for _, nr := range st.sel.Rects {
 								box := ui.Rect{

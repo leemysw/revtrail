@@ -68,7 +68,7 @@ func TestLinkedImagesAreBadges(t *testing.T) {
 
 func TestMarkdownRelativeLinkOpensFile(t *testing.T) {
 	h, d := markdownHarness(t, map[string]string{"README.md": "[guide](docs/guide.md)\n", "docs/guide.md": "# Guide\n"}, markdownRendered)
-	d.mdState().OpenLink(d.path, d.untitled, "docs/guide.md#install", h.a.markdownHost(d))
+	d.mdState().OpenLink(d.path, d.untitled, "docs/guide.md#install", h.a.markdownHost(h.a.focus, d))
 	want := filepath.Join(h.a.root, "docs", "guide.md")
 	if h.a.focus.active != want {
 		t.Fatalf("active tab is %q, want %q", h.a.focus.active, want)

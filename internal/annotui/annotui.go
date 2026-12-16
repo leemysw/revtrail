@@ -72,8 +72,9 @@ func ColorLabel(c annotations.Color) string {
 }
 
 // SelectionBar renders a compact pill with five highlighter color buttons,
-// an "Add Note" action, and an optional Copy action for the active text selection.
-func SelectionBar(onColor func(annotations.Color), onNote func(), onCopy func()) {
+// an "Add Note" action, an optional AI "Translate" action, and an optional
+// Copy action for the active text selection.
+func SelectionBar(onColor func(annotations.Color), onNote func(), onTranslate func(), onCopy func()) {
 	pal := theme.Of()
 	ui.Row().Style(
 		s.Padding(2, 6), s.Gap(4), s.Align(s.Center), s.Radius(6),
@@ -106,6 +107,17 @@ func SelectionBar(onColor func(annotations.Color), onNote func(), onCopy func())
 				ui.Text(locales.AnnotAddNote()).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Text), s.SingleLine(true))
 			})
 			noteBtn.OnClick(onNote)
+		}
+		if onTranslate != nil {
+			trBtn := ui.ButtonBase().Label(locales.TranslateAction()).Tooltip(locales.TranslateAction()).KeepFocus().Style(
+				s.Height(22), s.Padding(0, 7), s.Gap(4), s.Radius(4), s.Align(s.Center),
+				s.Hover(s.Background(pal.Pill)), s.Pressed(s.Background(pal.Pill)),
+			)
+			trBtn.Children(func() {
+				glyph.Draw(glyph.AISparkle, 13, pal.Text)
+				ui.Text(locales.TranslateAction()).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Text), s.SingleLine(true))
+			})
+			trBtn.OnClick(onTranslate)
 		}
 		if onCopy != nil {
 			copyBtn := ui.ButtonBase().Label(locales.AnnotCopyQuote()).Tooltip(locales.AnnotCopyQuote()).KeepFocus().Style(

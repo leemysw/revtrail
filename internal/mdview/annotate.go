@@ -1,5 +1,5 @@
 // INPUT: Markdown 解析块、本机批注列表（internal/annotations）与共享批注界面（internal/annotui）。
-// OUTPUT: 阅读排版主题、选区提取与批注匹配、带多色荧光笔高亮的段落/标题渲染以及批注增删改跳转逻辑。
+// OUTPUT: 阅读排版主题、文档级唯一批注锚定、局部焦点高亮渲染、就近悬浮荧光笔条与阅读工具栏。
 // POS: Markdown 长文阅读体验优化与无侵入荧光笔批注实现。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
@@ -40,6 +40,22 @@ type mdSelection struct {
 	hint   int
 }
 
+func (s *State) readerFontSize(host Host) float32 {
+	if host.ReaderFontSize != nil {
+		if sz := host.ReaderFontSize(); sz >= minReaderFontSize && sz <= maxReaderFontSize {
+			return sz
+		}
+	}
+	return defaultReaderFontSize
+}
+
+func (s *State) readerWide(host Host) bool {
+	if host.ReaderWide != nil {
+		return host.ReaderWide()
+	}
+	return false
+}
+
 func (s *State) ensureAnnotationsLoaded(docPath string, untitled bool) {
 	if untitled || docPath == "" {
 		return
@@ -54,11 +70,13 @@ func (s *State) ensureAnnotationsLoaded(docPath string, untitled bool) {
 		entries = nil
 	}
 	s.annots = entries
+	s.resolvedDoc = nil
 }
 
 func (s *State) saveAnnotations(docPath string, untitled bool, entries []annotations.Entry) {
 	annotations.SortEntries(entries)
 	s.annots = entries
+	s.resolvedDoc = nil
 	s.annotsRev.Set(s.annotsRev.Peek() + 1)
 	if !untitled && docPath != "" {
 		_ = annotations.Save(docPath, entries)
@@ -120,12 +138,13 @@ func (s *State) jumpToAnnotation(e annotations.Entry) {
 	}
 }
 
-func (s *State) extractSelection(parts []ui.SelectedText) (mdSelection, bool) {
+func (s *State) extractSelection(parts []ui.SelectedText) (mdSelection, ui.Element, bool) {
 	if len(parts) == 0 {
-		return mdSelection{}, false
+		return mdSelection{}, ui.Element{}, false
 	}
 	var quotes []string
-	var prefix, suffix string
+	var prefix, suffix, firstPartText string
+	var anchor ui.Element
 	for i, part := range parts {
 		rs := []rune(part.Text)
 		a := max(0, min(part.Start, len(rs)))
@@ -137,6 +156,8 @@ func (s *State) extractSelection(parts []ui.SelectedText) (mdSelection, bool) {
 		if len(quotes) == 0 {
 			pStart := max(0, a-32)
 			prefix = string(rs[pStart:a])
+			firstPartText = part.Text
+			anchor = part.Element
 		}
 		if i == len(parts)-1 || len(quotes) == 0 {
 			sEnd := min(len(rs), b+32)
@@ -145,21 +166,61 @@ func (s *State) extractSelection(parts []ui.SelectedText) (mdSelection, bool) {
 		quotes = append(quotes, seg)
 	}
 	if len(quotes) == 0 {
-		return mdSelection{}, false
+		return mdSelection{}, ui.Element{}, false
 	}
 	quote := strings.Join(quotes, "\n")
-	hint := estimateSourceOffset(s.Text, quotes[0], prefix)
-	return mdSelection{quote: quote, prefix: prefix, suffix: suffix, hint: hint}, true
+	hint := EstimateSourceOffset(s.Text, firstPartText, quotes[0], prefix)
+	return mdSelection{quote: quote, prefix: prefix, suffix: suffix, hint: hint}, anchor, true
 }
 
-func estimateSourceOffset(src, quote, prefix string) int {
+// EstimateSourceOffset locates the source byte offset of a rendered
+// Markdown selection even when the paragraph contains inline syntax
+// such as **bold**, *italic*, `code`, or [links](url).
+func EstimateSourceOffset(src, partPlain, quote, prefix string) int {
 	if src == "" || quote == "" {
 		return 0
 	}
-	if prefix != "" {
-		if idx := strings.Index(src, prefix+quote); idx >= 0 {
-			return idx + len(prefix)
+	md := parser.New(parser.Default | parser.ExtDollarMath)
+	md.Set(src)
+	bestOff := -1
+	bestScore := -1
+	for i := range md.Len() {
+		b := md.Block(i)
+		if b.Kind != parser.Paragraph && b.Kind != parser.Heading {
+			continue
 		}
+		_, plain := flattenInlines(md.Inlines(i))
+		if plain == "" {
+			continue
+		}
+		searchFrom := 0
+		for {
+			rel := strings.Index(plain[searchFrom:], quote)
+			if rel < 0 {
+				break
+			}
+			at := searchFrom + rel
+			score := 1
+			if partPlain != "" && plain == partPlain {
+				score += 200
+			}
+			if prefix != "" && strings.HasSuffix(plain[:at], prefix) {
+				score += 100
+			} else if prefix != "" && len(prefix) > 8 && strings.HasSuffix(plain[:at], prefix[len(prefix)-8:]) {
+				score += 40
+			}
+			if score > bestScore {
+				bestScore = score
+				bestOff = b.Start + at
+			}
+			searchFrom = at + len(quote)
+			if searchFrom >= len(plain) {
+				break
+			}
+		}
+	}
+	if bestOff >= 0 {
+		return bestOff
 	}
 	if idx := strings.Index(src, quote); idx >= 0 {
 		return idx
@@ -333,82 +394,172 @@ func flattenInlines(inlines []parser.Inline) ([]flatRun, string) {
 	return runs, plain.String()
 }
 
-func matchBlockAnnotations(plain string, blockStart int, entries []annotations.Entry) []annotHit {
-	if plain == "" || len(entries) == 0 {
+type annotableBlock struct {
+	idx   int
+	start int
+	plain string
+}
+
+func blockEligibleForAnnotation(md *parser.Document, i int) bool {
+	b := md.Block(i)
+	if b.Kind != parser.Paragraph && b.Kind != parser.Heading {
+		return false
+	}
+	inlines := md.Inlines(i)
+	if len(inlines) == 0 {
+		return false
+	}
+	for _, in := range inlines {
+		if in.Kind == parser.Math || in.Kind == parser.Image || in.Kind == parser.HTML {
+			return false
+		}
+	}
+	return true
+}
+
+// ResolveDocumentAnnotations anchors every Markdown annotation entry to
+// at most one unique best-matching location across the entire document
+// (using prefix, suffix, and source offset proximity), so highlighting a
+// common word like "Go" never illuminates unrelated occurrences elsewhere.
+func ResolveDocumentAnnotations(md *parser.Document, entries []annotations.Entry) map[int][]annotHit {
+	if md == nil || len(entries) == 0 {
 		return nil
 	}
-	var hits []annotHit
+	var blocks []annotableBlock
+	for i := range md.Len() {
+		if !blockEligibleForAnnotation(md, i) {
+			continue
+		}
+		_, plain := flattenInlines(md.Inlines(i))
+		if plain != "" {
+			blocks = append(blocks, annotableBlock{idx: i, start: md.Block(i).Start, plain: plain})
+		}
+	}
+	if len(blocks) == 0 {
+		return nil
+	}
+	resolved := map[int][]annotHit{}
 	for _, e := range entries {
 		if e.Kind != annotations.KindMarkdown || strings.TrimSpace(e.Quote) == "" {
 			continue
 		}
-		if rStart, rEnd, ok := findQuoteRange(plain, blockStart, e.Quote, e.Prefix, e.Suffix, e.BlockHint); ok {
-			hits = append(hits, annotHit{entry: e, runeStart: rStart, runeEnd: rEnd})
+		if !strings.Contains(e.Quote, "\n") {
+			if bi, rStart, rEnd, ok := findBestOccurrence(blocks, e.Quote, e.Prefix, e.Suffix, e.BlockHint); ok {
+				resolved[blocks[bi].idx] = append(resolved[blocks[bi].idx], annotHit{entry: e, runeStart: rStart, runeEnd: rEnd})
+			}
 			continue
 		}
-		// Multi-paragraph highlight: match each paragraph line against this block.
-		if strings.Contains(e.Quote, "\n") {
-			for _, line := range strings.Split(e.Quote, "\n") {
-				line = strings.TrimSpace(line)
-				if utf8.RuneCountInString(line) < 2 {
-					continue
-				}
-				if rStart, rEnd, ok := findQuoteRange(plain, blockStart, line, "", "", e.BlockHint); ok {
-					hits = append(hits, annotHit{entry: e, runeStart: rStart, runeEnd: rEnd})
-					break
-				}
+		// Multi-paragraph highlight: anchor the first non-empty line, then
+		// match subsequent lines strictly in consecutive following blocks.
+		var lines []string
+		for _, ln := range strings.Split(e.Quote, "\n") {
+			if t := strings.TrimSpace(ln); t != "" {
+				lines = append(lines, t)
+			}
+		}
+		if len(lines) == 0 {
+			continue
+		}
+		startBI, rStart, rEnd, ok := findBestOccurrence(blocks, lines[0], e.Prefix, "", e.BlockHint)
+		if !ok {
+			continue
+		}
+		resolved[blocks[startBI].idx] = append(resolved[blocks[startBI].idx], annotHit{entry: e, runeStart: rStart, runeEnd: rEnd})
+		curBI := startBI + 1
+		for li := 1; li < len(lines) && curBI < len(blocks); li++ {
+			suf := ""
+			if li == len(lines)-1 {
+				suf = e.Suffix
+			}
+			// Look ahead at most 3 eligible blocks for the next selected line.
+			windowEnd := min(len(blocks), curBI+3)
+			if relBI, rs, re, found := findBestOccurrence(blocks[curBI:windowEnd], lines[li], "", suf, blocks[curBI].start); found {
+				absBI := curBI + relBI
+				resolved[blocks[absBI].idx] = append(resolved[blocks[absBI].idx], annotHit{entry: e, runeStart: rs, runeEnd: re})
+				curBI = absBI + 1
 			}
 		}
 	}
-	return hits
+	return resolved
 }
 
-func findQuoteRange(plain string, blockStart int, quote, prefix, suffix string, hint int) (int, int, bool) {
+func findBestOccurrence(blocks []annotableBlock, quote, prefix, suffix string, hint int) (blockPos, rStart, rEnd int, ok bool) {
 	if quote == "" {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
+	bestBlock := -1
 	bestByte := -1
 	bestScore := -1
-	searchFrom := 0
-	for {
-		rel := strings.Index(plain[searchFrom:], quote)
-		if rel < 0 {
-			break
-		}
-		at := searchFrom + rel
-		score := 1
-		if prefix != "" && strings.HasSuffix(plain[:at], prefix) {
-			score += 10
-		} else if prefix != "" && len(prefix) > 8 && strings.HasSuffix(plain[:at], prefix[len(prefix)-8:]) {
-			score += 5
-		}
-		after := plain[at+len(quote):]
-		if suffix != "" && strings.HasPrefix(after, suffix) {
-			score += 10
-		} else if suffix != "" && len(suffix) > 8 && strings.HasPrefix(after, suffix[:8]) {
-			score += 5
-		}
-		if hint > 0 && blockStart >= 0 {
-			dist := absInt(blockStart + at - hint)
-			if dist < 200 {
-				score += 4
+	bestDist := int(^uint(0) >> 1)
+	for bi, blk := range blocks {
+		searchFrom := 0
+		for {
+			rel := strings.Index(blk.plain[searchFrom:], quote)
+			if rel < 0 {
+				break
+			}
+			at := searchFrom + rel
+			score := 1
+			if prefix != "" {
+				if strings.HasSuffix(blk.plain[:at], prefix) {
+					score += 100
+				} else if tail := suffixRunes(prefix, 8); tail != "" && strings.HasSuffix(blk.plain[:at], tail) {
+					score += 40
+				}
+			}
+			after := blk.plain[at+len(quote):]
+			if suffix != "" {
+				if strings.HasPrefix(after, suffix) {
+					score += 100
+				} else if head := prefixRunes(suffix, 8); head != "" && strings.HasPrefix(after, head) {
+					score += 40
+				}
+			}
+			dist := absInt(blk.start + at - hint)
+			switch {
+			case dist == 0:
+				score += 80
+			case dist < 32:
+				score += 60
+			case dist < 160:
+				score += 30
+			case dist < 600:
+				score += 10
+			}
+			if score > bestScore || (score == bestScore && dist < bestDist) {
+				bestScore = score
+				bestDist = dist
+				bestBlock = bi
+				bestByte = at
+			}
+			searchFrom = at + len(quote)
+			if searchFrom >= len(blk.plain) {
+				break
 			}
 		}
-		if score > bestScore {
-			bestScore = score
-			bestByte = at
-		}
-		searchFrom = at + len(quote)
-		if searchFrom >= len(plain) {
-			break
-		}
 	}
-	if bestByte < 0 {
-		return 0, 0, false
+	if bestBlock < 0 {
+		return 0, 0, 0, false
 	}
-	rStart := utf8.RuneCountInString(plain[:bestByte])
-	rEnd := rStart + utf8.RuneCountInString(quote)
-	return rStart, rEnd, true
+	rs := utf8.RuneCountInString(blocks[bestBlock].plain[:bestByte])
+	re := rs + utf8.RuneCountInString(quote)
+	return bestBlock, rs, re, true
+}
+
+func prefixRunes(s string, n int) string {
+	rs := []rune(s)
+	if len(rs) <= n {
+		return s
+	}
+	return string(rs[:n])
+}
+
+func suffixRunes(s string, n int) string {
+	rs := []rune(s)
+	if len(rs) <= n {
+		return s
+	}
+	return string(rs[len(rs)-n:])
 }
 
 func absInt(x int) int {
@@ -439,33 +590,35 @@ func sliceRunes(s string, from, to int) string {
 	return s[a:max(a, b)]
 }
 
+func (s *State) hitsForBlock(md *parser.Document, i int) []annotHit {
+	rev := s.annotsRev.Peek()
+	src := md.Source()
+	if s.resolvedDoc != md || s.resolvedSrc != src || s.resolvedRev != rev {
+		s.resolvedHits = ResolveDocumentAnnotations(md, s.annots)
+		s.resolvedDoc = md
+		s.resolvedSrc = src
+		s.resolvedRev = rev
+	}
+	return s.resolvedHits[i]
+}
+
 func (s *State) renderAnnotatedBlock(docPath string, untitled bool, host Host, md *parser.Document, i int) bool {
-	entries := s.annots
-	if len(entries) == 0 {
+	hits := s.hitsForBlock(md, i)
+	if len(hits) == 0 {
 		return false
 	}
 	b := md.Block(i)
-	if b.Kind != parser.Paragraph && b.Kind != parser.Heading {
-		return false
-	}
-	inlines := md.Inlines(i)
-	if len(inlines) == 0 {
-		return false
-	}
-	// Let blocks containing inline math or images stay on the native renderer.
-	for _, in := range inlines {
-		if in.Kind == parser.Math || in.Kind == parser.Image || in.Kind == parser.HTML {
-			return false
-		}
-	}
-	runs, plain := flattenInlines(inlines)
-	hits := matchBlockAnnotations(plain, b.Start, entries)
-	if len(hits) == 0 {
+	runs, _ := flattenInlines(md.Inlines(i))
+	if len(runs) == 0 {
 		return false
 	}
 
 	pal := theme.Of()
-	fontSize := s.fontSize.Peek()
+	fontSize := s.readerFontSize(host)
+	// Match mygo/ui/markdown's native content() styles exactly: outer
+	// block box already supplies vertical spacing (r.top), and BlockQuote
+	// supplies QuoteText via inherited TextColor. Do NOT add extra margins
+	// or override paragraph TextColor, so highlighting never shifts layout.
 	var paraStyle style.Attr
 	var showRule bool
 	if b.Kind == parser.Heading {
@@ -475,20 +628,10 @@ func (s *State) renderAnnotatedBlock(docPath string, untitled bool, host Host, m
 			style.FontSize(fontSize*hs.Size),
 			style.FontWeight(hs.Weight),
 			style.TextColor(hs.Color),
-			style.LineHeight(1.35),
-			style.Margin(fontSize*hs.Top, 0, fontSize*hs.Bottom, 0),
 		)
 		showRule = hs.Rule
-	} else {
-		paraStyle = style.Of(
-			style.FontSize(fontSize),
-			style.LineHeight(1.75),
-			style.TextColor(pal.ReaderText),
-			style.Margin(0, 0, fontSize*1.1, 0),
-		)
 	}
 
-	// Collect all cut points across leaf runs and annotation boundaries.
 	cuts := make([]int, 0, len(runs)*2+len(hits)*2)
 	for _, r := range runs {
 		cuts = append(cuts, r.runeStart, r.runeEnd)
@@ -499,177 +642,166 @@ func (s *State) renderAnnotatedBlock(docPath string, untitled bool, host Host, m
 	slices.Sort(cuts)
 	cuts = slices.Compact(cuts)
 
-	focusedID := s.annotFocused.Peek()
+	hitIDs := make([]string, len(hits))
+	for hi, h := range hits {
+		hitIDs[hi] = h.entry.ID
+	}
 
-	renderText := func() ui.Element {
-		return ui.RichText(func() {
-			for ci := 0; ci+1 < len(cuts); ci++ {
-				from, to := cuts[ci], cuts[ci+1]
-				if from >= to {
-					continue
-				}
-				var run *flatRun
-				for ri := range runs {
-					if runs[ri].runeStart <= from && to <= runs[ri].runeEnd {
-						run = &runs[ri]
-						break
-					}
-				}
-				if run == nil {
-					continue
-				}
-				seg := sliceRunes(run.text, from-run.runeStart, to-run.runeStart)
-				if seg == "" {
-					continue
-				}
-				var hit *annotHit
-				for hi := range hits {
-					if hits[hi].runeStart <= from && to <= hits[hi].runeEnd {
-						hit = &hits[hi]
-					}
-				}
-				var attrs []style.Attr
-				if run.bold {
-					attrs = append(attrs, style.FontWeight(style.Semibold), style.TextColor(pal.ReaderHeading))
-				}
-				if run.italic {
-					attrs = append(attrs, style.Italic(true))
-				}
-				if run.strike {
-					attrs = append(attrs, style.Strikethrough(true))
-				}
-				if run.code {
-					attrs = append(attrs, style.Font("monospace"), style.FontSize(fontSize*0.88), style.Background(pal.CodeBlock), style.Radius(3))
-				}
-				if run.linkDest != "" {
-					attrs = append(attrs, style.TextColor(style.Palette.Accent), style.Cursor(style.CursorPointer))
-				}
-				if hit != nil {
-					fill := annotui.Fill(hit.entry.Color)
-					if focusedID != "" && focusedID == hit.entry.ID {
-						fill = annotui.Dot(hit.entry.Color).Alpha(0.42)
-					}
-					attrs = append(attrs, style.Background(fill), style.Radius(3), style.Cursor(style.CursorPointer))
-					if hit.entry.Note != "" {
-						attrs = append(attrs, style.Underline(true))
-					}
-				}
-				el := ui.Spans([]ui.Span{{Text: seg, Style: style.Of(attrs...)}})
-				if hit != nil {
-					entry := hit.entry
-					tip := annotui.ColorLabel(entry.Color)
-					if entry.Note != "" {
-						tip = entry.Note
-					}
-					el.Tooltip(tip)
-					el.OnClick(func() {
-						s.annotFocused.Set(entry.ID)
-						s.annotEditor.Set(annotui.NewEditorState(entry.ID, entry.Quote, entry.Color, entry.Note))
-					})
-				} else if run.linkDest != "" {
-					dest := run.linkDest
-					el.OnClick(func() { s.OpenLink(docPath, untitled, dest, host) })
-					el.ContextMenu(func(m *ui.Menu) { s.LinkMenu(m, docPath, untitled, dest, host) })
-				}
+	// Stable outer wrapper stays mounted when annotFocused changes, so
+	// ScrollIntoView always targets a live element and clicking a note
+	// never rebuilds the entire Markdown document.
+	wrapper := ui.Box().Style(style.Width(style.Fill))
+	wrapper.Children(func() {
+		ui.DynamicOn(func() string {
+			f := s.annotFocused.Get()
+			if f != "" && slices.Contains(hitIDs, f) {
+				return f
 			}
-		}).Style(paraStyle, style.Width(style.Fill))
-	}
-
-	var target ui.Element
-	if showRule {
-		ui.Column().Style(style.Width(style.Fill)).Children(func() {
-			target = renderText()
-			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Margin(0, 0, fontSize*0.5, 0), style.Background(pal.Separator))
+			return ""
+		}, func(focusedID string) {
+			renderText := func() ui.Element {
+				rt := ui.RichText(func() {
+					for ci := 0; ci+1 < len(cuts); ci++ {
+						from, to := cuts[ci], cuts[ci+1]
+						if from >= to {
+							continue
+						}
+						var run *flatRun
+						for ri := range runs {
+							if runs[ri].runeStart <= from && to <= runs[ri].runeEnd {
+								run = &runs[ri]
+								break
+							}
+						}
+						if run == nil {
+							continue
+						}
+						seg := sliceRunes(run.text, from-run.runeStart, to-run.runeStart)
+						if seg == "" {
+							continue
+						}
+						var hit *annotHit
+						for hi := range hits {
+							if hits[hi].runeStart <= from && to <= hits[hi].runeEnd {
+								hit = &hits[hi]
+							}
+						}
+						var attrs []style.Attr
+						if run.bold {
+							attrs = append(attrs, style.FontWeight(style.Semibold), style.TextColor(pal.ReaderHeading))
+						}
+						if run.italic {
+							attrs = append(attrs, style.Italic(true))
+						}
+						if run.strike {
+							attrs = append(attrs, style.Strikethrough(true))
+						}
+						if run.code {
+							attrs = append(attrs, style.Font("monospace"), style.FontSize(fontSize*0.88), style.Background(pal.CodeBlock), style.Radius(3))
+						}
+						if run.linkDest != "" {
+							attrs = append(attrs, style.TextColor(style.Palette.Accent), style.Cursor(style.CursorPointer))
+						}
+						if hit != nil {
+							fill := annotui.Fill(hit.entry.Color)
+							if focusedID != "" && focusedID == hit.entry.ID {
+								fill = annotui.Dot(hit.entry.Color).Alpha(0.42)
+							}
+							attrs = append(attrs, style.Background(fill), style.Radius(3), style.Cursor(style.CursorPointer))
+							if hit.entry.Note != "" {
+								attrs = append(attrs, style.Underline(true))
+							}
+						}
+						el := ui.Spans([]ui.Span{{Text: seg, Style: style.Of(attrs...)}})
+						if hit != nil {
+							entry := hit.entry
+							tip := annotui.ColorLabel(entry.Color)
+							if entry.Note != "" {
+								tip = entry.Note
+							}
+							el.Tooltip(tip)
+							el.OnClick(func() {
+								s.annotFocused.Set(entry.ID)
+								s.annotEditor.Set(annotui.NewEditorState(entry.ID, entry.Quote, entry.Color, entry.Note))
+							})
+						} else if run.linkDest != "" {
+							dest := run.linkDest
+							el.OnClick(func() { s.OpenLink(docPath, untitled, dest, host) })
+							el.ContextMenu(func(m *ui.Menu) { s.LinkMenu(m, docPath, untitled, dest, host) })
+						}
+					}
+				}).Style(paraStyle, style.Width(style.Fill))
+				if b.Kind == parser.Heading {
+					rt.Role(ui.RoleHeading).Level(b.Level)
+				}
+				return rt
+			}
+			if showRule {
+				ui.Column().Style(style.Width(style.Fill), style.Gap(fontSize*0.3)).Children(func() {
+					renderText()
+					ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(pal.Separator))
+				})
+			} else {
+				renderText()
+			}
 		})
-	} else {
-		target = renderText()
-	}
-	for _, h := range hits {
-		id := h.entry.ID
-		s.annotTargets[id] = target
+	})
+
+	for _, id := range hitIDs {
+		entryID := id
+		s.annotTargets[entryID] = wrapper
 		ui.OnCleanup(func() {
-			if s.annotTargets[id] == target {
-				delete(s.annotTargets, id)
+			if s.annotTargets[entryID] == wrapper {
+				delete(s.annotTargets, entryID)
 			}
 		})
 	}
 	return true
 }
 
-func (s *State) readerToolbar(docPath string, untitled bool, host Host) {
-	pal := theme.Of()
-	ui.Row().Style(
-		style.Width(style.Fill), style.Height(34), style.Padding(0, 12), style.Gap(6), style.Align(style.Center),
-		style.Background(pal.Editor), style.BorderColor(pal.Separator), style.BorderWidth(0, 0, 1, 0),
-	).Children(func() {
-		// Font size controls
-		minusBtn := ui.ButtonBase().Label(locales.ReaderSmallerFont()).Tooltip(locales.ReaderSmallerFont()).KeepFocus().Style(
-			style.Height(22), style.Padding(0, 6), style.Radius(4), style.Align(style.Center),
-			style.Hover(style.Background(pal.Pill)),
-		)
-		minusBtn.Children(func() {
-			ui.Text("A-").Style(style.FontSize(widget.FontSize(11)), style.FontWeight(style.Medium), style.TextColor(pal.Muted), style.SingleLine(true))
-		})
-		minusBtn.OnClick(func() {
-			if cur := s.fontSize.Peek(); cur > minReaderFontSize {
-				s.fontSize.Set(max(minReaderFontSize, cur-1))
+// floatingSelectionBar positions the highlighter/translate pill directly
+// above (or below when near the top) the selected paragraph so actions stay
+// right next to the user's pointer.
+func (s *State) floatingSelectionBar(container ui.Element, docPath string, untitled bool, host Host) {
+	ui.Dynamic(func() {
+		sel := s.curSel.Get()
+		if sel.quote == "" {
+			return
+		}
+		_ = s.Scroll.Y()
+		var onTranslate func()
+		if host.Translate != nil {
+			onTranslate = func() {
+				ctxText := strings.TrimSpace(sel.prefix + sel.quote + sel.suffix)
+				host.Translate(sel.quote, ctxText, func(note string) {
+					s.addAnnotation(docPath, untitled, sel, annotations.Blue, note)
+					s.curSel.Set(mdSelection{})
+				})
 			}
-		})
-
-		resetBtn := ui.ButtonBase().Label(locales.ReaderResetFont()).Tooltip(locales.ReaderResetFont()).KeepFocus().Style(
-			style.Height(22), style.Padding(0, 5), style.Radius(4), style.Align(style.Center),
-			style.Hover(style.Background(pal.Pill)),
-		)
-		resetBtn.Children(func() {
-			ui.Text(func() string {
-				return strings.TrimSuffix(strings.TrimSuffix(
-					fmt.Sprintf("%.1f", s.fontSize.Get()), "0"), ".") + "pt"
-			}).Style(style.FontSize(widget.FontSize(11)), style.TextColor(pal.Muted), style.SingleLine(true))
-		})
-		resetBtn.OnClick(func() { s.fontSize.Set(defaultReaderFontSize) })
-
-		plusBtn := ui.ButtonBase().Label(locales.ReaderLargerFont()).Tooltip(locales.ReaderLargerFont()).KeepFocus().Style(
-			style.Height(22), style.Padding(0, 6), style.Radius(4), style.Align(style.Center),
-			style.Hover(style.Background(pal.Pill)),
-		)
-		plusBtn.Children(func() {
-			ui.Text("A+").Style(style.FontSize(widget.FontSize(11)), style.FontWeight(style.Medium), style.TextColor(pal.Muted), style.SingleLine(true))
-		})
-		plusBtn.OnClick(func() {
-			if cur := s.fontSize.Peek(); cur < maxReaderFontSize {
-				s.fontSize.Set(min(maxReaderFontSize, cur+1))
+		}
+		// Compute position relative to the reader container from the selected
+		// paragraph's window bounds.
+		cb := container.Bounds()
+		ab := s.selAnchor.Bounds()
+		barW := float32(280)
+		left := (cb.W - barW) / 2
+		top := float32(12)
+		if cb.W > 0 && ab.W > 0 {
+			centerX := (ab.X - cb.X) + ab.W/2
+			left = max(10, min(cb.W-barW-10, centerX-barW/2))
+			localTop := ab.Y - cb.Y
+			if localTop >= 44 {
+				top = min(cb.H-44, localTop-36)
+			} else {
+				top = min(cb.H-44, max(8, localTop+ab.H+6))
 			}
-		})
-
-		ui.Box().Style(style.Width(1), style.Height(14), style.Margin(0, 2), style.Background(pal.Separator))
-
-		// Reading width toggle
-		widthBtn := ui.ButtonBase().Label(locales.ReaderWideLayout()).KeepFocus().Style(
-			style.Height(22), style.Padding(0, 7), style.Radius(4), style.Align(style.Center),
-			style.Dynamic(func() style.Attr {
-				if s.wide.Get() {
-					return style.Background(pal.SelectedRow)
-				}
-				return style.Hover(style.Background(pal.Pill))
-			}),
-		)
-		widthBtn.Children(func() {
-			ui.Text(func() string {
-				if s.wide.Get() {
-					return locales.ReaderComfortLayout()
-				}
-				return locales.ReaderWideLayout()
-			}).Style(style.FontSize(widget.FontSize(11)), style.TextColor(pal.Muted), style.SingleLine(true))
-		})
-		widthBtn.OnClick(func() { s.wide.Set(!s.wide.Peek()) })
-
-		ui.Box().Style(style.Grow(1))
-
-		// Contextual highlighter bar appears automatically once text is selected.
-		ui.DynamicOn(s.curSel.Get, func(sel mdSelection) {
-			if sel.quote == "" {
-				return
-			}
+		}
+		ui.Box().Style(
+			style.Position(style.Absolute),
+			style.Left(max(8, left)),
+			style.Top(max(8, top)),
+			style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 14, Spread: 0, Color: theme.Shade(.24)}),
+		).Children(func() {
 			annotui.SelectionBar(
 				func(color annotations.Color) {
 					s.addAnnotation(docPath, untitled, sel, color, "")
@@ -679,6 +811,7 @@ func (s *State) readerToolbar(docPath string, untitled bool, host Host) {
 					s.pendingSel = sel
 					s.annotEditor.Set(annotui.NewEditorState("", sel.quote, annotations.Yellow, ""))
 				},
+				onTranslate,
 				func() {
 					if host.WriteClipboard != nil {
 						host.WriteClipboard(sel.quote)
@@ -686,12 +819,94 @@ func (s *State) readerToolbar(docPath string, untitled bool, host Host) {
 				},
 			)
 		})
+	})
+}
+
+func (s *State) readerToolbar(host Host) {
+	pal := theme.Of()
+	setPrefs := func(sz float32, wide bool) {
+		if host.SetReaderPrefs != nil {
+			host.SetReaderPrefs(sz, wide)
+		}
+	}
+	ui.Row().Style(
+		style.Width(style.Fill), style.Height(30), style.Padding(0, 12), style.Gap(6), style.Align(style.Center),
+		style.Background(pal.Editor), style.BorderColor(pal.Separator), style.BorderWidth(0, 0, 1, 0),
+	).Children(func() {
+		minusBtn := ui.ButtonBase().Label(locales.ReaderSmallerFont()).Tooltip(locales.ReaderSmallerFont()).KeepFocus().Style(
+			style.Height(22), style.Padding(0, 6), style.Radius(4), style.Align(style.Center),
+			style.Hover(style.Background(pal.Pill)),
+		)
+		minusBtn.Children(func() {
+			ui.Text("A-").Style(style.FontSize(widget.FontSize(11)), style.FontWeight(style.Medium), style.TextColor(pal.Muted), style.SingleLine(true))
+		})
+		minusBtn.OnClick(func() {
+			cur := s.readerFontSize(host)
+			if cur > minReaderFontSize {
+				setPrefs(max(minReaderFontSize, cur-1), s.readerWide(host))
+			}
+		})
+
+		resetBtn := ui.ButtonBase().Label(locales.ReaderResetFont()).Tooltip(locales.ReaderResetFont()).KeepFocus().Style(
+			style.Height(22), style.Padding(0, 5), style.Radius(4), style.Align(style.Center),
+			style.Hover(style.Background(pal.Pill)),
+		)
+		resetBtn.Children(func() {
+			ui.Text(func() string {
+				if host.Track != nil {
+					host.Track()
+				}
+				return strings.TrimSuffix(strings.TrimSuffix(
+					fmt.Sprintf("%.1f", s.readerFontSize(host)), "0"), ".") + "pt"
+			}).Style(style.FontSize(widget.FontSize(11)), style.TextColor(pal.Muted), style.SingleLine(true))
+		})
+		resetBtn.OnClick(func() { setPrefs(defaultReaderFontSize, s.readerWide(host)) })
+
+		plusBtn := ui.ButtonBase().Label(locales.ReaderLargerFont()).Tooltip(locales.ReaderLargerFont()).KeepFocus().Style(
+			style.Height(22), style.Padding(0, 6), style.Radius(4), style.Align(style.Center),
+			style.Hover(style.Background(pal.Pill)),
+		)
+		plusBtn.Children(func() {
+			ui.Text("A+").Style(style.FontSize(widget.FontSize(11)), style.FontWeight(style.Medium), style.TextColor(pal.Muted), style.SingleLine(true))
+		})
+		plusBtn.OnClick(func() {
+			cur := s.readerFontSize(host)
+			if cur < maxReaderFontSize {
+				setPrefs(min(maxReaderFontSize, cur+1), s.readerWide(host))
+			}
+		})
+
+		ui.Box().Style(style.Width(1), style.Height(14), style.Margin(0, 2), style.Background(pal.Separator))
+
+		widthBtn := ui.ButtonBase().Label(locales.ReaderWideLayout()).KeepFocus().Style(
+			style.Height(22), style.Padding(0, 7), style.Radius(4), style.Align(style.Center),
+			style.Dynamic(func() style.Attr {
+				if host.Track != nil {
+					host.Track()
+				}
+				if s.readerWide(host) {
+					return style.Background(pal.SelectedRow)
+				}
+				return style.Hover(style.Background(pal.Pill))
+			}),
+		)
+		widthBtn.Children(func() {
+			ui.Text(func() string {
+				if host.Track != nil {
+					host.Track()
+				}
+				if s.readerWide(host) {
+					return locales.ReaderComfortLayout()
+				}
+				return locales.ReaderWideLayout()
+			}).Style(style.FontSize(widget.FontSize(11)), style.TextColor(pal.Muted), style.SingleLine(true))
+		})
+		widthBtn.OnClick(func() { setPrefs(s.readerFontSize(host), !s.readerWide(host)) })
 
 		ui.Box().Style(style.Grow(1))
 
-		// Toggle annotations sidebar button
 		sideBtn := ui.ButtonBase().Label(locales.AnnotTitle()).Tooltip(locales.AnnotTitle()).KeepFocus().Style(
-			style.Height(24), style.Padding(0, 8), style.Gap(5), style.Radius(4), style.Align(style.Center),
+			style.Height(22), style.Padding(0, 8), style.Gap(5), style.Radius(4), style.Align(style.Center),
 			style.Dynamic(func() style.Attr {
 				if s.annotSidebar.Get() {
 					return style.Background(pal.SelectedRow)

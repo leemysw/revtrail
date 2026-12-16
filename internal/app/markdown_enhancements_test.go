@@ -76,7 +76,7 @@ func TestMarkdownCodeLinkAndLineJump(t *testing.T) {
 	}
 
 	// Following docs/guide.md#install opens guide.md and sets preview anchor + caret line.
-	d.mdState().OpenLink(d.path, d.untitled, "docs/guide.md#install", h.a.markdownHost(d))
+	d.mdState().OpenLink(d.path, d.untitled, "docs/guide.md#install", h.a.markdownHost(h.a.focus, d))
 	wantGuide := filepath.Join(h.a.root, "docs", "guide.md")
 	h.settle(func() bool {
 		return h.a.focus.active == wantGuide && h.a.activeEditor() != nil

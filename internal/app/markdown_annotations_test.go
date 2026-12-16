@@ -40,13 +40,16 @@ func TestMarkdownReaderControlsAndHighlightAnnotations(t *testing.T) {
 		t.Fatalf("missing Markdown reader toolbar controls: %q", h.tt.Texts())
 	}
 
-	// Adjust font size up and reset.
+	// Adjust font size up and verify it persists into app config.
 	if err := h.tt.Click("Increase font size"); err != nil {
 		t.Fatalf("click A+ failed: %v", err)
 	}
 	h.frame()
 	if !h.tt.HasText("16.5pt") {
 		t.Fatalf("expected font size 16.5pt after A+, got %q", h.tt.Texts())
+	}
+	if h.a.cfg.MarkdownFontSize() != 16.5 {
+		t.Fatalf("expected ReaderFontSize persisted to config, got %v", h.a.cfg.MarkdownFontSize())
 	}
 
 	// Open the highlights sidebar and verify the saved quote and note appear.

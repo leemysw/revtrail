@@ -45,6 +45,7 @@
 //   - html_preview.go：HTML 文件在网页视图里的预览，保存后重新载入。
 //   - image_preview.go：图片预览、复制图片与 SVG 预览。
 //   - pdf_preview.go：PDF 文件的原生阅读与荧光笔批注视图（macOS 经 internal/pdfui），其他平台回退网页视图或降级界面。
+//   - translate.go：复用现有 AI provider 的流式选词翻译弹窗（支持切换目标语言、复制译文与一键存为批注）及编辑器选区翻译入口。
 //   - hex_preview.go：十六进制视图（internal/hexui）与 *App 的桥接。
 //   - links.go：相对项目根的路径、代码引用、托管平台的文件 / 提交链接。
 //
@@ -119,7 +120,7 @@
 //   - font_settings.go：字体选择弹窗与预览。
 //   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
 //   - toolbar.go：顶部工具栏（项目徽标、设置）、状态栏（路径、光标、行分隔符、编码、缩进）、项目选择器与活动指示。
-//   - *_test.go：行为测试（56 个文件）；harness_test.go 是界面测试夹具。
+//   - *_test.go：行为测试（57 个文件）；harness_test.go 是界面测试夹具。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package app

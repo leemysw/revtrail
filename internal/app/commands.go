@@ -70,6 +70,7 @@ func buildCommands() []command {
 		{"File Structure", "Cmd+", "F12", ui.Cmd, ui.KeyF12, func(a *App) { a.openQuickPanel("@") }},
 		{"Go to Symbol", "Alt+Cmd+", "O", ui.Alt | ui.Cmd, ui.KeyO, func(a *App) { a.openQuickPanel("#") }},
 		{"Toggle Preview", "", "", 0, 0, func(a *App) { a.togglePreview(a.focus) }},
+		{"Translate Selection", "", "", 0, 0, func(a *App) { a.translateActiveSelection() }},
 		{"Find in Files", "Cmd+Shift+", "F", ui.Cmd | ui.Shift, ui.KeyF, func(a *App) {
 			a.openFindPopup()
 		}},
@@ -190,6 +191,8 @@ func buildCommands() []command {
 		command{"Find in File", "Cmd+", "F", 0, 0, func(a *App) {
 			if st := a.activeEditor(); st != nil {
 				st.Run(editor.Find)
+			} else if pv := a.activePDF(); pv != nil {
+				pv.OpenFind()
 			}
 		}},
 		command{"Find Usages", "", "", 0, 0, func(a *App) { a.findUsages(false, false) }},

@@ -11,6 +11,7 @@
 //   - edit.go：Markdown 源码模式的列表/引用续行、Tab 缩进、选区符号包裹与智能粘贴 URL。
 //   - sync.go：「编辑器和预览」并排布局的双向滚动同步。
 //   - annotate.go：长文阅读排版主题、阅读工具栏、荧光笔选区批注与带高亮段落渲染。
+//   - *_test.go：行为测试（1 个文件）。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package mdview

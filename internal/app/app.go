@@ -117,6 +117,7 @@ type App struct {
 	editBack      int            // how far back in edits Last Edit Location has gone
 	bookmarks     []nav.Entry    // lines bookmarked, in the order they were
 	refactorPopup *refactorPopup // Refactor This or the context actions
+	translate     *translateState
 
 	langs          [langCount]langSlot
 	serverJob      bool
@@ -422,6 +423,7 @@ func (a *App) closeWorkspace() {
 	a.createEntry = nil
 	a.renameEntry = nil
 	a.actionConfirm = nil
+	a.closeTranslate()
 	if a.root != "" {
 		a.saveConfig()
 	}

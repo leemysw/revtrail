@@ -48,7 +48,7 @@ revtrail/
     ├── pyenv/               #   Python 环境：发现本机与项目的解释器（venv、conda、pyenv、uv…）、读版本与已装的包、新建 .venv、终端激活变量
     ├── diagram/             #   Mermaid（流程、时序、状态、类图）与 DOT 图的解析与排版（go-graphviz），输出与界面无关的形状和文字
     ├── hexui/ mergeui/      #   十六进制文件查看器 UI；三方合并冲突编辑器 UI
-    ├── avatar/ commitai/    #   作者头像；提交信息生成（OpenAI 兼容接口）
+    ├── avatar/ commitai/    #   作者头像；提交信息生成与选词翻译（OpenAI 兼容接口）
     ├── cli/ shellpath/      #   revtrail 命令行；从 Finder 启动时补 PATH
     ├── appdir/              #   本机数据目录
     ├── hexview/ logs/ nav/ uri/  # 十六进制视图数据；输出日志；前进后退历史；路径与 URI 互转
