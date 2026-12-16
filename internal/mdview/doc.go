@@ -10,6 +10,7 @@
 //   - outline.go：按缓冲版本缓存的标题大纲与词数 / 字符 / CJK 统计。
 //   - edit.go：Markdown 源码模式的列表/引用续行、Tab 缩进、选区符号包裹与智能粘贴 URL。
 //   - sync.go：「编辑器和预览」并排布局的双向滚动同步。
+//   - annotate.go：长文阅读排版主题、阅读工具栏、荧光笔选区批注与带高亮段落渲染。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package mdview

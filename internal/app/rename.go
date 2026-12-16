@@ -15,6 +15,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"revtrail/internal/annotations"
 	"revtrail/internal/nav"
 	"revtrail/internal/syntax"
 	"revtrail/internal/theme"
@@ -136,6 +137,7 @@ func (a *App) renamed(old, dst string) {
 		d.seq++
 		d.loading = false
 		d.path, d.uri, d.name = next, uriOf(next), filepath.Base(next)
+		_ = annotations.Rename(path, next)
 		d.gone = false
 		d.md = nil
 		d.closeHTMLPreview()
@@ -183,12 +185,17 @@ func (a *App) renamed(old, dst string) {
 				delete(g.hexControls, path)
 				g.hexControls[next] = v
 			}
+			if v := g.pdfViews[path]; v != nil {
+				v.close()
+				delete(g.pdfViews, path)
+			}
 			if v, ok := g.markdownModes[path]; ok {
 				delete(g.markdownModes, path)
 				g.markdownModes[next] = v
 			}
 		}
 		if d.buf == nil {
+			d.stamp = fileStamp{}
 			a.loadDoc(d)
 		} else {
 			if d.buf.Modified() {

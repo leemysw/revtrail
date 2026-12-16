@@ -40,7 +40,10 @@ revtrail/
     ├── glyph/               #   界面图标：IntelliJ 新界面图标（取自 GoLand）、自绘 SVG、应用图标、文件图标主题
     ├── syntax/              #   编辑器语法高亮语言的选择（补 CMake）
     ├── widget/              #   不依赖 App 的通用控件：图标按钮、通用模态框壳、快捷键写法、匹配高亮、分栏
-    ├── mdview/              #   Markdown 预览与写作子系统：GitHub HTML、纯 Go TeX/Typst 数学公式、Mermaid / DOT 图、大纲与字数统计、并排滚动同步、源码写作辅助
+    ├── mdview/              #   Markdown 预览与写作子系统：长文阅读排版、荧光笔批注、GitHub HTML、纯 Go TeX/Typst 数学公式、Mermaid / DOT 图、大纲与字数统计、并排滚动同步、源码写作辅助
+    ├── pdfui/               #   原生 PDF 阅读器与荧光笔批注界面（分页按需渲染、缩放、护眼反色、全文查找、拖选划线与批注侧栏）
+    ├── annotations/         #   Markdown 与 PDF 荧光笔批注的数据模型与本机持久化（经 appdir，不修改原文件）
+    ├── annotui/             #   Markdown 与 PDF 共享的荧光笔选区条、批注编辑弹窗与右侧批注侧栏
     ├── goenv/               #   Go 环境：发现本机 Go SDK、读版本，按设置的 GOROOT / GOPATH / 环境变量给 gopls、go 任务生成环境
     ├── pyenv/               #   Python 环境：发现本机与项目的解释器（venv、conda、pyenv、uv…）、读版本与已装的包、新建 .venv、终端激活变量
     ├── diagram/             #   Mermaid（流程、时序、状态、类图）与 DOT 图的解析与排版（go-graphviz），输出与界面无关的形状和文字
@@ -59,14 +62,14 @@ revtrail/
 ```text
 app.go → internal/app → 其余 internal 包 → 叶子包
 languages → langserver → lsp / uri；languages → appdir / goenv / shellpath / workspace
-git / search → workspace；config / avatar → appdir
-tools → appdir / goenv / shellpath；terminalide → lsp；widget → glyph / theme
-mdview → diagram / glyph / theme / widget；hexui → hexview / theme / widget；mergeui → git / glyph / theme / widget
+git / search → workspace；config / avatar / annotations → appdir
+tools → appdir / goenv / shellpath；terminalide → lsp；widget → glyph / theme；annotui → annotations / glyph / theme / widget
+mdview → annotations / annotui / diagram / glyph / theme / widget；pdfui → annotations / annotui / glyph / platform / theme / widget；hexui → hexview / theme / widget；mergeui → git / glyph / theme / widget
 叶子包：appdir、cli、commitai、diagram、glyph、goenv、pyenv、hexview、logs、lsp、nav、platform、shellpath、syntax、tasks、theme、uri、workspace、locales
 ```
 
 - 没有任何包依赖 `internal/app`；它只做装配与界面，下层包不知道窗口的存在。
-- 只有 `internal/app` 与 `internal/platform` 引入 `github.com/egoist/mygo` 的窗口 API；只有 UI/绘制包（`app`、`platform`、`glyph`、`hexui`、`mdview`、`mergeui`、`syntax`、`theme`、`widget`）引入 `mygo/ui/...`，纯领域与配置包不依赖任何 UI 包。
+- 只有 `internal/app` 与 `internal/platform` 引入 `github.com/egoist/mygo` 的窗口 API；只有 UI/绘制包（`app`、`platform`、`annotui`、`glyph`、`hexui`、`mdview`、`mergeui`、`pdfui`、`syntax`、`theme`、`widget`）引入 `mygo/ui/...`，纯领域与配置包不依赖任何 UI 包。
 - 只有 `internal/platform` 引入 `github.com/ebitengine/purego/objc` 调用原生 AppKit。
 - `internal/app` 不调用 `git.Command` / `git.Network`：每个 git 操作都在 `internal/git` 里写成有名字的函数。
 - `internal/git` 里只有 `git.go` 启动 git 进程（统一环境：无锁、无提示、无分页、英文输出，失败按英文信息分类）。

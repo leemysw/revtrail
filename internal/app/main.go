@@ -487,6 +487,7 @@ func Main() {
 			for _, d := range p.app.docs {
 				d.closeHTMLPreview()
 			}
+			p.app.closePDFViews()
 			if p.app.wsCancel != nil {
 				p.app.wsCancel()
 			}

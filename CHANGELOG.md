@@ -4,6 +4,14 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+### English
+
+- Markdown and PDF previews now offer improved long-form reading comfort (adjustable font size and reading measure for Markdown; native PDFKit pagination, fit-width zoom, soft dark reading mode, and `Cmd+F` search on macOS, with WebView2 fallback on Windows) and five-color highlighter annotations with notes and a jumpable sidebar saved locally without modifying source files.
+
+### 简体中文
+
+- 新增 PDF 内置阅读预览并全面优化 Markdown 长文阅读体验（Markdown 支持字号与舒适/宽屏栏宽调节、清晰标题层级与舒展行距；macOS 上 PDF 采用原生 PDFKit 分页渲染，支持适应宽度、夜间护眼反色与 `Cmd+F` 全文查找，Windows 经 WebView2 预览），同时为 Markdown 与 PDF 加入五色荧光笔划线、文字批注与可点击跳转的批注侧栏，批注数据仅保存在本机而不改动原文件。
+
 ## [1.1.4] - 2026-12-11
 
 ### English

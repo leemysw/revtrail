@@ -35,6 +35,7 @@ type group struct {
 	markdownSplitPercent float32
 	hexPreview           map[string]bool
 	hexControls          map[string]*hexui.Control
+	pdfViews             map[string]*pdfView
 	diffs                map[string]*gitDiffTab
 	focusHandle          ui.Element // the group's column, as last shown
 	// changeBars are the Git change bars the editor shows, in the window,
@@ -273,6 +274,10 @@ func (a *App) closeTab(g *group, path string) {
 		v.Cancel()
 	}
 	delete(g.hexControls, path)
+	if v := g.pdfViews[path]; v != nil {
+		v.close()
+	}
+	delete(g.pdfViews, path)
 	if g.active == path {
 		g.active = ""
 		if n := len(g.mru); n > 0 {
@@ -374,6 +379,7 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 	previewMarkdown := from.markdownModes[path]
 	previewHex := from.hexPreview[path]
 	hexCtl := from.hexControls[path]
+	pv := from.pdfViews[path]
 	alreadyOpen := to.has(path)
 	pend, hasPend := from.pending[path]
 	if to.has(path) {
@@ -403,6 +409,14 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 	} else if alreadyOpen && hexCtl != nil {
 		hexCtl.Cancel()
 	}
+	if !alreadyOpen && pv != nil {
+		if to.pdfViews == nil {
+			to.pdfViews = map[string]*pdfView{}
+		}
+		to.pdfViews[path] = pv
+	} else if alreadyOpen && pv != nil {
+		pv.close()
+	}
 	if ed != nil {
 		to.eds[path] = ed
 	}
@@ -418,6 +432,7 @@ func (a *App) moveTab(from *group, path string, to *group, s side, at int) {
 	delete(from.markdownModes, path)
 	delete(from.hexPreview, path)
 	delete(from.hexControls, path)
+	delete(from.pdfViews, path)
 	if from.active == path {
 		from.active = ""
 		if n := len(from.mru); n > 0 {

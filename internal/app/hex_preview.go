@@ -14,7 +14,7 @@ import (
 
 func (a *App) canViewBytes(path string) bool {
 	d := a.docs[path]
-	return d != nil && !d.untitled && !d.loading && d.err == nil && !(d.kind == workspace.Binary && d.image == nil)
+	return d != nil && !d.untitled && !d.loading && d.err == nil && !(d.kind == workspace.Binary && d.image == nil && !d.pdf)
 }
 
 func (a *App) hexHost(d *doc, h *hexui.State) hexui.Host {

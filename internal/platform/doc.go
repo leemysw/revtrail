@@ -9,7 +9,10 @@
 //   - menu_width_darwin.go：InstallPopupMenuWidth：原生弹出菜单的最小宽度。
 //   - menu_width_other.go：InstallPopupMenuWidth 的空实现。
 //   - project_tabs_darwin.go：macOS 项目窗口原生标签组与红绿灯位置的 AppKit 桥接。
-//   - *_test.go：行为测试（1 个文件）。
+//   - pdf.go：PDFRect / PDFSelection / PDFSearchHit / PDFDoc 原生 PDF 引擎端口。
+//   - pdf_darwin.go：macOS PDFKit + CoreGraphics 高清渲染、选区与全文查找实现。
+//   - pdf_other.go：非 macOS 平台的 OpenPDF 占位实现（返回 ErrUnsupported）。
+//   - *_test.go：行为测试（2 个文件）。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package platform

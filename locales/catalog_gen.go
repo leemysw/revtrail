@@ -14565,3 +14565,423 @@ func UsagesResults(count int) string {
 func (msgs Messages) UsagesResults(count int) string {
 	return Catalog.Format(msgs.locale, "usagesResults", map[string]any{"count": count})
 }
+
+// PdfPreview says "PDF preview"
+// in the language the app shows.
+func PdfPreview() string {
+	return i18n.Say(func(l string) string { return In(l).PdfPreview() })
+}
+
+// PdfPreview says "PDF preview"
+// in the language of msgs.
+func (msgs Messages) PdfPreview() string {
+	return Catalog.Format(msgs.locale, "pdfPreview", nil)
+}
+
+// PdfPreviewUnavailable says "The PDF preview cannot show here"
+// in the language the app shows.
+func PdfPreviewUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).PdfPreviewUnavailable() })
+}
+
+// PdfPreviewUnavailable says "The PDF preview cannot show here"
+// in the language of msgs.
+func (msgs Messages) PdfPreviewUnavailable() string {
+	return Catalog.Format(msgs.locale, "pdfPreviewUnavailable", nil)
+}
+
+// PdfLoadFailed says "Could not show this PDF"
+// in the language the app shows.
+func PdfLoadFailed() string {
+	return i18n.Say(func(l string) string { return In(l).PdfLoadFailed() })
+}
+
+// PdfLoadFailed says "Could not show this PDF"
+// in the language of msgs.
+func (msgs Messages) PdfLoadFailed() string {
+	return Catalog.Format(msgs.locale, "pdfLoadFailed", nil)
+}
+
+// ShowFileBytes says "Show File Bytes"
+// in the language the app shows.
+func ShowFileBytes() string {
+	return i18n.Say(func(l string) string { return In(l).ShowFileBytes() })
+}
+
+// ShowFileBytes says "Show File Bytes"
+// in the language of msgs.
+func (msgs Messages) ShowFileBytes() string {
+	return Catalog.Format(msgs.locale, "showFileBytes", nil)
+}
+
+// AnnotTitle says "Highlights & Notes"
+// in the language the app shows.
+func AnnotTitle() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotTitle() })
+}
+
+// AnnotTitle says "Highlights & Notes"
+// in the language of msgs.
+func (msgs Messages) AnnotTitle() string {
+	return Catalog.Format(msgs.locale, "annotTitle", nil)
+}
+
+// AnnotAll says "All"
+// in the language the app shows.
+func AnnotAll() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotAll() })
+}
+
+// AnnotAll says "All"
+// in the language of msgs.
+func (msgs Messages) AnnotAll() string {
+	return Catalog.Format(msgs.locale, "annotAll", nil)
+}
+
+// AnnotYellow says "Yellow"
+// in the language the app shows.
+func AnnotYellow() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotYellow() })
+}
+
+// AnnotYellow says "Yellow"
+// in the language of msgs.
+func (msgs Messages) AnnotYellow() string {
+	return Catalog.Format(msgs.locale, "annotYellow", nil)
+}
+
+// AnnotGreen says "Green"
+// in the language the app shows.
+func AnnotGreen() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotGreen() })
+}
+
+// AnnotGreen says "Green"
+// in the language of msgs.
+func (msgs Messages) AnnotGreen() string {
+	return Catalog.Format(msgs.locale, "annotGreen", nil)
+}
+
+// AnnotBlue says "Blue"
+// in the language the app shows.
+func AnnotBlue() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotBlue() })
+}
+
+// AnnotBlue says "Blue"
+// in the language of msgs.
+func (msgs Messages) AnnotBlue() string {
+	return Catalog.Format(msgs.locale, "annotBlue", nil)
+}
+
+// AnnotPink says "Pink"
+// in the language the app shows.
+func AnnotPink() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotPink() })
+}
+
+// AnnotPink says "Pink"
+// in the language of msgs.
+func (msgs Messages) AnnotPink() string {
+	return Catalog.Format(msgs.locale, "annotPink", nil)
+}
+
+// AnnotPurple says "Purple"
+// in the language the app shows.
+func AnnotPurple() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotPurple() })
+}
+
+// AnnotPurple says "Purple"
+// in the language of msgs.
+func (msgs Messages) AnnotPurple() string {
+	return Catalog.Format(msgs.locale, "annotPurple", nil)
+}
+
+// AnnotAddNote says "Add Note"
+// in the language the app shows.
+func AnnotAddNote() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotAddNote() })
+}
+
+// AnnotAddNote says "Add Note"
+// in the language of msgs.
+func (msgs Messages) AnnotAddNote() string {
+	return Catalog.Format(msgs.locale, "annotAddNote", nil)
+}
+
+// AnnotEditNote says "Edit Highlight"
+// in the language the app shows.
+func AnnotEditNote() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotEditNote() })
+}
+
+// AnnotEditNote says "Edit Highlight"
+// in the language of msgs.
+func (msgs Messages) AnnotEditNote() string {
+	return Catalog.Format(msgs.locale, "annotEditNote", nil)
+}
+
+// AnnotNotePlaceholder says "Write a note for this highlight…"
+// in the language the app shows.
+func AnnotNotePlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotNotePlaceholder() })
+}
+
+// AnnotNotePlaceholder says "Write a note for this highlight…"
+// in the language of msgs.
+func (msgs Messages) AnnotNotePlaceholder() string {
+	return Catalog.Format(msgs.locale, "annotNotePlaceholder", nil)
+}
+
+// AnnotEmpty says "Select text while reading to highlight or add a note."
+// in the language the app shows.
+func AnnotEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotEmpty() })
+}
+
+// AnnotEmpty says "Select text while reading to highlight or add a note."
+// in the language of msgs.
+func (msgs Messages) AnnotEmpty() string {
+	return Catalog.Format(msgs.locale, "annotEmpty", nil)
+}
+
+// AnnotDelete says "Delete"
+// in the language the app shows.
+func AnnotDelete() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotDelete() })
+}
+
+// AnnotDelete says "Delete"
+// in the language of msgs.
+func (msgs Messages) AnnotDelete() string {
+	return Catalog.Format(msgs.locale, "annotDelete", nil)
+}
+
+// AnnotJump says "Jump to highlight"
+// in the language the app shows.
+func AnnotJump() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotJump() })
+}
+
+// AnnotJump says "Jump to highlight"
+// in the language of msgs.
+func (msgs Messages) AnnotJump() string {
+	return Catalog.Format(msgs.locale, "annotJump", nil)
+}
+
+// AnnotHighlight says "Highlight"
+// in the language the app shows.
+func AnnotHighlight() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotHighlight() })
+}
+
+// AnnotHighlight says "Highlight"
+// in the language of msgs.
+func (msgs Messages) AnnotHighlight() string {
+	return Catalog.Format(msgs.locale, "annotHighlight", nil)
+}
+
+// AnnotCopyQuote says "Copy"
+// in the language the app shows.
+func AnnotCopyQuote() string {
+	return i18n.Say(func(l string) string { return In(l).AnnotCopyQuote() })
+}
+
+// AnnotCopyQuote says "Copy"
+// in the language of msgs.
+func (msgs Messages) AnnotCopyQuote() string {
+	return Catalog.Format(msgs.locale, "annotCopyQuote", nil)
+}
+
+// ReaderSmallerFont says "Decrease font size"
+// in the language the app shows.
+func ReaderSmallerFont() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderSmallerFont() })
+}
+
+// ReaderSmallerFont says "Decrease font size"
+// in the language of msgs.
+func (msgs Messages) ReaderSmallerFont() string {
+	return Catalog.Format(msgs.locale, "readerSmallerFont", nil)
+}
+
+// ReaderLargerFont says "Increase font size"
+// in the language the app shows.
+func ReaderLargerFont() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderLargerFont() })
+}
+
+// ReaderLargerFont says "Increase font size"
+// in the language of msgs.
+func (msgs Messages) ReaderLargerFont() string {
+	return Catalog.Format(msgs.locale, "readerLargerFont", nil)
+}
+
+// ReaderResetFont says "Reset font size"
+// in the language the app shows.
+func ReaderResetFont() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderResetFont() })
+}
+
+// ReaderResetFont says "Reset font size"
+// in the language of msgs.
+func (msgs Messages) ReaderResetFont() string {
+	return Catalog.Format(msgs.locale, "readerResetFont", nil)
+}
+
+// ReaderWideLayout says "Wide reading width"
+// in the language the app shows.
+func ReaderWideLayout() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderWideLayout() })
+}
+
+// ReaderWideLayout says "Wide reading width"
+// in the language of msgs.
+func (msgs Messages) ReaderWideLayout() string {
+	return Catalog.Format(msgs.locale, "readerWideLayout", nil)
+}
+
+// ReaderComfortLayout says "Comfortable reading width"
+// in the language the app shows.
+func ReaderComfortLayout() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderComfortLayout() })
+}
+
+// ReaderComfortLayout says "Comfortable reading width"
+// in the language of msgs.
+func (msgs Messages) ReaderComfortLayout() string {
+	return Catalog.Format(msgs.locale, "readerComfortLayout", nil)
+}
+
+// PdfPrevPage says "Previous page"
+// in the language the app shows.
+func PdfPrevPage() string {
+	return i18n.Say(func(l string) string { return In(l).PdfPrevPage() })
+}
+
+// PdfPrevPage says "Previous page"
+// in the language of msgs.
+func (msgs Messages) PdfPrevPage() string {
+	return Catalog.Format(msgs.locale, "pdfPrevPage", nil)
+}
+
+// PdfNextPage says "Next page"
+// in the language the app shows.
+func PdfNextPage() string {
+	return i18n.Say(func(l string) string { return In(l).PdfNextPage() })
+}
+
+// PdfNextPage says "Next page"
+// in the language of msgs.
+func (msgs Messages) PdfNextPage() string {
+	return Catalog.Format(msgs.locale, "pdfNextPage", nil)
+}
+
+// PdfZoomOut says "Zoom out"
+// in the language the app shows.
+func PdfZoomOut() string {
+	return i18n.Say(func(l string) string { return In(l).PdfZoomOut() })
+}
+
+// PdfZoomOut says "Zoom out"
+// in the language of msgs.
+func (msgs Messages) PdfZoomOut() string {
+	return Catalog.Format(msgs.locale, "pdfZoomOut", nil)
+}
+
+// PdfZoomIn says "Zoom in"
+// in the language the app shows.
+func PdfZoomIn() string {
+	return i18n.Say(func(l string) string { return In(l).PdfZoomIn() })
+}
+
+// PdfZoomIn says "Zoom in"
+// in the language of msgs.
+func (msgs Messages) PdfZoomIn() string {
+	return Catalog.Format(msgs.locale, "pdfZoomIn", nil)
+}
+
+// PdfFitWidth says "Fit width"
+// in the language the app shows.
+func PdfFitWidth() string {
+	return i18n.Say(func(l string) string { return In(l).PdfFitWidth() })
+}
+
+// PdfFitWidth says "Fit width"
+// in the language of msgs.
+func (msgs Messages) PdfFitWidth() string {
+	return Catalog.Format(msgs.locale, "pdfFitWidth", nil)
+}
+
+// PdfNightMode says "Soft dark reading mode"
+// in the language the app shows.
+func PdfNightMode() string {
+	return i18n.Say(func(l string) string { return In(l).PdfNightMode() })
+}
+
+// PdfNightMode says "Soft dark reading mode"
+// in the language of msgs.
+func (msgs Messages) PdfNightMode() string {
+	return Catalog.Format(msgs.locale, "pdfNightMode", nil)
+}
+
+// PdfFind says "Find in PDF"
+// in the language the app shows.
+func PdfFind() string {
+	return i18n.Say(func(l string) string { return In(l).PdfFind() })
+}
+
+// PdfFind says "Find in PDF"
+// in the language of msgs.
+func (msgs Messages) PdfFind() string {
+	return Catalog.Format(msgs.locale, "pdfFind", nil)
+}
+
+// PdfFindPlaceholder says "Find in PDF…"
+// in the language the app shows.
+func PdfFindPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).PdfFindPlaceholder() })
+}
+
+// PdfFindPlaceholder says "Find in PDF…"
+// in the language of msgs.
+func (msgs Messages) PdfFindPlaceholder() string {
+	return Catalog.Format(msgs.locale, "pdfFindPlaceholder", nil)
+}
+
+// PdfNoMatches says "No matches"
+// in the language the app shows.
+func PdfNoMatches() string {
+	return i18n.Say(func(l string) string { return In(l).PdfNoMatches() })
+}
+
+// PdfNoMatches says "No matches"
+// in the language of msgs.
+func (msgs Messages) PdfNoMatches() string {
+	return Catalog.Format(msgs.locale, "pdfNoMatches", nil)
+}
+
+// PdfPageOf says "Page {page} of {total}"
+// in the language the app shows.
+func PdfPageOf(page string, total string) string {
+	return i18n.Say(func(l string) string { return In(l).PdfPageOf(page, total) })
+}
+
+// PdfPageOf says "Page {page} of {total}"
+// in the language of msgs.
+func (msgs Messages) PdfPageOf(page string, total string) string {
+	return Catalog.Format(msgs.locale, "pdfPageOf", map[string]any{"page": page, "total": total})
+}
+
+// PdfPageLabel says "P.{page}"
+// in the language the app shows.
+func PdfPageLabel(page string) string {
+	return i18n.Say(func(l string) string { return In(l).PdfPageLabel(page) })
+}
+
+// PdfPageLabel says "P.{page}"
+// in the language of msgs.
+func (msgs Messages) PdfPageLabel(page string) string {
+	return Catalog.Format(msgs.locale, "pdfPageLabel", map[string]any{"page": page})
+}

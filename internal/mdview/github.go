@@ -75,11 +75,13 @@ func (s *State) renderBlock(docPath string, untitled bool, host Host, md *parser
 		return s.renderHTML(docPath, untitled, host, md.Lines(i), fmt.Sprint(b.Start))
 	case parser.Paragraph:
 		imgs, ok := linkedImages(md.Inlines(i))
-		if !ok {
-			return false
+		if ok {
+			s.imageRow(docPath, untitled, host, imgs, style.Start)
+			return true
 		}
-		s.imageRow(docPath, untitled, host, imgs, style.Start)
-		return true
+		return s.renderAnnotatedBlock(docPath, untitled, host, md, i)
+	case parser.Heading:
+		return s.renderAnnotatedBlock(docPath, untitled, host, md, i)
 	}
 	return false
 }

@@ -23,6 +23,8 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"golang.org/x/net/html"
 
+	"revtrail/internal/annotations"
+	"revtrail/internal/annotui"
 	"revtrail/internal/theme"
 )
 
@@ -77,10 +79,24 @@ type State struct {
 	marks  map[*previewMark]struct{}
 	kick   func() // runs the scroll sync on (KickSync)
 	view   *markdown.ViewElement
+	curSel *ui.Signal[mdSelection]
 	anchor *ui.Signal[string] // the heading the preview shows first
 	srcY   float32            // the editor's scroll as the last sync left it
 	viewY  float32            // the preview's
 	synced bool
+
+	fontSize     *ui.Signal[float32]
+	wide         *ui.Signal[bool]
+	annotsLoaded bool
+	annotsPath   string
+	annots       []annotations.Entry
+	annotsRev    *ui.Signal[uint64]
+	annotSidebar *ui.Signal[bool]
+	annotFilter  *ui.Signal[annotations.Color]
+	annotFocused *ui.Signal[string]
+	annotEditor  *ui.Signal[*annotui.EditorState]
+	annotTargets map[string]ui.Element
+	pendingSel   mdSelection
 
 	lineStarts []int // offsets after each newline of Text, as of lineVer
 	lineVer    uint64
@@ -89,12 +105,21 @@ type State struct {
 // NewState constructs a Markdown state for one open document.
 func NewState() *State {
 	return &State{
-		html:    map[string][]*html.Node{},
-		images:  map[string]*cachedImage{},
-		details: map[string]*ui.Signal[bool]{},
-		marks:   map[*previewMark]struct{}{},
-		Scroll:  ui.NewScrollState(),
-		anchor:  ui.NewSignal(""),
+		html:         map[string][]*html.Node{},
+		images:       map[string]*cachedImage{},
+		details:      map[string]*ui.Signal[bool]{},
+		marks:        map[*previewMark]struct{}{},
+		Scroll:       ui.NewScrollState(),
+		curSel:       ui.NewSignal(mdSelection{}),
+		anchor:       ui.NewSignal(""),
+		fontSize:     ui.NewSignal(defaultReaderFontSize),
+		wide:         ui.NewSignal(false),
+		annotsRev:    ui.NewSignal[uint64](0),
+		annotSidebar: ui.NewSignal(false),
+		annotFilter:  ui.NewSignal(annotations.Color("")),
+		annotFocused: ui.NewSignal(""),
+		annotEditor:  ui.NewSignal[*annotui.EditorState](nil),
+		annotTargets: map[string]ui.Element{},
 	}
 }
 
@@ -221,6 +246,7 @@ func (s *State) EnsureOptions(docPath string, untitled bool, buf *editor.Buffer,
 // the preview follows it, the appearance and the document's text.
 func (s *State) View(docPath string, untitled bool, buf *editor.Buffer, readOnly bool, edTheme func() *editor.Theme, host Host, syncFocus func(scroll ui.Element)) {
 	c := ui.Current()
+	s.ensureAnnotationsLoaded(docPath, untitled)
 	opts := s.EnsureOptions(docPath, untitled, buf, readOnly, host)
 	track := func() {
 		if host.Track != nil {
@@ -234,49 +260,110 @@ func (s *State) View(docPath string, untitled bool, buf *editor.Buffer, readOnly
 		}
 		return s.Text
 	}
-	scroll := ui.ScrollView().Key(docPath).Style(style.Grow(1), style.Width(style.Fill)).Focusable().TrackScroll(s.Scroll)
-	if syncFocus != nil {
-		syncFocus(scroll)
-	}
 	type look struct {
-		dark bool
-		ed   *editor.Theme
+		dark      bool
+		ed        *editor.Theme
+		fontSize  float32
+		wide      bool
+		annotsRev uint64
+		focused   string
 	}
-	scroll.Children(func() {
-		s.page = ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Padding(markdownPadTop, 40, 64, 40)).Children(func() {
-			// The options are read as each block shows: the preview is
-			// made anew in another look.
-			ui.DynamicOn(func() look {
-				track()
-				var ed *editor.Theme
-				if edTheme != nil {
-					ed = edTheme()
-				}
-				return look{c.Theme().Dark, ed}
-			}, func(l look) {
-				if l.dark && l.ed != nil {
-					cc := &markdown.CodeColors{Text: l.ed.Text}
-					for k, t := range l.ed.Tokens {
-						cc.Tokens[k] = markdown.TokenStyle{Color: t.Color, Italic: t.Italic, Bold: t.Bold}
-					}
-					opts.Theme = &markdown.Theme{
-						Text: l.ed.Text, Strong: l.ed.Text, Code: l.ed.Text,
-						Link: l.ed.TokenColor(editor.TokenLink), CodeColors: cc,
-						CodeBlockBackground: theme.Dark.CodeBlock,
-					}
-				} else {
-					opts.Theme = nil
-				}
-				s.inner, s.plain = nil, nil
-				v := markdown.View(text, opts)
-				v.Style(style.Width(style.Fill), style.MaxWidth(850))
-				s.view = v
-				ui.OnCleanup(func() {
-					if s.view == v {
-						s.view = nil
-					}
+	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
+		s.readerToolbar(docPath, untitled, host)
+		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
+			scroll := ui.ScrollView().Key(docPath).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(style.Fill)).Focusable().TrackScroll(s.Scroll)
+			if syncFocus != nil {
+				syncFocus(scroll)
+			}
+			scroll.Children(func() {
+				s.page = ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Padding(markdownPadTop+4, 48, 84, 48)).Children(func() {
+					// The options are read as each block shows: the preview is
+					// made anew in another look or when highlights change.
+					ui.DynamicOn(func() look {
+						track()
+						var ed *editor.Theme
+						if edTheme != nil {
+							ed = edTheme()
+						}
+						return look{
+							dark:      c.Theme().Dark,
+							ed:        ed,
+							fontSize:  s.fontSize.Get(),
+							wide:      s.wide.Get(),
+							annotsRev: s.annotsRev.Get(),
+							focused:   s.annotFocused.Get(),
+						}
+					}, func(l look) {
+						opts.Theme = readerMarkdownTheme(l.fontSize, l.dark, l.ed)
+						s.inner, s.plain = nil, nil
+						v := markdown.View(text, opts)
+						maxW := comfortReaderWidth
+						if l.wide {
+							maxW = wideReaderWidth
+						}
+						v.Style(style.Width(style.Fill), style.MaxWidth(maxW))
+						s.view = v
+						ui.Watch(func() mdSelection {
+							if v.Selecting() {
+								return mdSelection{}
+							}
+							sel, _ := s.extractSelection(v.SelectedTexts())
+							return sel
+						}, func(sel, _ mdSelection) {
+							s.curSel.Set(sel)
+						})
+						ui.OnCleanup(func() {
+							if s.view == v {
+								s.view = nil
+							}
+						})
+					})
+				})
+			})
+			ui.Show(s.annotSidebar.Get, func() {
+				ui.Dynamic(func() {
+					_ = s.annotsRev.Get()
+					entries := s.annots
+					focused := s.annotFocused.Get()
+					annotui.Sidebar(
+						entries,
+						s.annotFilter,
+						focused,
+						s.jumpToAnnotation,
+						func(e annotations.Entry) {
+							s.annotFocused.Set(e.ID)
+							s.annotEditor.Set(annotui.NewEditorState(e.ID, e.Quote, e.Color, e.Note))
+						},
+						func(e annotations.Entry) {
+							s.deleteAnnotation(docPath, untitled, e.ID)
+						},
+						func() { s.annotSidebar.Set(false) },
+					)
 				})
 			})
 		})
+	})
+	ui.DynamicOn(s.annotEditor.Get, func(ed *annotui.EditorState) {
+		if ed == nil {
+			return
+		}
+		annotui.NoteModal(
+			ed,
+			func(color annotations.Color, note string) {
+				if ed.EntryID == "" {
+					s.addAnnotation(docPath, untitled, s.pendingSel, color, note)
+				} else {
+					s.updateAnnotation(docPath, untitled, ed.EntryID, color, note)
+				}
+				s.annotEditor.Set(nil)
+			},
+			func() {
+				if ed.EntryID != "" {
+					s.deleteAnnotation(docPath, untitled, ed.EntryID)
+				}
+				s.annotEditor.Set(nil)
+			},
+			func() { s.annotEditor.Set(nil) },
+		)
 	})
 }

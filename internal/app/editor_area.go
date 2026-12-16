@@ -300,12 +300,14 @@ func (a *App) document(g *group, d *doc) {
 		switch {
 		case d.err != nil:
 			return docKey{state: "error", err: describeErr(d.err)}
-		case d.loading && st == nil:
+		case d.loading && st == nil && d.image == nil && !d.pdf:
 			return docKey{state: "loading"}
-		case g.hexPreview[d.path] || d.kind == workspace.Binary && d.image == nil:
+		case g.hexPreview[d.path] || d.kind == workspace.Binary && d.image == nil && !d.pdf:
 			return docKey{state: "hex"}
 		case d.image != nil:
 			return docKey{state: "image"}
+		case d.pdf:
+			return docKey{state: "pdf"}
 		case d.kind == workspace.TooLarge:
 			return docKey{state: "large"}
 		case d.kind == workspace.BadEncoding:
@@ -327,6 +329,8 @@ func (a *App) document(g *group, d *doc) {
 			a.hexView(g, d)
 		case "image":
 			a.imagePreview(g, d)
+		case "pdf":
+			a.pdfPreview(g, d)
 		case "large":
 			a.message(locales.TooLargeTitle(d.name),
 				locales.TooLargeDetail(widget.ByteSize(d.size), widget.ByteSize(workspace.MaxSize)), "", nil)

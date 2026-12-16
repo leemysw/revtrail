@@ -47,6 +47,13 @@ type Palette struct {
 	DiagramNode, DiagramNodeEdge, DiagramLine        s.Color
 	DiagramCluster, DiagramClusterEdge, DiagramLabel s.Color
 	DiagramNote, DiagramNoteEdge, DiagramNoteText    s.Color
+	// Reader* tune long-form Markdown and PDF reading comfort.
+	ReaderHeading, ReaderText, ReaderQuoteBar, ReaderQuoteText s.Color
+	ReaderCanvas, ReaderPageBorder                             s.Color
+	// Highlight* are the five highlighter marker fills and saturated dot/underline accents.
+	HighlightYellow, HighlightGreen, HighlightBlue, HighlightPink, HighlightPurple                s.Color
+	HighlightYellowDot, HighlightGreenDot, HighlightBlueDot, HighlightPinkDot, HighlightPurpleDot s.Color
+	PDFSelection, PDFSearchMatch, PDFSearchCurrent                                                s.Color
 }
 
 // Dark and Light are the two appearances the app draws.
@@ -114,6 +121,25 @@ var (
 		DiagramNote:           s.Hex("#FFF5AD"),   // mermaid dark noteBkgColor
 		DiagramNoteEdge:       s.Hex("#AAAA33"),
 		DiagramNoteText:       s.Hex("#333333"), // mermaid dark noteTextColor
+		ReaderHeading:         s.Hex("#F0F2F6"),
+		ReaderText:            s.Hex("#D6DAE2"),
+		ReaderQuoteBar:        s.Hex("#535866"),
+		ReaderQuoteText:       s.Hex("#A6ACB8"),
+		ReaderCanvas:          s.Hex("#18191C"),
+		ReaderPageBorder:      s.Hex("#34373D"),
+		HighlightYellow:       s.RGBA(0xf5, 0xc5, 0x24, 0.28),
+		HighlightGreen:        s.RGBA(0x34, 0xd3, 0x99, 0.24),
+		HighlightBlue:         s.RGBA(0x60, 0xa5, 0xfa, 0.28),
+		HighlightPink:         s.RGBA(0xf4, 0x72, 0xb6, 0.28),
+		HighlightPurple:       s.RGBA(0xc0, 0x84, 0xfc, 0.28),
+		HighlightYellowDot:    s.Hex("#EAB308"),
+		HighlightGreenDot:     s.Hex("#22C55E"),
+		HighlightBlueDot:      s.Hex("#3B82F6"),
+		HighlightPinkDot:      s.Hex("#EC4899"),
+		HighlightPurpleDot:    s.Hex("#A855F7"),
+		PDFSelection:          s.RGBA(0x4c, 0x8d, 0xf6, 0.34),
+		PDFSearchMatch:        s.RGBA(0xf5, 0x9e, 0x0b, 0.38),
+		PDFSearchCurrent:      s.RGBA(0xf9, 0x73, 0x16, 0.62),
 	}
 
 	Light = Palette{
@@ -177,6 +203,25 @@ var (
 		DiagramNote:           s.Hex("#FFF5AD"), // mermaid default noteBkgColor
 		DiagramNoteEdge:       s.Hex("#AAAA33"), // mermaid default noteBorderColor
 		DiagramNoteText:       s.Hex("#333333"), // mermaid default noteTextColor
+		ReaderHeading:         s.Hex("#181A1F"),
+		ReaderText:            s.Hex("#262930"),
+		ReaderQuoteBar:        s.Hex("#C2C7D0"),
+		ReaderQuoteText:       s.Hex("#5A606E"),
+		ReaderCanvas:          s.Hex("#ECEEF2"),
+		ReaderPageBorder:      s.Hex("#D6D9E0"),
+		HighlightYellow:       s.RGBA(0xfe, 0xe4, 0x40, 0.48),
+		HighlightGreen:        s.RGBA(0x4a, 0xde, 0x80, 0.38),
+		HighlightBlue:         s.RGBA(0x60, 0xa5, 0xfa, 0.36),
+		HighlightPink:         s.RGBA(0xf4, 0x72, 0xb6, 0.36),
+		HighlightPurple:       s.RGBA(0xc0, 0x84, 0xfc, 0.36),
+		HighlightYellowDot:    s.Hex("#CA8A04"),
+		HighlightGreenDot:     s.Hex("#16A34A"),
+		HighlightBlueDot:      s.Hex("#2563EB"),
+		HighlightPinkDot:      s.Hex("#DB2777"),
+		HighlightPurpleDot:    s.Hex("#9333EA"),
+		PDFSelection:          s.RGBA(0x28, 0x76, 0xf5, 0.24),
+		PDFSearchMatch:        s.RGBA(0xf5, 0x9e, 0x0b, 0.34),
+		PDFSearchCurrent:      s.RGBA(0xf9, 0x73, 0x16, 0.56),
 	}
 )
 
