@@ -72,6 +72,8 @@ type Config struct {
 	SoftWrap             bool                 `json:"editorSoftWrap,omitempty"`
 	RightMargin          int                  `json:"editorRightMargin,omitempty"`   // IntelliJ's Hard wrap at: 120 when 0
 	NoRightMargin        bool                 `json:"editorNoRightMargin,omitempty"` // hides the guide at the right margin
+	ReaderFontSize       float64              `json:"readerFontSize,omitempty"`      // 15.5 when 0
+	ReaderWide           bool                 `json:"readerWide,omitempty"`          // wider Markdown reading measure
 	PreviewTab           bool                 `json:"previewTab,omitempty"`          // IntelliJ's Enable Preview Tab: a single click in the project tree previews a file
 	OpenSingleClick      bool                 `json:"openSingleClick,omitempty"`     // IntelliJ's Open Files with Single Click
 	DiffUnified          bool                 `json:"diffUnified,omitempty"`         // diffs inline rather than side by side
@@ -244,6 +246,14 @@ func (c *Config) EditorFontSize() float64 {
 		return 13
 	}
 	return c.FontSize
+}
+
+// MarkdownFontSize is the Markdown reader's body font size, 15.5 by default.
+func (c *Config) MarkdownFontSize() float64 {
+	if c.ReaderFontSize < 13 || c.ReaderFontSize > 22 {
+		return 15.5
+	}
+	return c.ReaderFontSize
 }
 
 // EditorRightMargin is the column of the right margin, IntelliJ's Hard

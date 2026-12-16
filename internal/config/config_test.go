@@ -87,16 +87,16 @@ func TestRecentFoldersStayCapped(t *testing.T) {
 
 func TestDefaultsClampSettings(t *testing.T) {
 	c := Load("")
-	if c.EditorFontSize() != 13 || c.TerminalFontSize() != 12 || c.EditorPanelPct() != 66 {
-		t.Fatalf("defaults: %v %v %v", c.EditorFontSize(), c.TerminalFontSize(), c.EditorPanelPct())
+	if c.EditorFontSize() != 13 || c.MarkdownFontSize() != 15.5 || c.TerminalFontSize() != 12 || c.EditorPanelPct() != 66 {
+		t.Fatalf("defaults: %v %v %v %v", c.EditorFontSize(), c.MarkdownFontSize(), c.TerminalFontSize(), c.EditorPanelPct())
 	}
-	c.FontSize, c.TermFontSize, c.PanelPct = 100, 1, 99
-	if c.EditorFontSize() != 13 || c.TerminalFontSize() != 12 || c.EditorPanelPct() != 66 {
-		t.Fatalf("clamped: %v %v %v", c.EditorFontSize(), c.TerminalFontSize(), c.EditorPanelPct())
+	c.FontSize, c.ReaderFontSize, c.TermFontSize, c.PanelPct = 100, 4, 1, 99
+	if c.EditorFontSize() != 13 || c.MarkdownFontSize() != 15.5 || c.TerminalFontSize() != 12 || c.EditorPanelPct() != 66 {
+		t.Fatalf("clamped: %v %v %v %v", c.EditorFontSize(), c.MarkdownFontSize(), c.TerminalFontSize(), c.EditorPanelPct())
 	}
-	c.FontSize, c.TermFontSize, c.PanelPct = 16, 14, 50
-	if c.EditorFontSize() != 16 || c.TerminalFontSize() != 14 || c.EditorPanelPct() != 50 {
-		t.Fatalf("kept: %v %v %v", c.EditorFontSize(), c.TerminalFontSize(), c.EditorPanelPct())
+	c.FontSize, c.ReaderFontSize, c.TermFontSize, c.PanelPct = 16, 18, 14, 50
+	if c.EditorFontSize() != 16 || c.MarkdownFontSize() != 18 || c.TerminalFontSize() != 14 || c.EditorPanelPct() != 50 {
+		t.Fatalf("kept: %v %v %v %v", c.EditorFontSize(), c.MarkdownFontSize(), c.TerminalFontSize(), c.EditorPanelPct())
 	}
 }
 

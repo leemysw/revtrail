@@ -66,7 +66,7 @@ func (d *doc) mdState() *mdview.State {
 	return d.md
 }
 
-func (a *App) markdownHost(d *doc) mdview.Host {
+func (a *App) markdownHost(g *group, d *doc) mdview.Host {
 	return mdview.Host{
 		Root:           func() string { return a.root },
 		Context:        func() context.Context { return a.wsCtx },
@@ -77,6 +77,21 @@ func (a *App) markdownHost(d *doc) mdview.Host {
 		ShowInFolder:   mygo.Shell.ShowItemInFolder,
 		SelectDir:      a.selectInProject,
 		JumpAnchor:     func(fragment string) { a.jumpMarkdownAnchor(d, fragment) },
+		Translate: func(quote, contextText string, saveNote func(note string)) {
+			a.do(func() { a.translateText(quote, contextText, saveNote) })()
+		},
+		ReaderFontSize: func() float32 { return float32(a.cfg.MarkdownFontSize()) },
+		ReaderWide:     func() bool { return a.cfg.ReaderWide },
+		SetReaderPrefs: func(fontSize float32, wide bool) {
+			a.do(func() {
+				a.cfg.ReaderFontSize = float64(fontSize)
+				a.cfg.ReaderWide = wide
+				a.settingsChanged()
+			})()
+		},
+		SideBySide: func() bool {
+			return g != nil && g.markdownModes[d.path] == markdownSideBySide
+		},
 		OpenFile: func(p string, line, col int, frag string) {
 			if from, hasFrom := a.here(); hasFrom {
 				a.leave(from)
@@ -104,7 +119,7 @@ func (a *App) markdownView(g *group, d *doc) {
 		a.svgPreview(g, d)
 		return
 	}
-	d.mdState().View(d.path, d.untitled, d.buf, d.lossy, a.editorTheme, a.markdownHost(d), func(scroll ui.Element) {
+	d.mdState().View(d.path, d.untitled, d.buf, d.lossy, a.editorTheme, a.markdownHost(g, d), func(scroll ui.Element) {
 		a.syncPreviewFocus(g, d.path, scroll, func() { scroll.Focus() })
 	})
 }
@@ -120,7 +135,7 @@ func (a *App) jumpMarkdownAnchor(d *doc, fragment string) {
 		return
 	}
 	ms := d.mdState()
-	ms.EnsureOptions(d.path, d.untitled, d.buf, d.lossy, a.markdownHost(d))
+	ms.EnsureOptions(d.path, d.untitled, d.buf, d.lossy, a.markdownHost(a.focus, d))
 	ms.SetAnchor(fragment)
 	if d.buf == nil {
 		ms.PendingAnchor = fragment

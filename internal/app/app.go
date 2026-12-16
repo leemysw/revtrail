@@ -117,6 +117,7 @@ type App struct {
 	editBack      int            // how far back in edits Last Edit Location has gone
 	bookmarks     []nav.Entry    // lines bookmarked, in the order they were
 	refactorPopup *refactorPopup // Refactor This or the context actions
+	translate     *translateState
 
 	langs          [langCount]langSlot
 	serverJob      bool
@@ -201,6 +202,7 @@ type doc struct {
 	saving          bool
 	buf             *editor.Buffer
 	image           *ui.Bitmap
+	pdf             bool
 	md              *mdview.State
 	// svg is the SVG preview of the text at svgVersion, svgErr why it is not.
 	svg        *ui.SVG
@@ -421,6 +423,7 @@ func (a *App) closeWorkspace() {
 	a.createEntry = nil
 	a.renameEntry = nil
 	a.actionConfirm = nil
+	a.closeTranslate()
 	if a.root != "" {
 		a.saveConfig()
 	}
@@ -436,6 +439,7 @@ func (a *App) closeWorkspace() {
 	for _, d := range a.docs {
 		d.closeHTMLPreview()
 	}
+	a.closePDFViews()
 	for i := range a.langs {
 		sl := &a.langs[i]
 		if sl.server != nil {
@@ -841,14 +845,14 @@ func (a *App) loadDoc(d *doc) {
 	d.loading, d.err = true, nil
 	d.seq++
 	seq, gen := d.seq, a.gen
-	lossy, needBuf, stamp, untitled := d.lossy, d.buf == nil, d.stamp, d.untitled
+	lossy, needBuf, isPDFDoc, stamp, untitled := d.lossy, d.buf == nil, d.pdf, d.stamp, d.untitled
 	path, root, name := d.path, a.root, d.name
 	var snap editor.Snapshot
 	if !needBuf {
 		snap = d.buf.Snapshot() // cheap: a version of the rope
 	}
 	go func() {
-		if !needBuf {
+		if !needBuf || isPDFDoc {
 			// A reload: skip files whose size and time are as they were,
 			// without reading them.
 			if fi, err := os.Stat(path); err == nil && (fileStamp{fi.Size(), fi.ModTime()}) == stamp {
@@ -860,20 +864,30 @@ func (a *App) loadDoc(d *doc) {
 				return
 			}
 		}
-		f, err := workspace.ReadFile(path)
+		var (
+			f   workspace.File
+			err error
+			pdf bool
+		)
+		if isPDFPath(path) {
+			f, pdf, err = readPDFMeta(path)
+		}
+		if err == nil && !pdf {
+			f, err = workspace.ReadFile(path)
+		}
 		var recovery *recoveryRecord
-		if needBuf && !untitled {
+		if needBuf && !untitled && !pdf {
 			recovery = readRecovery(root, path)
 		}
 		var picture *ui.Bitmap
-		if err == nil && f.Kind != workspace.TooLarge && isImagePath(path) {
+		if err == nil && !pdf && f.Kind != workspace.TooLarge && isImagePath(path) {
 			picture, err = readImage(path)
 		}
 		var buf *editor.Buffer
-		if err == nil && f.Kind == workspace.BadEncoding && lossy {
+		if err == nil && !pdf && f.Kind == workspace.BadEncoding && lossy {
 			f = readLossy(path, f)
 		}
-		if err == nil && picture == nil && f.Kind == workspace.Text && needBuf {
+		if err == nil && !pdf && picture == nil && f.Kind == workspace.Text && needBuf {
 			// Build the buffer here, off the UI thread: it is safe from
 			// any goroutine, and a big file takes a while.
 			buf = editor.NewBuffer(f.Text)
@@ -887,7 +901,7 @@ func (a *App) loadDoc(d *doc) {
 		}
 		// Compare with what is shown here, off the UI thread, so the UI
 		// thread replaces the text only when it changed.
-		same := err == nil && f.Kind == workspace.Text && !needBuf && snapEquals(snap, f.Text)
+		same := err == nil && !pdf && f.Kind == workspace.Text && !needBuf && snapEquals(snap, f.Text)
 		a.post.Post(func() {
 			if a.gen != gen || a.docs[d.path] != d || d.seq != seq {
 				return
@@ -920,8 +934,18 @@ func (a *App) loadDoc(d *doc) {
 				a.loaded(d, f, buf, same, err)
 			}
 			if err == nil && (d.buf == nil || !d.buf.Modified()) {
+				if d.pdf && !pdf {
+					a.closePDFPreview(d.path)
+				}
+				if pdf && d.buf != nil {
+					d.buf = nil
+					for _, g := range a.groups() {
+						delete(g.eds, d.path)
+					}
+				}
 				d.hex = nil
 				d.image = picture
+				d.pdf = pdf
 			}
 		})
 	}()

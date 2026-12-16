@@ -204,6 +204,8 @@ func (a *App) workbench() {
 			a.gitPromptModal()
 		case *refactorPopup:
 			a.refactorPopupView()
+		case *translateState:
+			a.translateModal()
 		case *defChoices:
 			a.usagesPopupView()
 		case *gitChoiceDialog:
@@ -253,6 +255,8 @@ func (a *App) modalKey() any {
 		return a.git.prompt
 	case a.refactorPopup != nil:
 		return a.refactorPopup
+	case a.translate != nil:
+		return a.translate
 	case a.choices != nil:
 		return a.choices
 	case a.git.choice != nil:
@@ -283,6 +287,7 @@ func (a *App) hasModalOpen() bool {
 		a.term.dialog != nil ||
 		a.actionConfirm != nil ||
 		a.confirm != nil ||
+		a.translate != nil ||
 		a.trustAsk ||
 		a.quick.open ||
 		a.recentPop.open ||
@@ -446,6 +451,18 @@ func (a *App) handleKeys(key func(ui.Modifiers, ui.Key) bool, inTerm, welcome bo
 	if key(ui.Cmd, ui.KeyF) {
 		if st := a.activeEditor(); st != nil {
 			st.Run(editor.Find)
+		} else if pv := a.activePDF(); pv != nil {
+			pv.OpenFind()
+		}
+	}
+	if key(ui.Cmd, ui.KeyEqual) {
+		if pv := a.activePDF(); pv != nil {
+			pv.ZoomIn()
+		}
+	}
+	if key(ui.Cmd, ui.KeyMinus) {
+		if pv := a.activePDF(); pv != nil {
+			pv.ZoomOut()
 		}
 	}
 	if key(0, ui.KeyEscape) {

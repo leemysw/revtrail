@@ -39,6 +39,9 @@ func (a *App) commandItem(m *ui.Menu, name, label string, disabled bool, run fun
 func (a *App) editorMenu(menu *ui.Menu, g *group, d *doc, st *editor.State) {
 	at := func(fn func()) func() { return func() { a.focus = g; fn() } }
 	a.commandItem(menu, "Show Context Actions", commandLabel("Show Context Actions"), st.ReadOnly, at(a.showContextActions))
+	if r := st.Selection(); r.Anchor != r.Head {
+		a.commandItem(menu, "Translate Selection", commandLabel("Translate Selection"), false, at(a.translateActiveSelection))
+	}
 	menu.Separator()
 	a.commandItem(menu, "Find Usages", commandLabel("Find Usages"), false, func() {
 		a.focus = g

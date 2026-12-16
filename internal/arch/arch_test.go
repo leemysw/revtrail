@@ -93,6 +93,8 @@ func TestNobodyImportsApp(t *testing.T) {
 // unexpected cross-layer dependencies.
 func TestDependencyDAG(t *testing.T) {
 	allowed := map[string][]string{
+		"revtrail/internal/annotations": {"revtrail/internal/appdir"},
+		"revtrail/internal/annotui":     {"revtrail/internal/annotations", "revtrail/internal/glyph", "revtrail/internal/theme", "revtrail/internal/widget"},
 		"revtrail/internal/appdir":      nil,
 		"revtrail/internal/avatar":      {"revtrail/internal/appdir"},
 		"revtrail/internal/cli":         nil,
@@ -109,9 +111,10 @@ func TestDependencyDAG(t *testing.T) {
 		"revtrail/internal/languages":   {"revtrail/internal/appdir", "revtrail/internal/goenv", "revtrail/internal/langserver", "revtrail/internal/lsp", "revtrail/internal/shellpath", "revtrail/internal/uri", "revtrail/internal/workspace"},
 		"revtrail/internal/logs":        nil,
 		"revtrail/internal/lsp":         nil,
-		"revtrail/internal/mdview":      {"revtrail/internal/diagram", "revtrail/internal/glyph", "revtrail/internal/theme", "revtrail/internal/widget"},
+		"revtrail/internal/mdview":      {"revtrail/internal/annotations", "revtrail/internal/annotui", "revtrail/internal/diagram", "revtrail/internal/glyph", "revtrail/internal/theme", "revtrail/internal/widget"},
 		"revtrail/internal/mergeui":     {"revtrail/internal/git", "revtrail/internal/glyph", "revtrail/internal/theme", "revtrail/internal/widget"},
 		"revtrail/internal/nav":         nil,
+		"revtrail/internal/pdfui":       {"revtrail/internal/annotations", "revtrail/internal/annotui", "revtrail/internal/glyph", "revtrail/internal/platform", "revtrail/internal/theme", "revtrail/internal/widget"},
 		"revtrail/internal/platform":    nil,
 		"revtrail/internal/search":      {"revtrail/internal/workspace"},
 		"revtrail/internal/shellpath":   nil,
@@ -153,12 +156,14 @@ func TestDependencyDAG(t *testing.T) {
 // packages free of mygo/ui (and its subpackages like ui/editor).
 func TestDomainPackagesDoNotImportUI(t *testing.T) {
 	uiPackages := map[string]bool{
+		"revtrail/internal/annotui":  true,
 		"revtrail/internal/app":      true,
 		"revtrail/internal/platform": true,
 		"revtrail/internal/glyph":    true,
 		"revtrail/internal/hexui":    true,
 		"revtrail/internal/mdview":   true,
 		"revtrail/internal/mergeui":  true,
+		"revtrail/internal/pdfui":    true,
 		"revtrail/internal/syntax":   true,
 		"revtrail/internal/theme":    true,
 		"revtrail/internal/widget":   true,

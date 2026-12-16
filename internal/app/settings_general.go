@@ -224,6 +224,15 @@ func (a *App) editorPane() {
 		a.switchRow(locales.PreviewTab(), locales.PreviewTabDetail(), locales.PreviewTab(), &a.cfg.PreviewTab, a.settingsChanged),
 		a.switchRow(locales.OpenSingleClick(), locales.OpenSingleClickDetail(), locales.OpenSingleClick(), &a.cfg.OpenSingleClick, a.settingsChanged),
 	)
+	heading(locales.ReaderSettingsHeading())
+	card(
+		a.stepperRow(locales.ReaderFontSizeLabel(), locales.ReaderFontSizeDetail(), locales.ReaderFontSizeLabel(), "%g pt", 13, 22, 0.5,
+			a.cfg.MarkdownFontSize, func(v float64) {
+				a.cfg.ReaderFontSize = v
+				a.settingsChanged()
+			}),
+		a.switchRow(locales.ReaderWideLabel(), locales.ReaderWideDetail(), locales.ReaderWideLabel(), &a.cfg.ReaderWide, a.settingsChanged),
+	)
 }
 
 func (a *App) notificationsPane() {
