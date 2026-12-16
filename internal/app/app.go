@@ -67,6 +67,7 @@ type App struct {
 	touching, retouch bool
 	syncs             map[*func()]bool   // what keeps a view's state with the app's (sync)
 	onTouch           func()             // runs as the state changes: the windows follow it (windows.sync)
+	onThemeChange     func()             // notifies sibling windows when the color theme preset changes
 	post              platform.Scheduler // runs fn on the UI thread, then redraws
 	host              platform.Desktop   // the window and the desktop around it
 	windowWidth       int

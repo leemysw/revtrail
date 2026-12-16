@@ -99,5 +99,7 @@ func (a *App) welcomeView() {
 			}
 		})
 	}
-	a.welcomeWindow()
+	on(a, a.colorThemeKey, func(string) {
+		a.welcomeWindow()
+	})
 }

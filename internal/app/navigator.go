@@ -275,9 +275,11 @@ const sidebarInset = 10
 // it has not.
 func listThemed() ui.Element {
 	c := ui.Current()
+	outer := ui.NewMemo(c.Theme)
+	_ = outer.Peek()
 	var base, tinted *ui.Theme
 	return ui.Themed(func() *ui.Theme {
-		if t := c.Theme(); t != base {
+		if t := outer.Get(); t != base {
 			base = t
 			copied := *t
 			copied.Accent, copied.AccentText = theme.Of().ListSelection, theme.Of().Text

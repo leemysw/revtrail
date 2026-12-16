@@ -104,8 +104,14 @@ func (a *App) view() {
 		}
 	})
 	a.shortcuts()
-	on(a, a.welcomeOnly, func(welcome bool) {
-		if welcome {
+	type rootKey struct {
+		welcome    bool
+		colorTheme string
+	}
+	on(a, func() rootKey {
+		return rootKey{welcome: a.welcomeOnly(), colorTheme: a.colorThemeKey()}
+	}, func(k rootKey) {
+		if k.welcome {
 			// The primary main window hides without a folder; its welcome
 			// window and folderless project windows show these actions.
 			a.welcomeWindow()

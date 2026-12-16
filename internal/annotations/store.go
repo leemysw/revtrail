@@ -1,6 +1,6 @@
 // INPUT: 文档路径、荧光笔批注条目与 internal/appdir 本机配置目录。
 // OUTPUT: Color、Kind、Rect、Entry 数据模型与 Load、Save、Rename、SortEntries、NewID。
-// POS: Markdown 与 PDF 批注共享的纯领域存储层，不修改被阅读的原文件。
+// POS: Markdown、PDF 与 HTML 批注共享的纯领域存储层，不修改被阅读的原文件。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
 package annotations
@@ -47,12 +47,13 @@ func NormalizeColor(c Color) Color {
 	}
 }
 
-// Kind tells whether an annotation belongs to a Markdown or PDF document.
+// Kind tells whether an annotation belongs to a Markdown, PDF, or HTML document.
 type Kind string
 
 const (
 	KindMarkdown Kind = "markdown"
 	KindPDF      Kind = "pdf"
+	KindHTML     Kind = "html"
 )
 
 // Rect is a normalized rectangle in [0..1] top-left page coordinates.

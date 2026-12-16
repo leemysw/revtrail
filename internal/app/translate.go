@@ -1,4 +1,4 @@
-// INPUT: 选中的文本（来自 Markdown 预览、PDF 预览或代码编辑器）与现有 AI provider 配置（commitai）。
+// INPUT: 选中的文本（来自 Markdown 预览、PDF 预览、HTML 预览或代码编辑器）与现有 AI provider 配置（commitai）。
 // OUTPUT: translateState、translateText、translateActiveSelection、closeTranslate 与 translateModal：利用已配置 AI provider 的流式选词翻译弹窗，支持切换目标语言、复制译文与一键存为批注。
 // POS: 复用设置 › AI 模型服务的选词翻译功能。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
@@ -138,6 +138,14 @@ func (a *App) runTranslate(tr *translateState) {
 // translateActiveSelection translates the currently selected text in the
 // focused code editor, with surrounding lines as context.
 func (a *App) translateActiveSelection() {
+	if g := a.focus; g != nil {
+		if d := a.docs[g.active]; d != nil && d.html != nil && d.html.web != nil && g.markdownModes[d.path] == markdownRendered {
+			a.captureHTMLSelection(d, d.html, "", func(sel htmlSelection) {
+				a.translateHTMLSelection(d, d.html, sel)
+			})
+			return
+		}
+	}
 	st := a.activeEditor()
 	if st == nil || st.Buffer == nil {
 		a.note(locales.TranslateNoSelection(), false)

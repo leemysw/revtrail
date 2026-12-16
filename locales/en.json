@@ -1270,5 +1270,11 @@
   "readerFontSizeLabel": "Reader font size",
   "readerFontSizeDetail": "Body text size used in Markdown preview.",
   "readerWideLabel": "Wide reading column",
-  "readerWideDetail": "Use a wider line measure (980px instead of 740px) in Markdown preview."
+  "readerWideDetail": "Use a wider line measure (980px instead of 740px) in Markdown preview.",
+  "colorTheme": "Color theme",
+  "colorThemeDetail": "Each theme pairs light and dark palettes for the interface, editor, and reader.",
+  "themeDescIntelliJ": "Softened IntelliJ surfaces and balanced contrast",
+  "themeDescYouMind": "Neutral graphite dark and clean paper light",
+  "themeDescAtelier": "Warm charcoal dark and matte newsprint light",
+  "themeDescJuniper": "Smoky sage dark and warm coastal linen light"
 }

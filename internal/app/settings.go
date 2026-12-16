@@ -38,7 +38,7 @@ type settingsPane struct {
 
 var settingsPanes = []settingsPane{
 	{"general", "General", glyph.Gear, theme.TileGray, 0, "reopen launch recent folders shell command install uninstall path cli autosave idle 自动保存 空闲"},
-	{"appearance", "Appearance", glyph.Palette, theme.TileIndigo, 0, "appearance theme dark light interface custom font size 界面 字体 字号"},
+	{"appearance", "Appearance", glyph.Palette, theme.TileIndigo, 0, "appearance theme color scheme dark light intellij youmind atelier juniper interface custom font size 外观 主题 配色 护眼 界面 字体 字号"},
 	{"editor", "Editor", glyph.Lines, theme.TileBlue, 0, "font size line numbers relative soft wrap"},
 	{"terminal", "Terminal", glyph.ShellPrompt, theme.TileGraphite, 0, "shell font size copy on select panel external ghostty rex seedmux codex agy antigravity hook selection 选区"},
 	{"notifications", "Notifications", glyph.Bell, theme.TileOrange, 1, "notify waiting done failed sound dock badge bounce"},
@@ -181,13 +181,15 @@ func (a *App) settingsView() {
 		})
 	}
 	bar := c.TitleBar()
-	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
-		ui.Column().Style(style.Width(240), style.NoShrink(true), style.Padding(func() style.Edges {
-			return style.Edges{Top: max(bar.Get().Height, 40) + 4, Right: 10, Bottom: 12, Left: 10}
-		}), style.Gap(1), style.When(func() bool { return !vibrant.Get() }, style.Background(theme.Of().Sidebar))).DragWindow().
-			Children(a.settingsSidebar)
-		ui.Column().Style(style.Grow(1), style.Background(theme.Of().Settings), style.BorderColor(theme.Of().Hairline), style.BorderWidth(0, 0, 0, 1)).
-			Children(func() { a.settingsContent(bar) })
+	on(a, a.colorThemeKey, func(string) {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+			ui.Column().Style(style.Width(240), style.NoShrink(true), style.Padding(func() style.Edges {
+				return style.Edges{Top: max(bar.Get().Height, 40) + 4, Right: 10, Bottom: 12, Left: 10}
+			}), style.Gap(1), style.When(func() bool { return !vibrant.Get() }, style.Background(theme.Of().Sidebar))).DragWindow().
+				Children(a.settingsSidebar)
+			ui.Column().Style(style.Grow(1), style.Background(theme.Of().Settings), style.BorderColor(theme.Of().Hairline), style.BorderWidth(0, 0, 0, 1)).
+				Children(func() { a.settingsContent(bar) })
+		})
 	})
 }
 

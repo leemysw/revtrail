@@ -199,7 +199,7 @@ func NoteModal(st *EditorState, onSave func(color annotations.Color, note string
 				if quote != "" {
 					ui.Row().Style(
 						s.Width(s.Fill), s.Align(s.Stretch), s.Radius(6), s.Overflow(s.Clip),
-						s.Dynamic(func() s.Attr { return s.Background(Fill(st.Color.Get())) }),
+						s.Background(pal.Card), s.BorderWidth(1), s.BorderColor(pal.Separator),
 					).Children(func() {
 						ui.Box().Style(
 							s.Width(3), s.NoShrink(true),
@@ -207,7 +207,7 @@ func NoteModal(st *EditorState, onSave func(color annotations.Color, note string
 						)
 						ui.Text(excerpt(quote, 220)).Style(
 							s.Grow(1), s.Shrink(1), s.Padding(8, 10),
-							s.FontSize(widget.FontSize(12)), s.LineHeight(1.5), s.TextColor(pal.Text),
+							s.FontSize(widget.FontSize(12)), s.LineHeight(1.5), s.TextColor(pal.ReaderText),
 						)
 					})
 				}
@@ -311,13 +311,13 @@ func Sidebar(
 					s.Width(22), s.Height(22), s.Radius(11), s.Align(s.Center), s.Justify(s.Center),
 					s.Dynamic(func() s.Attr {
 						if filter.Get() == c {
-							return s.Of(s.BorderWidth(1.5), s.BorderColor(Dot(c)), s.Background(Fill(c)))
+							return s.Of(s.BorderWidth(1.5), s.BorderColor(pal.PopoverEdge), s.Background(pal.SelectedRow))
 						}
 						return s.Hover(s.Background(pal.Pill))
 					}),
 				)
 				sw.Children(func() {
-					ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.Background(Dot(c)))
+					ui.Box().Style(s.Width(9), s.Height(9), s.Radius(4.5), s.Background(Dot(c)))
 				})
 				sw.OnClick(func() {
 					if filter.Peek() == c {
@@ -351,7 +351,7 @@ func Sidebar(
 						border := pal.Separator
 						if active {
 							bg = pal.SelectedRow
-							border = Dot(e.Color)
+							border = pal.PopoverEdge
 						}
 						card := ui.Row().Key(e.ID).Style(
 							s.Width(s.Fill), s.Align(s.Stretch), s.Radius(6), s.Overflow(s.Clip),
@@ -390,15 +390,17 @@ func Sidebar(
 										delBtn.OnClick(func() { onDelete(e) })
 									}
 								})
-								// Highlighted quote excerpt
+								// Highlighted quote excerpt with a soft matching tint
 								if q := strings.TrimSpace(e.Quote); q != "" {
-									ui.Box().Style(s.Width(s.Fill), s.Padding(4, 6), s.Radius(4), s.Background(Fill(e.Color))).Children(func() {
-										ui.Text(excerpt(q, 140)).Style(s.FontSize(widget.FontSize(12)), s.LineHeight(1.45), s.TextColor(pal.Text))
+									ui.Box().Style(s.Width(s.Fill), s.Padding(4, 7), s.Radius(4), s.Background(Fill(e.Color).Alpha(0.55))).Children(func() {
+										ui.Text(excerpt(q, 140)).Style(s.FontSize(widget.FontSize(12)), s.LineHeight(1.48), s.TextColor(pal.Text))
 									})
 								}
 								// Optional user note
 								if n := strings.TrimSpace(e.Note); n != "" {
-									ui.Text(n).Style(s.FontSize(widget.FontSize(12)), s.LineHeight(1.5), s.TextColor(pal.ReaderText))
+									ui.Box().Style(s.Width(s.Fill), s.Padding(5, 8), s.Radius(4), s.Background(pal.Pill)).Children(func() {
+										ui.Text(n).Style(s.FontSize(widget.FontSize(12)), s.LineHeight(1.5), s.TextColor(pal.Text))
+									})
 								}
 							})
 						})

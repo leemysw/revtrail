@@ -80,12 +80,91 @@ func (a *App) appearancePane() {
 	card(a.choiceRow(locales.Appearance(), locales.MsgFollowsTheSystemOrStaysLightOrDark(), locales.Appearance(),
 		[]string{"", "light", "dark"}, func() string { return a.cfg.Appearance }, a.chooseAppearance,
 		locales.System(), locales.Light(), locales.Dark()))
+	heading(locales.ColorTheme())
+	a.colorThemePicker()
+	footnote(locales.ColorThemeDetail())
 	heading(locales.InterfaceFont())
 	card(a.switchRow(locales.UseCustomFont(), "", locales.UseCustomFont(), &a.cfg.CustomUIFont, a.settingsChanged))
 	a.when(func() bool { return a.cfg.CustomUIFont }, func() {
 		card(func() { a.fontPicker(fontInterface) },
 			a.stepperRow(locales.MsgFontSize(), "", locales.MsgFontSize(), "%g pt", 10, 20, 1,
 				a.cfg.InterfaceFontSize, func(v float64) { a.cfg.UIFontSize = v; a.settingsChanged() }))
+	})
+}
+
+func themePresetDesc(id string) string {
+	switch id {
+	case theme.PresetYouMind:
+		return locales.ThemeDescYouMind()
+	case theme.PresetAtelier:
+		return locales.ThemeDescAtelier()
+	case theme.PresetJuniper:
+		return locales.ThemeDescJuniper()
+	default:
+		return locales.ThemeDescIntelliJ()
+	}
+}
+
+func (a *App) colorThemePicker() {
+	pal := theme.Of()
+	presets := theme.Presets()
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+		for rowStart := 0; rowStart < len(presets); rowStart += 2 {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Stretch)).Children(func() {
+				for i := rowStart; i < min(rowStart+2, len(presets)); i++ {
+					p := presets[i]
+					selected := a.colorThemeKey() == p.ID
+					bg := pal.Card
+					border := pal.Separator
+					var borderW float32 = 1
+					if selected {
+						bg = pal.SelectedRow
+						border = pal.TabIndicator
+						borderW = 1.5
+					}
+					btn := ui.ButtonBase().Key("theme-"+p.ID).Label(p.Name).Style(
+						style.Grow(1), style.Basis(0), style.MinWidth(0),
+						style.Padding(10, 12), style.Gap(10), style.Radius(10),
+						style.Align(style.Center), style.Justify(style.Start),
+						style.Background(bg), style.BorderWidth(borderW), style.BorderColor(border),
+						style.Hover(style.Background(pal.SelectedRow)), style.Cursor(style.CursorPointer),
+					)
+					btn.OnClick(func() { a.chooseColorTheme(p.ID) })
+					btn.Children(func() {
+						// Split dark/light miniature palette preview.
+						ui.Row().Style(
+							style.Width(52), style.Height(34), style.NoShrink(true),
+							style.Radius(6), style.Overflow(style.Clip), style.Align(style.Stretch),
+							style.BorderWidth(1), style.BorderColor(pal.Separator),
+						).Children(func() {
+							themeSwatchHalf(p.Dark)
+							themeSwatchHalf(p.Light)
+						})
+						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+							ui.Text(p.Name).Style(
+								style.FontSize(widget.FontSize(13)), style.FontWeight(style.Semibold),
+								style.TextColor(pal.Text), style.SingleLine(true),
+							)
+							ui.Text(themePresetDesc(p.ID)).Style(
+								style.FontSize(widget.FontSize(11)), style.LineHeight(1.35),
+								style.TextColor(pal.Muted), style.MaxLines(2),
+							)
+						})
+					})
+				}
+			})
+		}
+	})
+}
+
+func themeSwatchHalf(p theme.Palette) {
+	ui.Row().Style(style.Grow(1), style.Basis(0), style.Height(style.Fill), style.Align(style.Stretch), style.Background(p.Editor)).Children(func() {
+		ui.Box().Style(style.Width(6), style.Height(style.Fill), style.NoShrink(true), style.Background(p.Sidebar))
+		ui.Column().Style(style.Grow(1), style.Padding(5, 4), style.Gap(3), style.Justify(style.Center)).Children(func() {
+			ui.Box().Style(style.Width(style.Fill), style.Height(3), style.Radius(1.5), style.Background(p.Text))
+			ui.Box().Style(style.Width(11), style.Height(2.5), style.Radius(1.25), style.Background(p.ReaderLink))
+			ui.Box().Style(style.Width(13), style.Height(2.5), style.Radius(1.25), style.Background(p.TabIndicator))
+		})
 	})
 }
 

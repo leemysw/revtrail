@@ -15213,3 +15213,75 @@ func ReaderWideDetail() string {
 func (msgs Messages) ReaderWideDetail() string {
 	return Catalog.Format(msgs.locale, "readerWideDetail", nil)
 }
+
+// ColorTheme says "Color theme"
+// in the language the app shows.
+func ColorTheme() string {
+	return i18n.Say(func(l string) string { return In(l).ColorTheme() })
+}
+
+// ColorTheme says "Color theme"
+// in the language of msgs.
+func (msgs Messages) ColorTheme() string {
+	return Catalog.Format(msgs.locale, "colorTheme", nil)
+}
+
+// ColorThemeDetail says "Each theme pairs light and dark palettes for the interface, editor, and reader."
+// in the language the app shows.
+func ColorThemeDetail() string {
+	return i18n.Say(func(l string) string { return In(l).ColorThemeDetail() })
+}
+
+// ColorThemeDetail says "Each theme pairs light and dark palettes for the interface, editor, and reader."
+// in the language of msgs.
+func (msgs Messages) ColorThemeDetail() string {
+	return Catalog.Format(msgs.locale, "colorThemeDetail", nil)
+}
+
+// ThemeDescIntelliJ says "Softened IntelliJ surfaces and balanced contrast"
+// in the language the app shows.
+func ThemeDescIntelliJ() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeDescIntelliJ() })
+}
+
+// ThemeDescIntelliJ says "Softened IntelliJ surfaces and balanced contrast"
+// in the language of msgs.
+func (msgs Messages) ThemeDescIntelliJ() string {
+	return Catalog.Format(msgs.locale, "themeDescIntelliJ", nil)
+}
+
+// ThemeDescYouMind says "Neutral graphite dark and clean paper light"
+// in the language the app shows.
+func ThemeDescYouMind() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeDescYouMind() })
+}
+
+// ThemeDescYouMind says "Neutral graphite dark and clean paper light"
+// in the language of msgs.
+func (msgs Messages) ThemeDescYouMind() string {
+	return Catalog.Format(msgs.locale, "themeDescYouMind", nil)
+}
+
+// ThemeDescAtelier says "Warm charcoal dark and matte newsprint light"
+// in the language the app shows.
+func ThemeDescAtelier() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeDescAtelier() })
+}
+
+// ThemeDescAtelier says "Warm charcoal dark and matte newsprint light"
+// in the language of msgs.
+func (msgs Messages) ThemeDescAtelier() string {
+	return Catalog.Format(msgs.locale, "themeDescAtelier", nil)
+}
+
+// ThemeDescJuniper says "Smoky sage dark and warm coastal linen light"
+// in the language the app shows.
+func ThemeDescJuniper() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeDescJuniper() })
+}
+
+// ThemeDescJuniper says "Smoky sage dark and warm coastal linen light"
+// in the language of msgs.
+func (msgs Messages) ThemeDescJuniper() string {
+	return Catalog.Format(msgs.locale, "themeDescJuniper", nil)
+}

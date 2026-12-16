@@ -36,6 +36,7 @@ type Config struct {
 	ReopenLast           bool                 `json:"reopenLastWorkspace"`        // else the welcome window shows at launch
 	SidebarWidth         float32              `json:"sidebarWidth,omitempty"`
 	Appearance           string               `json:"appearance,omitempty"` // "light", "dark", or "" for the system's
+	ColorTheme           string               `json:"colorTheme,omitempty"` // "", "intellij", "youmind", "atelier", "juniper"
 	Language             string               `json:"language,omitempty"`   // "system", or a language tag
 	Trusted              []string             `json:"trustedWorkspaces,omitempty"`
 	CustomUIFont         bool                 `json:"customUIFont,omitempty"`

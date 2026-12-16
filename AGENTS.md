@@ -16,7 +16,7 @@ revtrail/
 ├── mygo.json                # 应用名、bundle id、版本号、自动更新公钥与仓库、i18n 目录
 ├── Makefile                 # make app-run：Mac 上构建并运行 .app
 ├── go.mod / go.sum          # 模块 revtrail；go tool mygo 是 MyGo 命令行
-├── .github/                 # workflows/release.yml：v* 标签构建、签名并发 Release；release-notes.sh 校验并提取版本说明，release-body.sh 拼 Release 正文（没有测试 CI，提交前在本机跑门禁）
+├── .github/                 # workflows/release.yml：v* 标签构建、macOS Developer ID 签名公证并发 Release；macos-entitlements.plist 是 Hardened Runtime 权限清单；release-notes.sh 校验并提取版本说明，release-body.sh 拼 Release 正文（没有测试 CI，提交前在本机跑门禁）
 ├── resources/               # 打包用图标（mygo 在这里找 icon.png）
 ├── scripts/
 │   ├── verify.sh            #   提交前门禁：gofmt、go test、mygo vet
@@ -42,8 +42,8 @@ revtrail/
     ├── widget/              #   不依赖 App 的通用控件：图标按钮、通用模态框壳、快捷键写法、匹配高亮、分栏
     ├── mdview/              #   Markdown 预览与写作子系统：长文阅读排版、荧光笔批注、GitHub HTML、纯 Go TeX/Typst 数学公式、Mermaid / DOT 图、大纲与字数统计、并排滚动同步、源码写作辅助
     ├── pdfui/               #   原生 PDF 阅读器与荧光笔批注界面（分页按需渲染、缩放、护眼反色、全文查找、拖选划线与批注侧栏）
-    ├── annotations/         #   Markdown 与 PDF 荧光笔批注的数据模型与本机持久化（经 appdir，不修改原文件）
-    ├── annotui/             #   Markdown 与 PDF 共享的荧光笔选区条、批注编辑弹窗与右侧批注侧栏
+    ├── annotations/         #   Markdown、PDF 与 HTML 荧光笔批注的数据模型与本机持久化（经 appdir，不修改原文件）
+    ├── annotui/             #   Markdown、PDF 与 HTML 共享的荧光笔选区条、批注编辑弹窗与右侧批注侧栏
     ├── goenv/               #   Go 环境：发现本机 Go SDK、读版本，按设置的 GOROOT / GOPATH / 环境变量给 gopls、go 任务生成环境
     ├── pyenv/               #   Python 环境：发现本机与项目的解释器（venv、conda、pyenv、uv…）、读版本与已装的包、新建 .venv、终端激活变量
     ├── diagram/             #   Mermaid（流程、时序、状态、类图）与 DOT 图的解析与排版（go-graphviz），输出与界面无关的形状和文字

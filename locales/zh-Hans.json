@@ -1270,5 +1270,11 @@
   "readerFontSizeLabel": "阅读字号",
   "readerFontSizeDetail": "Markdown 预览的正文字号。",
   "readerWideLabel": "宽屏阅读栏宽",
-  "readerWideDetail": "在 Markdown 预览中使用更宽的行宽（980px，关闭时为 740px 舒适栏宽）。"
+  "readerWideDetail": "在 Markdown 预览中使用更宽的行宽（980px，关闭时为 740px 舒适栏宽）。",
+  "colorTheme": "配色主题",
+  "colorThemeDetail": "每套主题均包含配套的明暗调色板，覆盖界面、代码编辑器与阅读预览。",
+  "themeDescIntelliJ": "柔化版 IntelliJ 界面与舒缓对比度",
+  "themeDescYouMind": "中性石墨暗阶与通透柔白浅阶",
+  "themeDescAtelier": "暖炭画室暗底与雾面新闻纸浅底",
+  "themeDescJuniper": "杜松烟灰暗底与海岸亚麻纸浅底"
 }

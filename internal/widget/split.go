@@ -24,19 +24,25 @@ func SplitPanes(split func(*ui.Signal[float32], func(), func()) *ui.SplitElement
 // GoLand draws the separator color instead.
 func SplitPanesLine(line s.Color, split func(*ui.Signal[float32], func(), func()) *ui.SplitElement, size *ui.Signal[float32], first, second func()) ui.Element {
 	win := ui.Current()
+	// Capture the enclosing theme eagerly before entering the divider's
+	// ui.Themed scope (NewMemo is lazy); otherwise calling win.Theme() inside
+	// box.Children resolves to divider's own theme (where Accent is the
+	// hairline gray) and washes out primary buttons and overlays inside panes.
+	outer := ui.NewMemo(win.Theme)
+	_ = outer.Peek()
 	// MyGo draws the divider in Border, and in Accent while held or
 	// hovered: both are the line, as GoLand's dividers do not light up.
 	// The split goes in a theme of its own for it, and each pane back in
 	// the window's.
 	divider := func() *ui.Theme {
-		t := *win.Theme()
+		t := *outer.Get()
 		l := t.Resolve(line)
 		t.Border, t.Accent = l, l
 		return &t
 	}
 	pane := func(body func()) func() {
 		return func() {
-			ui.Themed(win.Theme).Style(fill, s.Background(s.Transparent)).Children(body)
+			ui.Themed(outer).Style(fill, s.Background(s.Transparent)).Children(body)
 		}
 	}
 	box := ui.Themed(divider).Style(s.Background(s.Transparent))

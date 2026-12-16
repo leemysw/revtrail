@@ -42,7 +42,7 @@
 //   - places.go：书签（F3 / Cmd+F3）、Recent Locations、Last Edit Location 与编辑位置的记录。
 //   - refactor.go：语言服务器完成的重构与代码操作（Rename、Refactor This、Extract Variable / Method、Inline、Show Context Actions、Optimize Imports、Reformat Code），WorkspaceEdit 落到缓冲与磁盘，代码操作弹窗。
 //   - markdown.go：Markdown / SVG / HTML 预览模式切换（Cmd+I）及 internal/mdview 与 *App 的桥接。
-//   - html_preview.go：HTML 文件在网页视图里的预览，保存后重新载入。
+//   - html_preview.go：HTML 文件在网页视图里的预览、荧光笔划线工具栏/右键菜单、DOM 高亮同步、批注侧栏与选词翻译，保存后重新载入。
 //   - image_preview.go：图片预览、复制图片与 SVG 预览。
 //   - pdf_preview.go：PDF 文件的原生阅读与荧光笔批注视图（macOS 经 internal/pdfui），其他平台回退网页视图或降级界面。
 //   - translate.go：复用现有 AI provider 的流式选词翻译弹窗（支持切换目标语言、复制译文与一键存为批注）及编辑器选区翻译入口。
@@ -112,15 +112,15 @@
 //
 // 设置与外观：
 //   - settings.go：设置窗口框架、侧栏导航、通用设置卡片与偏好同步。
-//   - settings_general.go：设置窗口的外观、通用、编辑器、通知与终端面板。
+//   - settings_general.go：设置窗口的外观（含四套内置配色主题预览卡片）、通用、编辑器、通知与终端面板。
 //   - settings_tools.go：设置窗口的代码智能、搜索、版本控制、快捷键、高级与关于面板。
 //   - settings_python.go：设置窗口的 Python 解释器面板（按项目选择、添加、新建 .venv、已装的包），给 ty 的解释器与给终端的激活变量。
 //   - settings_go.go：设置窗口的 Go 面板（GOROOT、GOPATH、Go Modules 环境变量）与 goEnv：gopls 与 Go 任务的 Go 环境。
 //   - ai_settings.go：设置 › AI 面板与模型列表拉取。
 //   - font_settings.go：字体选择弹窗与预览。
-//   - theme.go：(*App).colors、外观切换与界面 / 编辑器主题；通用控件在 internal/widget。
+//   - theme.go：(*App).colors、明暗外观与配色主题预设切换及界面 / 编辑器 / 终端主题联动；通用控件在 internal/widget。
 //   - toolbar.go：顶部工具栏（项目徽标、设置）、状态栏（路径、光标、行分隔符、编码、缩进）、项目选择器与活动指示。
-//   - *_test.go：行为测试（57 个文件）；harness_test.go 是界面测试夹具。
+//   - *_test.go：行为测试（58 个文件）；harness_test.go 是界面测试夹具。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 package app

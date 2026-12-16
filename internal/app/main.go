@@ -22,6 +22,7 @@ import (
 	"revtrail/internal/config"
 	"revtrail/internal/platform"
 	"revtrail/internal/shellpath"
+	"revtrail/internal/theme"
 	"revtrail/internal/workspace"
 	"revtrail/locales"
 )
@@ -96,7 +97,8 @@ func Main() {
 		quitApproved = false
 		quitting = true
 	})
-	// Light, dark, or the system's, from the start.
+	// Light, dark, or the system's, and the chosen color theme, from the start.
+	theme.SetPreset(cfg.ColorTheme)
 	mygo.Theme.SetSource(themeSource(cfg.Appearance))
 	mygo.App.WhenReady(func() {
 		removePopupMenuWidth = platform.InstallPopupMenuWidth()
@@ -149,6 +151,12 @@ func Main() {
 			for _, p := range projects {
 				p.win.Update(func() { p.app.foreground(p == front) })
 			}
+		}
+		notifyThemeChange := func() {
+			for _, p := range projects {
+				p.win.Update(func() { p.app.applyColorTheme() })
+			}
+			welcome.Update(func() {})
 		}
 		activate := func(p *projectWindow) {
 			active = p
@@ -286,6 +294,7 @@ func Main() {
 			p := &projectWindow{app: child, win: childWin}
 			projects = append(projects, p)
 			child.setPost(platform.SchedulerFunc(func(fn func()) { childWin.Update(fn) }))
+			child.onThemeChange = notifyThemeChange
 			host := newWindowHost(child, childWin)
 			host.own = true
 			if path == "" {
@@ -360,6 +369,7 @@ func Main() {
 
 		a.setPost(platform.SchedulerFunc(win.Update))
 		a.onTouch = wins.sync
+		a.onThemeChange = notifyThemeChange
 		if ready := shellpath.Ready(); ready != nil {
 			go func() {
 				<-ready

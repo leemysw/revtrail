@@ -79,16 +79,17 @@ type State struct {
 	codeLinks map[string]codeLinkCache
 	codeVer   uint64
 
-	Scroll *ui.ScrollState
-	page   ui.Element
-	marks  map[*previewMark]struct{}
-	kick   func() // runs the scroll sync on (KickSync)
-	view   *markdown.ViewElement
-	curSel *ui.Signal[mdSelection]
-	anchor *ui.Signal[string] // the heading the preview shows first
-	srcY   float32            // the editor's scroll as the last sync left it
-	viewY  float32            // the preview's
-	synced bool
+	Scroll   *ui.ScrollState
+	scrollEl ui.Element
+	page     ui.Element
+	marks    map[*previewMark]struct{}
+	kick     func() // runs the scroll sync on (KickSync)
+	view     *markdown.ViewElement
+	curSel   *ui.Signal[mdSelection]
+	anchor   *ui.Signal[string] // the heading the preview shows first
+	srcY     float32            // the editor's scroll as the last sync left it
+	viewY    float32            // the preview's
+	synced   bool
 
 	annotsLoaded bool
 	annotsPath   string
@@ -285,6 +286,7 @@ func (s *State) View(docPath string, untitled bool, buf *editor.Buffer, readOnly
 			readerWrap := ui.Box().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(style.Fill))
 			readerWrap.Children(func() {
 				scroll := ui.ScrollView().Key(docPath).Style(style.Width(style.Fill), style.Height(style.Fill)).Focusable().TrackScroll(s.Scroll)
+				s.scrollEl = scroll
 				if syncFocus != nil {
 					syncFocus(scroll)
 				}
@@ -373,7 +375,7 @@ func (s *State) View(docPath string, untitled bool, buf *editor.Buffer, readOnly
 			func(color annotations.Color, note string) {
 				if ed.EntryID == "" {
 					s.addAnnotation(docPath, untitled, s.pendingSel, color, note)
-					s.curSel.Set(mdSelection{})
+					s.clearSelection()
 				} else {
 					s.updateAnnotation(docPath, untitled, ed.EntryID, color, note)
 				}

@@ -1,4 +1,4 @@
-// Package annotations 负责 Markdown 与 PDF 阅读批注的数据模型与本机持久化（经 internal/appdir 存放在用户配置目录，不修改原文件）。
+// Package annotations 负责 Markdown、PDF 与 HTML 阅读批注的数据模型与本机持久化（经 internal/appdir 存放在用户配置目录，不修改原文件）。
 //
 // L2 | 父级: internal（L1 见 AGENTS.md）
 //

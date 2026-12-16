@@ -4,6 +4,24 @@ User-facing changes, newest first. Each release has the same notes in English an
 
 ## Unreleased
 
+## [1.2.1] - 2026-12-16
+
+### English
+
+- Softer default light and dark palettes plus four built-in color themes in Settings › Appearance (IntelliJ, YouMind, Charcoal Atelier, and Juniper Smoke), each pairing light and dark schemes across the interface, editor, terminal, and reader.
+- Highlighter annotations and AI selection translation now also work in HTML previews: highlight passages in five colors, attach notes, jump from the annotation sidebar, and translate selections without modifying the HTML file.
+- Improved Markdown, PDF, and HTML highlight styling and Markdown reading layout: vivid five-color fills with matching colored underlines, preserved original text color when highlighted, automatic selection clearing, cleaner sidebar cards, and tighter Markdown paragraph and list alignment.
+- Fixed split-pane theme scoping so primary actions, modal overlays, and accent indicators inside editor and tool panes display the window's accent color immediately instead of appearing gray until hovered.
+- macOS releases are now signed with Developer ID and notarized by Apple, avoiding Gatekeeper warnings on first launch and repeated Keychain prompts across updates.
+
+### 简体中文
+
+- 全面柔化默认明暗配色，并在「设置 › 外观」新增四套内置明暗成对配色主题（IntelliJ 柔化默认、YouMind、Charcoal Atelier 与 Juniper Smoke），统一联动界面、代码编辑器、终端与阅读预览。
+- HTML 预览现已支持与 Markdown / PDF 一致的五色荧光笔划线、批注侧栏、点击跳转与 AI 选词翻译，批注保存在本机且不改动原 HTML 文件。
+- 优化 Markdown、PDF 与 HTML 荧光笔观感及 Markdown 排版节奏：采用透亮五色底色配同色下划线、保持被划线文字原色不被染蓝、划线后自动清除原文选区，并收紧 Markdown 列表缩进与断行平衡。
+- 修复分栏容器主题作用域泄漏问题：编辑区、工具窗口及批注弹窗内的主操作与强调色标识现在直接显示正常的主题强调色，不再呈灰白直到悬停才变色。
+- macOS 正式发布包现已接入 Developer ID 签名与 Apple 公证，首次打开不再触发 Gatekeeper 拦截，升级版本后也不再反复弹出钥匙串密码框。
+
 ## [1.2.0] - 2026-12-16
 
 ### English

@@ -58,13 +58,69 @@ jobs:
       - name: Install NSIS
         if: matrix.name == 'Windows'
         run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Configure macOS signing and notarization
+        if: matrix.name == 'macOS'
+        env:
+          MACOS_DEVELOPER_ID_APPLICATION: ${{ secrets.MACOS_DEVELOPER_ID_APPLICATION }}
+          MACOS_DEVELOPER_ID_CERTIFICATE_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_CERTIFICATE_BASE64 }}
+          MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: |
+          for var in MACOS_DEVELOPER_ID_APPLICATION MACOS_DEVELOPER_ID_CERTIFICATE_BASE64 MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD APPLE_NOTARY_APPLE_ID APPLE_NOTARY_TEAM_ID APPLE_NOTARY_PASSWORD; do
+            test -n "${!var}" || { echo "Missing required macOS signing/notarization secret: $var" >&2; exit 1; }
+          done
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/revtrail-signing.keychain-db"
+          KEYCHAIN_PASS=$(openssl rand -hex 24)
+          P12_PATH="$RUNNER_TEMP/developer-id.p12"
+
+          printf '%s' "$MACOS_DEVELOPER_ID_CERTIFICATE_BASE64" | base64 --decode > "$P12_PATH"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$P12_PATH" -P "$MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          rm -f "$P12_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+
+          xcrun notarytool store-credentials "revtrail-notary" \
+            --apple-id "$APPLE_NOTARY_APPLE_ID" \
+            --team-id "$APPLE_NOTARY_TEAM_ID" \
+            --password "$APPLE_NOTARY_PASSWORD" \
+            --keychain "$KEYCHAIN_PATH"
+
+          jq --arg kc "$KEYCHAIN_PATH" '.macos.notarize = {"keychainProfile": "revtrail-notary", "keychain": $kc}' mygo.json > "$RUNNER_TEMP/mygo.json"
+          mv "$RUNNER_TEMP/mygo.json" mygo.json
+          echo "SIGN_KEYCHAIN=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
       - name: Build packages
         env:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          MACOS_DEVELOPER_ID_APPLICATION: ${{ secrets.MACOS_DEVELOPER_ID_APPLICATION }}
         run: |
           test -n "$MYGO_UPDATER_PRIVATE_KEY" || { echo 'Missing MYGO_UPDATER_PRIVATE_KEY secret' >&2; exit 1; }
-          go tool mygo build -platform '${{ matrix.platform }}'
+          args=(-platform '${{ matrix.platform }}')
+          if [[ "${{ matrix.name }}" == "macOS" ]]; then
+            args+=(-sign "$MACOS_DEVELOPER_ID_APPLICATION")
+          fi
+          go tool mygo build "${args[@]}"
+      - name: Verify macOS signature and notarization
+        if: matrix.name == 'macOS'
+        run: |
+          for arch in amd64 arm64; do
+            app="build/darwin-$arch/Revtrail.app"
+            dmg=$(compgen -G "build/darwin-$arch/*.dmg" | head -n 1)
+            codesign --verify --deep --strict --verbose=2 "$app"
+            spctl --assess --type execute --verbose=4 "$app"
+            xcrun stapler validate "$app"
+            xcrun stapler validate "$dmg"
+          done
+      - name: Clean up macOS signing keychain
+        if: always() && matrix.name == 'macOS' && env.SIGN_KEYCHAIN != ''
+        run: security delete-keychain "$SIGN_KEYCHAIN" || true
       - name: Verify packages
         env:
           PLATFORM_NAME: ${{ matrix.name }}

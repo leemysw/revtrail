@@ -1,6 +1,6 @@
-// INPUT: theme 包调色板、窗口外观与字体设置。
-// OUTPUT: (*App).colors、appearance、setTheme、chooseAppearance：外观切换与界面 / 编辑器主题。
-// POS: App 的外观状态；帧内取色用 theme.Of(c)。
+// INPUT: theme 包调色板与主题预设、窗口外观与字体设置。
+// OUTPUT: (*App).colors、appearance、setTheme、chooseAppearance、chooseColorTheme、applyColorTheme、colorThemeKey：外观与配色主题切换及界面 / 编辑器主题。
+// POS: App 的外观状态；帧内取色用 theme.Of()。
 // PROTOCOL: 变更时更新此头部，然后检查本包 doc.go
 
 package app
@@ -21,27 +21,37 @@ func (a *App) colors() *theme.Palette {
 	return &theme.Dark
 }
 
+// colorThemeKey returns the normalized ID of the configured color theme preset.
+func (a *App) colorThemeKey() string {
+	return theme.PresetID(a.cfg.ColorTheme)
+}
+
 // appearanceKey is what the app's themes are made of.
 type appearanceKey struct {
-	prefs  ui.Preferences
-	size   float32
-	family string
+	prefs      ui.Preferences
+	colorTheme string
+	size       float32
+	family     string
 }
 
 // appearance has the window follow the system's appearance, light or dark
-// (unless the user chose one), its accent, contrast and text size, and
-// the fonts of the settings: the app's themes follow, and the editors'
-// with them.
+// (unless the user chose one), its accent, contrast and text size, the chosen
+// color theme preset, and the fonts of the settings: the app's themes follow,
+// and the editors' with them.
 func (a *App) appearance() {
 	c := ui.Current()
 	ui.Watch(func() appearanceKey {
 		a.track()
-		k := appearanceKey{prefs: c.Preferences()}
+		k := appearanceKey{
+			prefs:      c.Preferences(),
+			colorTheme: a.colorThemeKey(),
+		}
 		if a.cfg.CustomUIFont {
 			k.size, k.family = float32(a.cfg.InterfaceFontSize()), a.cfg.UIFontFamily
 		}
 		return k
 	}, func(k, _ appearanceKey) {
+		theme.SetPreset(k.colorTheme)
 		mk := func(base *ui.Theme) (*ui.Theme, *editor.Theme) {
 			t, ed := theme.New(base.WithPreferences(k.prefs), k.prefs.TextScale)
 			if k.size > 0 {
@@ -127,4 +137,23 @@ func (a *App) chooseAppearance(s string) {
 	a.saveConfig()
 	a.host.SetAppearance(s)
 	a.host.RefreshMenu() // its radio items show the choice
+}
+
+// chooseColorTheme switches the active color theme preset, persists it, and
+// refreshes all editors, terminals, and open windows.
+func (a *App) chooseColorTheme(id string) {
+	id = theme.SetPreset(id)
+	a.cfg.ColorTheme = id
+	a.saveConfig()
+	a.applyColorTheme()
+	if a.onThemeChange != nil {
+		a.onThemeChange()
+	}
+}
+
+// applyColorTheme refreshes this window's running terminals and triggers a
+// redraw so all theme.Of() styles and editors pick up the active preset.
+func (a *App) applyColorTheme() {
+	a.refreshTerminalThemes()
+	a.touch()
 }

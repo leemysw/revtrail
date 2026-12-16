@@ -20,6 +20,7 @@ import (
 
 	"revtrail/internal/annotations"
 	"revtrail/internal/annotui"
+	"revtrail/internal/glyph"
 	"revtrail/internal/theme"
 	"revtrail/internal/widget"
 	"revtrail/locales"
@@ -29,7 +30,7 @@ const (
 	defaultReaderFontSize float32 = 15.5
 	minReaderFontSize     float32 = 13
 	maxReaderFontSize     float32 = 22
-	comfortReaderWidth    float32 = 740
+	comfortReaderWidth    float32 = 720
 	wideReaderWidth       float32 = 980
 )
 
@@ -128,6 +129,14 @@ func (s *State) deleteAnnotation(docPath string, untitled bool, id string) {
 		s.annotFocused.Set("")
 	}
 	s.saveAnnotations(docPath, untitled, cur)
+}
+
+func (s *State) clearSelection() {
+	s.curSel.Set(mdSelection{})
+	s.selAnchor = ui.Element{}
+	if s.scrollEl != (ui.Element{}) {
+		s.scrollEl.Focus()
+	}
 }
 
 func (s *State) jumpToAnnotation(e annotations.Entry) {
@@ -231,25 +240,26 @@ func EstimateSourceOffset(src, partPlain, quote, prefix string) int {
 func readerMarkdownTheme(fontSize float32, dark bool, ed *editor.Theme) *markdown.Theme {
 	pal := theme.Of()
 	th := &markdown.Theme{
-		FontSize:       fontSize,
-		LineHeight:     1.75,
-		CodeLineHeight: 1.45,
-		Text:           pal.ReaderText,
-		Muted:          pal.Muted,
-		Strong:         pal.ReaderHeading,
-		StrongWeight:   style.Semibold,
-		Link:           style.Palette.Accent,
-		Code:           pal.ReaderHeading,
-		CodeSize:       0.875,
-		InlineCodeSize: 0.88,
-		BlockSpacing:   1.1,
-		ItemSpacing:    0.38,
-		ListIndent:     1.7,
-		QuoteBar:       pal.ReaderQuoteBar,
-		QuoteText:      pal.ReaderQuoteText,
-		QuoteBarWidth:  3,
-		Rule:           pal.Separator,
-		Mark:           pal.HighlightYellow,
+		FontSize:            fontSize,
+		LineHeight:          1.75,
+		CodeLineHeight:      1.45,
+		Text:                pal.ReaderText,
+		Muted:               pal.Muted,
+		Strong:              pal.ReaderStrong,
+		StrongWeight:        style.Semibold,
+		Link:                pal.ReaderLink,
+		Code:                pal.ReaderHeading,
+		CodeBlockBackground: pal.CodeBlock,
+		CodeSize:            0.875,
+		InlineCodeSize:      0.88,
+		BlockSpacing:        0.95,
+		ItemSpacing:         0.42,
+		ListIndent:          1.35,
+		QuoteBar:            pal.ReaderQuoteBar,
+		QuoteText:           pal.ReaderQuoteText,
+		QuoteBarWidth:       3,
+		Rule:                pal.Separator,
+		Mark:                pal.HighlightYellow,
 		Headings: [6]markdown.HeadingStyle{
 			{Size: 1.85, Weight: style.Bold, Color: pal.ReaderHeading, Top: 1.5, Bottom: 0.55, Rule: true},
 			{Size: 1.42, Weight: style.Semibold, Color: pal.ReaderHeading, Top: 1.45, Bottom: 0.5, Rule: true},
@@ -264,9 +274,7 @@ func readerMarkdownTheme(fontSize float32, dark bool, ed *editor.Theme) *markdow
 		for k, t := range ed.Tokens {
 			cc.Tokens[k] = markdown.TokenStyle{Color: t.Color, Italic: t.Italic, Bold: t.Bold}
 		}
-		th.Link = ed.TokenColor(editor.TokenLink)
 		th.CodeColors = cc
-		th.CodeBlockBackground = theme.Dark.CodeBlock
 	}
 	return th
 }
@@ -621,15 +629,28 @@ func (s *State) renderAnnotatedBlock(docPath string, untitled bool, host Host, m
 	// or override paragraph TextColor, so highlighting never shifts layout.
 	var paraStyle style.Attr
 	var showRule bool
+	baseColor := pal.ReaderText
+	for p := b.Parent; p > 0; {
+		pb := md.Block(p)
+		if pb.Kind == parser.Quote {
+			baseColor = pal.ReaderQuoteText
+			break
+		}
+		p = pb.Parent
+	}
 	if b.Kind == parser.Heading {
 		lvl := max(1, min(b.Level, 6))
 		hs := readerMarkdownTheme(fontSize, false, nil).Headings[lvl-1]
+		baseColor = hs.Color
 		paraStyle = style.Of(
 			style.FontSize(fontSize*hs.Size),
 			style.FontWeight(hs.Weight),
 			style.TextColor(hs.Color),
+			style.Balance(true),
 		)
 		showRule = hs.Rule
+	} else {
+		paraStyle = style.Pretty(true)
 	}
 
 	cuts := make([]int, 0, len(runs)*2+len(hits)*2)
@@ -688,7 +709,7 @@ func (s *State) renderAnnotatedBlock(docPath string, untitled bool, host Host, m
 						}
 						var attrs []style.Attr
 						if run.bold {
-							attrs = append(attrs, style.FontWeight(style.Semibold), style.TextColor(pal.ReaderHeading))
+							attrs = append(attrs, style.FontWeight(style.Semibold), style.TextColor(pal.ReaderStrong))
 						}
 						if run.italic {
 							attrs = append(attrs, style.Italic(true))
@@ -700,17 +721,28 @@ func (s *State) renderAnnotatedBlock(docPath string, untitled bool, host Host, m
 							attrs = append(attrs, style.Font("monospace"), style.FontSize(fontSize*0.88), style.Background(pal.CodeBlock), style.Radius(3))
 						}
 						if run.linkDest != "" {
-							attrs = append(attrs, style.TextColor(style.Palette.Accent), style.Cursor(style.CursorPointer))
+							attrs = append(attrs, style.TextColor(pal.ReaderLink), style.Cursor(style.CursorPointer))
 						}
 						if hit != nil {
 							fill := annotui.Fill(hit.entry.Color)
-							if focusedID != "" && focusedID == hit.entry.ID {
-								fill = annotui.Dot(hit.entry.Color).Alpha(0.42)
+							dot := annotui.Dot(hit.entry.Color)
+							focused := focusedID != "" && focusedID == hit.entry.ID
+							thick := float32(1.8)
+							if focused {
+								thick = 2.4
+							} else if hit.entry.Note != "" {
+								thick = 2.1
 							}
-							attrs = append(attrs, style.Background(fill), style.Radius(3), style.Cursor(style.CursorPointer))
-							if hit.entry.Note != "" {
-								attrs = append(attrs, style.Underline(true))
+							// mygo's RichText styles any clickable span with linkSpan
+							// (Accent text color) unless TextColor is explicitly set.
+							if !run.bold && run.linkDest == "" {
+								attrs = append(attrs, style.TextColor(baseColor))
 							}
+							attrs = append(attrs,
+								style.Background(fill), style.Radius(2), style.Cursor(style.CursorPointer),
+								style.Underline(true), style.DecorationColor(dot),
+								style.DecorationThickness(thick), style.UnderlineOffset(2),
+							)
 						}
 						el := ui.Spans([]ui.Span{{Text: seg, Style: style.Of(attrs...)}})
 						if hit != nil {
@@ -721,6 +753,7 @@ func (s *State) renderAnnotatedBlock(docPath string, untitled bool, host Host, m
 							}
 							el.Tooltip(tip)
 							el.OnClick(func() {
+								s.clearSelection()
 								s.annotFocused.Set(entry.ID)
 								s.annotEditor.Set(annotui.NewEditorState(entry.ID, entry.Quote, entry.Color, entry.Note))
 							})
@@ -775,7 +808,7 @@ func (s *State) floatingSelectionBar(container ui.Element, docPath string, untit
 				ctxText := strings.TrimSpace(sel.prefix + sel.quote + sel.suffix)
 				host.Translate(sel.quote, ctxText, func(note string) {
 					s.addAnnotation(docPath, untitled, sel, annotations.Blue, note)
-					s.curSel.Set(mdSelection{})
+					s.clearSelection()
 				})
 			}
 		}
@@ -805,7 +838,7 @@ func (s *State) floatingSelectionBar(container ui.Element, docPath string, untit
 			annotui.SelectionBar(
 				func(color annotations.Color) {
 					s.addAnnotation(docPath, untitled, sel, color, "")
-					s.curSel.Set(mdSelection{})
+					s.clearSelection()
 				},
 				func() {
 					s.pendingSel = sel
@@ -915,7 +948,7 @@ func (s *State) readerToolbar(host Host) {
 			}),
 		)
 		sideBtn.Children(func() {
-			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(pal.HighlightYellowDot))
+			glyph.Draw(glyph.GitOpen, 12, pal.Muted)
 			ui.Text(locales.AnnotTitle()).Style(style.FontSize(widget.FontSize(11)), style.TextColor(pal.Text), style.SingleLine(true))
 			ui.Dynamic(func() {
 				_ = s.annotsRev.Get()

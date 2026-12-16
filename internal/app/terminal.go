@@ -757,3 +757,14 @@ func (a *App) applyTerminalPrefs() {
 		}
 	}
 }
+
+// refreshTerminalThemes applies the active color theme preset to all running
+// terminal panes.
+func (a *App) refreshTerminalThemes() {
+	light, dark := terminalThemes()
+	for _, tab := range a.term.tabs() {
+		if p := tab.pane; p.term != nil {
+			p.term.SetTheme(light, dark)
+		}
+	}
+}

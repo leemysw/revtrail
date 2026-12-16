@@ -1123,7 +1123,7 @@ func (st *State) toolbar(host Host) {
 			}),
 		)
 		sideBtn.Children(func() {
-			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(pal.HighlightYellowDot))
+			glyph.Draw(glyph.GitOpen, 12, pal.Muted)
 			ui.Text(locales.AnnotTitle()).Style(s.FontSize(widget.FontSize(11)), s.TextColor(pal.Text), s.SingleLine(true))
 			ui.Dynamic(func() {
 				_ = st.annotsRev.Get()
@@ -1306,8 +1306,12 @@ func (st *State) pagesColumn(host Host) {
 							}
 							fill := annotui.Fill(e.Color)
 							dot := annotui.Dot(e.Color)
-							if focusedID != "" && focusedID == e.ID {
-								fill = dot.Alpha(0.42)
+							focused := focusedID != "" && focusedID == e.ID
+							thick := float32(1.6)
+							if focused {
+								thick = 2.4
+							} else if e.Note != "" {
+								thick = 2.0
 							}
 							for _, nr := range e.Rects {
 								box := ui.Rect{
@@ -1316,11 +1320,9 @@ func (st *State) pagesColumn(host Host) {
 									W: float32(nr.W) * r.W,
 									H: float32(nr.H) * r.H,
 								}
-								painter.Fill(box, fill, 2.5)
-								if e.Note != "" {
-									line := ui.Rect{X: box.X, Y: box.Y + box.H - 1.5, W: box.W, H: 1.5}
-									painter.Fill(line, dot, 0)
-								}
+								painter.Fill(box, fill, 2)
+								line := ui.Rect{X: box.X, Y: box.Y + box.H - thick, W: box.W, H: thick}
+								painter.Fill(line, dot, 0)
 							}
 						}
 
